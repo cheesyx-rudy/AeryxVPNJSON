@@ -11,11 +11,12 @@ def main() -> int:
     p.add_argument("--workers",type=int,default=None,help="validation workers (1..96)")
     p.add_argument("--max-runtime",type=int,default=None,help="hard global runtime budget in seconds")
     p.add_argument("--skip-blocklist",action="store_true",help="skip optional external CIDR feeds; non-public IPs remain filtered")
+    p.add_argument("--skip-asn-priority",action="store_true",help="disable ASN-based queue prioritization; no nodes are removed by ASN")
     p.add_argument("--force-publish",action="store_true",help="override output safety threshold; use only after reviewing report")
     p.add_argument("--no-routing-refresh",action="store_true",help="do not update Happ routing timestamp/deeplink")
     args=p.parse_args()
     try:
-        report=run_pipeline(args.config,args.sources,args.check,args.workers,args.max_runtime,args.skip_blocklist,args.force_publish,not args.no_routing_refresh)
+        report=run_pipeline(args.config,args.sources,args.check,args.workers,args.max_runtime,args.skip_blocklist,args.force_publish,not args.no_routing_refresh,args.skip_asn_priority)
     except KeyboardInterrupt:
         print("Interrupted; existing final subscription is preserved.",file=sys.stderr); return 130
     except Exception as exc:

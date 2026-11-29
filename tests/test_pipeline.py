@@ -76,6 +76,49 @@ class PipelineIntegrationTests(unittest.TestCase):
             self.assertIn('good.example',published)
             self.assertNotIn('unknown.example',published)
 
+    def test_asn_priority_orders_candidates_before_core_validation(self):
+        with tempfile.TemporaryDirectory() as td:
+            root=Path(td); out=root/'out'; cache=root/'cache.json'
+            sources=root/'sources.txt'; sources.write_text('https://example.test/sub\n',encoding='utf-8')
+            config=root/'settings.yaml'; config.write_text(yaml.safe_dump({
+              'pipeline':{'max_runtime_seconds':20,'min_output_configs':1,'min_output_ratio':0.01},
+              'fetch':{'max_total_sources':10,'follow_depth':0,'workers':2},
+              'check':{'mode':'proxy','workers':2,'test_urls':['https://www.gstatic.com/generate_204'],'retry_single_success':False},
+              'blocklists':{'enabled':False,'manual_cidrs':[],'cache_path':str(cache),'reject_non_global_addresses':True},
+              'asn_priority':{'enabled':True,'cache_path':str(root/'asn-cache.json')},
+              'routing':{'happ_enabled':False},
+              'outputs':{'directory':str(out),'subscription_file':'AeryxVPN','candidate_file':'candidate.txt','structured_file':'parsed.json','rejected_file':'rejected.txt'}
+            }),encoding='utf-8')
+            content=(f'vless://{UUID}@ordinary.example:443?security=tls\n'
+                     f'vless://{UUID}@priority.example:443?security=tls')
+            fake=FetchResult(url='https://example.test/sub',final_url='https://example.test/sub',status='ok',status_code=200,content_type='text/plain',bytes_downloaded=len(content),content=content,source_name='example.test')
+            validation_order=[]
+            def prioritize(nodes, endpoint_info, config, cache_path, deadline=None):
+                for node in nodes:
+                    node.asn_priority = node.host == 'priority.example'
+                    node.asn = 64500 if node.asn_priority else 13335
+                    node.asn_name = 'Example Hosting' if node.asn_priority else ''
+                nodes.sort(key=lambda node: not node.asn_priority)
+                return {'status':'ok','provider_count':1,'priority_nodes':1,'other_known_nodes':1,'unknown_nodes':0,'nodes_removed':0}
+            def validate(nodes, *args, **kwargs):
+                validation_order.extend(node.host for node in nodes)
+                for node in nodes:
+                    node.check_status='proxy_ok_high'
+                    node.check_reason='test success'
+                    node.validation_confidence='high'
+                return {'proxy_ok_high':len(nodes)}
+            with patch.object(pipeline.Fetcher,'fetch',return_value=fake), \
+                 patch.object(pipeline,'evaluate_endpoint',side_effect=lambda host,*args:{'host':host,'resolved_ips':['8.8.8.8'],'allowed_ips':['8.8.8.8'],'resolve_status':'resolved','blocked_matches':[],'non_global_ips':[],'blocked':False}), \
+                 patch.object(pipeline,'detect_cores',return_value={'sing-box':'/mock/sing-box'}), \
+                 patch.object(pipeline,'apply_asn_priority',side_effect=prioritize), \
+                 patch.object(pipeline,'validate_nodes_with_core',side_effect=validate):
+                report=pipeline.run_pipeline(config,sources,check_mode='proxy',skip_blocklist=True,refresh_routing=False)
+            self.assertEqual(report['publish']['status'],'published')
+            self.assertEqual(validation_order[0],'priority.example')
+            self.assertEqual(validation_order[1],'ordinary.example')
+            self.assertEqual(report['counts']['asn_priority_nodes'],1)
+            self.assertEqual(report['counts']['asn_other_known_nodes'],1)
+
     def test_low_result_ratio_preserves_existing_subscription(self):
         with tempfile.TemporaryDirectory() as td:
             root=Path(td); out=root/'out'; out.mkdir(); final=out/'proxies.txt'
