@@ -18,10 +18,6 @@ class ProxyNode:
     name: str = ""
     source: str = ""
     endpoint_ip: str | None = None
-    asn: int | None = None
-    asn_name: str = ""
-    asn_prefix: str = ""
-    asn_priority: bool = False
     structural_ok: bool = True
     structural_reason: str = "ok"
     check_status: str = "not_checked"
@@ -34,6 +30,10 @@ class ProxyNode:
     validation_votes: dict[str, int | None] = field(default_factory=dict)
     validation_score: int = 0
     validation_report: dict[str, Any] = field(default_factory=dict)
+    asn: int | None = None
+    asn_name: str = ""
+    asn_prefix: str = ""
+    asn_priority: bool = False
 
     @property
     def identity(self) -> str:
