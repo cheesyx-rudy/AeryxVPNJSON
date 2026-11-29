@@ -54,3 +54,15 @@ The parser's full production workflow depends on the separate private AeryxVPN C
 The original software code listed in [LICENSE-SCOPE.md](LICENSE-SCOPE.md) is covered by PolyForm Strict License 1.0.0 ([LICENSE](LICENSE)).
 
 The license scope does **not** include the published VPN subscription, configuration and source-list data, documentation, or third-party materials. This project does not claim ownership of third-party configurations or grant rights the project does not hold.
+
+
+## ASN Priority
+
+The parser can prioritize candidates whose public endpoint IP is announced by an ASN
+listed in the configurable provider list (default: RKP `wl_hostings.txt`). IP-to-ASN
+mapping uses Team Cymru DNS TXT origin lookups and a local cache.
+
+This stage **only changes queue order**: listed-ASN candidates are offered to AeryxVPN
+Core first, while all other candidates remain in the queue. An ASN match is not proof
+that an endpoint is reachable or trusted; Core validation remains authoritative.
+Disable it with `asn_priority.enabled: false` or `--skip-asn-priority`.

@@ -13,6 +13,7 @@ from .models import ProxyNode, FetchResult, parse_endpoint, SUPPORTED_SCHEMES
 from .fetch import Fetcher, redact_url
 from .extract import extract_uri_strings, decode_layers
 from .adapters import extract_structured_nodes
+from .asn_priority import apply_asn_priority
 from .filtering import load_blocklists, NetworkIndex, evaluate_endpoint, parse_networks
 from .checks import (detect_cores, validate_nodes, PROBE_URLS, DEFAULT_MIN_SUCCESSFUL_PROBES, DEFAULT_REQUIRE_INDEPENDENT_PROVIDERS)
 from .core_validation import validate_nodes_with_core
@@ -299,7 +300,8 @@ def _write_report(out_dir: Path, report: dict[str,Any], invalid: dict[str,Any], 
 
 def run_pipeline(config_path: Path=DEFAULT_CONFIG,sources_path: Path=DEFAULT_SOURCES,check_mode: str|None=None,
                  workers: int|None=None,max_runtime: int|None=None,skip_blocklist: bool=False,
-                 force_publish: bool=False,refresh_routing: bool=True) -> dict[str,Any]:
+                 force_publish: bool=False,refresh_routing: bool=True,
+                 skip_asn_priority: bool=False) -> dict[str,Any]:
     started=time.monotonic(); cfg=_load_yaml(config_path)
     pcfg=cfg.get("pipeline",{}) or {}; fcfg=cfg.get("fetch",{}) or {}; ccfg=cfg.get("check",{}) or {}; bcfg=cfg.get("blocklists",{}) or {}; ocfg=cfg.get("outputs",{}) or {}
     mode=check_mode or str(ccfg.get("mode","proxy"))
@@ -613,6 +615,51 @@ def run_pipeline(config_path: Path=DEFAULT_CONFIG,sources_path: Path=DEFAULT_SOU
         dict(Counter(node.scheme for node in kept)),
     )
 
+    # Stage 2.5: ASN Priority. This only reorders the validation queue; it never
+    # filters a node and never changes the native Core validation decision.
+    asn_started = time.monotonic()
+    asn_config = dict(cfg.get("asn_priority", {}) or {})
+    if skip_asn_priority:
+        asn_config["enabled"] = False
+    asn_cache_value = Path(asn_config.get("cache_path", "output/asn_priority_cache.json"))
+    asn_cache_path = asn_cache_value if asn_cache_value.is_absolute() else ROOT / asn_cache_value
+    asn_report = apply_asn_priority(
+        kept, endpoint_info, asn_config, asn_cache_path, deadline=deadline
+    )
+    report["asn_priority"] = asn_report
+    report["stages"].append({
+        "name": "asn_priority",
+        "input": len(kept),
+        "priority_nodes": int(asn_report.get("priority_nodes", 0)),
+        "other_known_nodes": int(asn_report.get("other_known_nodes", 0)),
+        "unknown_nodes": int(asn_report.get("unknown_nodes", len(kept))),
+        "nodes_removed": int(asn_report.get("nodes_removed", 0)),
+        "elapsed_seconds": round(time.monotonic() - asn_started, 2),
+    })
+    progress.emit(
+        "asn_priority",
+        "ASN Priority: приоритетная очередь сформирована",
+        {
+            "status": asn_report.get("status", "unknown"),
+            "providers": asn_report.get("provider_count", 0),
+            "priority": asn_report.get("priority_nodes", 0),
+            "other_known": asn_report.get("other_known_nodes", 0),
+            "unknown": asn_report.get("unknown_nodes", len(kept)),
+            "removed": asn_report.get("nodes_removed", 0),
+        },
+        console_message=(
+            "[ASN PRIORITY] "
+            f"status={asn_report.get('status', 'unknown')} | "
+            f"listed_asn_nodes={asn_report.get('priority_nodes', 0)} | "
+            f"other_known={asn_report.get('other_known_nodes', 0)} | "
+            f"unknown={asn_report.get('unknown_nodes', len(kept))} | removed=0"
+        ),
+    )
+    if asn_report.get("status") == "unavailable":
+        report["warnings"].append(
+            "ASN Priority is unavailable; all candidates continue in their original order."
+        )
+
     # Stage 3: validate through the pinned native-core engine. Endpoint diagnostics
     # are performed inside AeryxVPN Core; there is no separate raw TCP precheck.
     check_start=time.monotonic()
@@ -762,6 +809,8 @@ def run_pipeline(config_path: Path=DEFAULT_CONFIG,sources_path: Path=DEFAULT_SOU
         {
             "candidate_id": hashlib.sha256(n.identity.encode("utf-8")).hexdigest(),
             "scheme": n.scheme, "host": n.host, "port": n.port, "name": n.name,
+            "asn": n.asn, "asn_name": n.asn_name or None,
+            "asn_prefix": n.asn_prefix or None, "asn_priority": n.asn_priority,
             "status": n.check_status, "confidence": n.validation_confidence,
             "elapsed_ms": n.elapsed_ms,
             "validation_score": n.validation_score, "validation_votes": n.validation_votes,
@@ -976,6 +1025,9 @@ def run_pipeline(config_path: Path=DEFAULT_CONFIG,sources_path: Path=DEFAULT_SOU
                        "source_errors":fetch_errors,"raw_links":len(raw_links),"unique_nodes":len(nodes),
                        "blocked":sum(1 for x in rejected if x["stage"]=="blocklist"),"probe_rejected":sum(1 for x in rejected if x["stage"]=="probe"),
                        "location_rejected":sum(1 for x in rejected if x["stage"]=="location"),
+                       "asn_priority_nodes":int(report.get("asn_priority", {}).get("priority_nodes", 0)),
+                       "asn_other_known_nodes":int(report.get("asn_priority", {}).get("other_known_nodes", 0)),
+                       "asn_unknown_nodes":int(report.get("asn_priority", {}).get("unknown_nodes", len(nodes))),
                        "candidate_nodes":len(candidate),"previous_subscription_nodes":previous_count,"total_elapsed_seconds":round(time.monotonic()-started,2)}
     publish.update({"previous_count":previous_count,"candidate_count":len(candidate),"ratio":round(ratio,4),"force_publish":force_publish})
     report["publish"]=publish

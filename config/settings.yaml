@@ -63,6 +63,17 @@ blocklists:
       url: https://raw.githubusercontent.com/eduard256/russia-blocked-ips/main/ip.txt
       format: text
 
+asn_priority:
+  enabled: true
+  list_url: https://raw.githubusercontent.com/RKPchannel/RKP_bypass_configs/refs/heads/main/wl_hostings.txt
+  list_timeout_seconds: 8
+  list_cache_hours: 720
+  lookup_timeout_seconds: 1.8
+  lookup_workers: 24
+  lookup_cache_hours: 24
+  max_unique_ips: 512
+  cache_path: output/asn_priority_cache.json
+
 # This project emits native client JSON configs and does not embed Happ's text/URI routing profile.
 routing:
   happ_enabled: false
