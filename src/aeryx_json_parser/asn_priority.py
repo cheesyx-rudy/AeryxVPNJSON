@@ -45,24 +45,33 @@ def build_cymru_dns_name(value: str) -> str:
     return ".".join(reversed(nibbles)) + ".origin6.asn.cymru.com"
 
 
-def parse_cymru_txt(records: Iterable[str | bytes]) -> dict[str, Any] | None:
-    """Extract the origin ASN and BGP prefix from a Team Cymru TXT response."""
+def parse_cymru_txt_records(records: Iterable[str | bytes]) -> list[dict[str, Any]]:
+    """Parse every origin record; a prefix may be announced by multiple ASNs."""
+    results: list[dict[str, Any]] = []
+    seen: set[tuple[int, str]] = set()
     for raw in records:
         text = raw.decode("utf-8", errors="replace") if isinstance(raw, bytes) else str(raw)
         fields = [part.strip() for part in text.strip().strip('"').split("|")]
         if len(fields) < 2:
             continue
-        asn_match = re.search(r"\d+", fields[0])
-        if not asn_match:
-            continue
+        asn_values = re.findall(r"\d+", fields[0])
         try:
-            asn = int(asn_match.group())
             prefix = ipaddress.ip_network(fields[1], strict=False)
         except (ValueError, TypeError):
             continue
-        if 1 <= asn <= 4_294_967_295:
-            return {"asn": asn, "prefix": prefix.with_prefixlen}
-    return None
+        for raw_asn in asn_values:
+            asn = int(raw_asn)
+            key = (asn, prefix.with_prefixlen)
+            if 1 <= asn <= 4_294_967_295 and key not in seen:
+                seen.add(key)
+                results.append({"asn": asn, "prefix": prefix.with_prefixlen})
+    return results
+
+
+def parse_cymru_txt(records: Iterable[str | bytes]) -> dict[str, Any] | None:
+    """Compatibility helper returning the first valid origin record."""
+    parsed = parse_cymru_txt_records(records)
+    return parsed[0] if parsed else None
 
 
 def _lookup_cymru_dns(ip: str, timeout_seconds: float) -> dict[str, Any] | None:
@@ -93,7 +102,14 @@ def _lookup_cymru_dns(ip: str, timeout_seconds: float) -> dict[str, Any] | None:
                 )
             else:
                 records.append(record.to_text().strip('"'))
-        return parse_cymru_txt(records)
+        origins = parse_cymru_txt_records(records)
+        if not origins:
+            return None
+        return {
+            "asn": origins[0]["asn"],
+            "prefix": origins[0]["prefix"],
+            "origins": origins,
+        }
     except Exception:
         return None
 
@@ -310,11 +326,21 @@ def apply_asn_priority(
             for ip in node_ips.get(id(node), [])
             if ip in results and isinstance(results[ip], dict)
         ]
+        expanded = [
+            (ip, origin)
+            for ip, record in candidates
+            for origin in (
+                record.get("origins")
+                if isinstance(record.get("origins"), list) and record.get("origins")
+                else [record]
+            )
+            if isinstance(origin, dict) and origin.get("asn") is not None
+        ]
         preferred = next(
-            ((ip, record) for ip, record in candidates if int(record.get("asn") or 0) in providers),
+            ((ip, origin) for ip, origin in expanded if int(origin.get("asn") or 0) in providers),
             None,
         )
-        selected = preferred or (candidates[0] if candidates else None)
+        selected = preferred or (expanded[0] if expanded else None)
         node.asn = int(selected[1]["asn"]) if selected else None
         node.asn_prefix = str(selected[1].get("prefix") or "") if selected else ""
         node.asn_priority = bool(preferred)
