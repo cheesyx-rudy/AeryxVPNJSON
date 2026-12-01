@@ -401,6 +401,8 @@ def run_pipeline(config_path: Path=DEFAULT_CONFIG,sources_path: Path=DEFAULT_SOU
                     record["client_profile"] = fr.client_profile
                 if getattr(fr, "compatibility_note", ""):
                     record["compatibility_note"] = fr.compatibility_note[:240]
+                if getattr(fr, "http_diagnostic", ""):
+                    record["http_diagnostic"] = fr.http_diagnostic[:500]
                 if fr.error:
                     record["error"]=fr.error[:300]
                     fetch_errors+=1
