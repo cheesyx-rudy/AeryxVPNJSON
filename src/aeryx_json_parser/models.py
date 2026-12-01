@@ -66,6 +66,7 @@ class FetchResult:
     source_name: str = ""
     client_profile: str = "default"
     compatibility_note: str = ""
+    http_diagnostic: str = ""
 
 
 def parse_endpoint(uri: str) -> tuple[str, int, str]:
