@@ -198,6 +198,93 @@ class FetchTests(unittest.TestCase):
         self.assertNotIn('another-long-token-value', result.error)
         self.assertNotIn('opaque', result.url)
 
+    def test_moshub_raw_url_uses_gitlab_api_after_http_403(self):
+        source_url = "https://hub.mos.ru/team/project/-/raw/main/subscriptions/list.txt"
+        api_url = (
+            "https://hub.mos.ru/api/v4/projects/team%2Fproject/"
+            "repository/files/subscriptions%2Flist.txt/raw?ref=main"
+        )
+        payload = (
+            "vless://11111111-1111-4111-8111-111111111111@node.example:443#moshub\n"
+        ).encode()
+        with patch("requests.Session.get", side_effect=[
+            FakeResponse(status_code=403, url=source_url),
+            FakeResponse(content=payload, url=api_url),
+        ]) as get:
+            result = Fetcher({"retries": 0}).fetch({"name": "moshub", "url": source_url})
+
+        self.assertEqual(get.call_count, 2)
+        self.assertEqual(result.status, "ok")
+        self.assertEqual(result.client_profile, "moshub-gitlab-api-raw")
+        self.assertIn("returned HTTP 403", result.compatibility_note)
+        self.assertEqual(result.url, source_url)
+        self.assertIn("/api/v4/projects/team%2Fproject/repository/files/", get.call_args.args[0])
+
+    def test_moshub_blob_url_is_retried_as_raw_route(self):
+        source_url = "https://hub.mos.ru/team/project/-/blob/main/subscriptions/list.txt"
+        raw_url = "https://hub.mos.ru/team/project/-/raw/main/subscriptions/list.txt"
+        payload = (
+            "vless://11111111-1111-4111-8111-111111111111@node.example:443#moshub\n"
+        ).encode()
+        with patch("requests.Session.get", side_effect=[
+            FakeResponse(status_code=403, url=source_url),
+            FakeResponse(content=payload, url=raw_url),
+        ]) as get:
+            result = Fetcher({"retries": 0}).fetch({"url": source_url})
+
+        self.assertEqual(get.call_count, 2)
+        self.assertEqual(get.call_args_list[1].args[0], raw_url)
+        self.assertEqual(result.status, "ok")
+        self.assertEqual(result.client_profile, "moshub-raw-route")
+
+    def test_moshub_files_api_base64_response_is_decoded(self):
+        source_url = "https://hub.mos.ru/team/project/-/raw/main/sub.txt"
+        payload = (
+            "vless://11111111-1111-4111-8111-111111111111@node.example:443#moshub\n"
+        ).encode()
+        files_api = (
+            "https://hub.mos.ru/api/v4/projects/team%2Fproject/"
+            "repository/files/sub.txt?ref=main"
+        )
+        api_raw = (
+            "https://hub.mos.ru/api/v4/projects/team%2Fproject/"
+            "repository/files/sub.txt/raw?ref=main"
+        )
+        response_json = json.dumps({
+            "encoding": "base64",
+            "content": base64.b64encode(payload).decode(),
+        }).encode()
+        with patch("requests.Session.get", side_effect=[
+            FakeResponse(status_code=403, url=source_url),
+            FakeResponse(status_code=403, url=api_raw),
+            FakeResponse(content=response_json, content_type="application/json", url=files_api),
+        ]) as get:
+            result = Fetcher({"retries": 0}).fetch({"url": source_url})
+
+        self.assertEqual(get.call_count, 3)
+        self.assertEqual(result.status, "ok")
+        self.assertEqual(result.client_profile, "moshub-gitlab-files-api")
+        self.assertIn("vless://", result.content)
+        self.assertEqual(result.bytes_downloaded, len(payload))
+
+    def test_moshub_fallback_is_not_used_for_other_hosts(self):
+        source_url = "https://hub.mos.ru.example.org/team/project/-/raw/main/sub.txt"
+        with patch("requests.Session.get", return_value=FakeResponse(status_code=403, url=source_url)) as get:
+            result = Fetcher({"retries": 0}).fetch({"url": source_url})
+
+        self.assertEqual(get.call_count, 1)
+        self.assertEqual(result.status_code, 403)
+        self.assertEqual(result.client_profile, "default")
+
+    def test_moshub_fallback_is_only_triggered_for_http_403(self):
+        source_url = "https://hub.mos.ru/team/project/-/raw/main/sub.txt"
+        with patch("requests.Session.get", return_value=FakeResponse(status_code=404, url=source_url)) as get:
+            result = Fetcher({"retries": 0}).fetch({"url": source_url})
+
+        self.assertEqual(get.call_count, 1)
+        self.assertEqual(result.status_code, 404)
+        self.assertEqual(result.client_profile, "default")
+
     def test_ordinary_valid_subscription_is_not_fetched_twice(self):
         with patch('requests.Session.get', return_value=FakeResponse()) as get:
             result = Fetcher({'retries': 0}).fetch({'url': 'https://panel.example/sub'})
