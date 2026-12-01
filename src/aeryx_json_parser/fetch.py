@@ -46,6 +46,73 @@ def has_supported_payload(content: str) -> bool:
     return False
 
 
+def _http_error_diagnostic(response: requests.Response) -> str:
+    """Summarize an HTTP error page without recording its body or any credentials."""
+    header_names = (
+        "Server",
+        "Via",
+        "CF-Ray",
+        "X-Request-ID",
+        "X-Gitlab-Meta",
+        "X-Gitlab-Custom-Error",
+        "WWW-Authenticate",
+    )
+    fields: list[str] = []
+    for name in header_names:
+        value = str(response.headers.get(name, "")).strip()
+        if value:
+            # Headers can be controlled by a remote server; keep them compact and single-line.
+            value = re.sub(r"[\r\n\x00-\x1f]+", " ", value)[:120]
+            fields.append(f"{name.lower().replace('-', '_')}={value}")
+
+    body = bytearray()
+    try:
+        for chunk in response.iter_content(chunk_size=1024):
+            if chunk:
+                body.extend(chunk[: max(0, 4096 - len(body))])
+            if len(body) >= 4096:
+                break
+    except Exception:
+        pass
+
+    text = bytes(body).decode("utf-8-sig", errors="replace")
+    lowered = text.lower()
+    if any(marker in lowered for marker in (
+        "cloudflare", "cf-chl-", "attention required", "error 1020",
+        "checking your browser", "ray id",
+    )):
+        body_kind = "cloudflare_or_edge_block"
+    elif any(marker in lowered for marker in (
+        "sign in", "log in", "authentication required", "you must be authenticated",
+    )):
+        body_kind = "login_or_authentication_page"
+    elif any(marker in lowered for marker in (
+        "not allowed to download", "access forbidden", "permission denied",
+        "you are not authorized", "insufficient permissions",
+    )):
+        body_kind = "application_permission_denied"
+    elif "nginx" in lowered and ("403" in lowered or "forbidden" in lowered):
+        body_kind = "nginx_forbidden_page"
+    elif "<html" in lowered or "<!doctype html" in lowered:
+        body_kind = "generic_html_error_page"
+    else:
+        body_kind = "unclassified_error_body"
+
+    title_match = re.search(
+        r"<title[^>]*>(.*?)</title\s*>",
+        text,
+        flags=re.IGNORECASE | re.DOTALL,
+    )
+    if title_match:
+        title = re.sub(r"<[^>]+>", " ", title_match.group(1))
+        title = re.sub(r"\s+", " ", title).strip()[:100]
+        if title:
+            fields.append(f"title={title}")
+
+    fields.append(f"body_kind={body_kind}")
+    return "; ".join(fields)[:500]
+
+
 def _safe_set_header(headers: dict[str, Any], name: str, value: str) -> None:
     """Set an HTTP header without keeping duplicate keys with different casing."""
     for existing in list(headers):
@@ -362,8 +429,12 @@ class Fetcher:
             )
             if alternative.status == "ok":
                 outcome = "HTTP 200 without recognized proxy data"
-            attempts.append(f"{strategy}={outcome}")
+            diagnostic = f" ({alternative.http_diagnostic})" if alternative.http_diagnostic else ""
+            attempts.append(f"{strategy}={outcome}{diagnostic}")
 
+        initial.http_diagnostic = (
+            f"initial=HTTP 403 ({initial.http_diagnostic})" if initial.http_diagnostic else "initial=HTTP 403"
+        ) + ("; " + "; ".join(attempts) if attempts else "")
         initial.compatibility_note = (
             "The original Mos.Hub URL returned HTTP 403. GitLab fallback attempts: "
             + "; ".join(attempts)
@@ -426,6 +497,8 @@ class Fetcher:
                     result.status_code=response.status_code
                     result.final_url=redact_url(response.url)
                     result.content_type=str(response.headers.get("Content-Type",""))[:160]
+                    if response.status_code == 403:
+                        result.http_diagnostic = _http_error_diagnostic(response)
                     response.raise_for_status()
                     chunks=[]; size=0
                     for chunk in response.iter_content(64*1024):
