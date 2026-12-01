@@ -3,7 +3,13 @@ name: AeryxVPN Happ Xray JSON-array subscription
 on:
   push:
     branches: [main]
-    paths: [sources.enc, .github/workflows/update-json.yml]
+    paths:
+      - sources.enc
+      - .github/workflows/update-json.yml
+      - src/aeryx_json_parser/**
+      - config/settings.yaml
+      - pyproject.toml
+      - tools/**
   workflow_dispatch:
   # Cloudflare Worker starts the JSON parser through GitHub repository_dispatch.
   repository_dispatch:
