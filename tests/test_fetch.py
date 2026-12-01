@@ -12,10 +12,10 @@ from aeryx_json_parser.pipeline import load_sources
 
 
 class FakeResponse:
-    def __init__(self, content=None, status_code=200, content_type='text/plain; charset=utf-8', url=None):
+    def __init__(self, content=None, status_code=200, content_type='text/plain; charset=utf-8', url=None, headers=None):
         self.status_code = status_code
         self.url = url or 'https://panel.example/api/subscription?token=SECRET'
-        self.headers = {'Content-Type': content_type}
+        self.headers = {'Content-Type': content_type, **(headers or {})}
         self._content = content if content is not None else b'vless://11111111-1111-4111-8111-111111111111@node.example:443#node\n'
 
     def __enter__(self): return self
@@ -284,6 +284,44 @@ class FetchTests(unittest.TestCase):
         self.assertEqual(get.call_count, 1)
         self.assertEqual(result.status_code, 404)
         self.assertEqual(result.client_profile, "default")
+
+    def test_http_403_response_diagnostic_classifies_cloudflare_without_logging_body(self):
+        source_url = "https://hub.mos.ru/team/project/-/raw/main/subscription.txt"
+        response_body = (
+            b"<!doctype html><html><head><title>Attention Required! | Cloudflare</title>"
+            b"</head><body>Cloudflare Ray ID: abc123</body></html>"
+        )
+        with patch("requests.Session.get", return_value=FakeResponse(
+            content=response_body,
+            status_code=403,
+            content_type="text/html",
+            url=source_url,
+            headers={"Server": "cloudflare", "CF-Ray": "abc123-FRA"},
+        )):
+            result = Fetcher({"retries": 0, "moshub_compatibility_fallback": False}).fetch(
+                {"url": source_url}
+            )
+
+        self.assertEqual(result.status_code, 403)
+        self.assertIn("server=cloudflare", result.http_diagnostic)
+        self.assertIn("cf_ray=abc123-FRA", result.http_diagnostic)
+        self.assertIn("cloudflare_or_edge_block", result.http_diagnostic)
+        self.assertIn("title=Attention Required!", result.http_diagnostic)
+        self.assertNotIn("Ray ID: abc123", result.http_diagnostic)
+
+    def test_moshub_fallback_diagnostics_include_each_403_response(self):
+        source_url = "https://hub.mos.ru/team/project/-/raw/main/subscription.txt"
+        with patch("requests.Session.get", side_effect=[
+            FakeResponse(status_code=403, url=source_url, headers={"Server": "edge-proxy"}),
+            FakeResponse(status_code=403, url="https://hub.mos.ru/api/v4/projects/team%2Fproject/repository/files/subscription.txt/raw?ref=main", headers={"Server": "edge-proxy"}),
+            FakeResponse(status_code=403, url="https://hub.mos.ru/api/v4/projects/team%2Fproject/repository/files/subscription.txt?ref=main", headers={"Server": "edge-proxy"}),
+        ]):
+            result = Fetcher({"retries": 0}).fetch({"url": source_url})
+
+        self.assertEqual(result.status_code, 403)
+        self.assertIn("initial=HTTP 403", result.http_diagnostic)
+        self.assertIn("gitlab-api-raw=HTTP 403 (server=edge-proxy", result.http_diagnostic)
+        self.assertIn("gitlab-files-api=HTTP 403 (server=edge-proxy", result.http_diagnostic)
 
     def test_ordinary_valid_subscription_is_not_fetched_twice(self):
         with patch('requests.Session.get', return_value=FakeResponse()) as get:
