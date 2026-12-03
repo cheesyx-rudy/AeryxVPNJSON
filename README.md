@@ -7,9 +7,9 @@ Automated AeryxVPN subscription published in the Happ-compatible Xray JSON-array
 ## Subscription
 
 - **JSON subscription:** [AeryxVPN.json](https://raw.githubusercontent.com/cheesyx-rudy/AeryxVPNJSON/main/AeryxVPN.json)
-- **Metadata:** [AeryxVPN.metadata.json](https://raw.githubusercontent.com/cheesyx-rudy/AeryxVPNJSON/main/AeryxVPN.metadata.json)
+- **Metadata:** [AeryxVPN.metadata.json](https://raw.githubusercontent.com/cheesyx-rudy/AeryxVPNJSON/main/AeryxVPN.metadata.json)\n- **Mihomo / Clash YAML (FlClash):** [AeryxVPN.yaml](https://raw.githubusercontent.com/cheesyx-rudy/AeryxVPNJSON/main/AeryxVPN.yaml)
 
-The subscription is intended for clients that support Happ-compatible Xray JSON arrays. The metadata file contains generation details, profile and country information, and the configured update interval.
+The JSON subscription is intended for clients that support Happ-compatible Xray JSON arrays. The YAML subscription is a complete Mihomo / Clash Meta profile for FlClash and compatible clients. It includes a manual selection group and an automatic URL-test group. Both formats are generated from the same tunnel-validated parser output.
 
 ## Included features
 
@@ -18,7 +18,7 @@ The subscription is intended for clients that support Happ-compatible Xray JSON 
 - Client-side Xray balancing using `burstObservatory` and `leastPing`.
 - Subscription metadata with the generation time and current output statistics.
 
-The number of available nodes and countries changes as the subscription is regenerated. Actual connectivity and performance depend on the network, the destination service, and the client being used.
+The number of available nodes changes as the subscription is regenerated. The GitHub workflow rebuilds both formats on each successful parser run. In FlClash, add the YAML raw URL as a remote profile and configure the automatic update interval in the client; the YAML file itself does not set the client refresh schedule. Actual connectivity and performance depend on the network, the destination service, and the client being used.
 
 ## Processing and validation
 
