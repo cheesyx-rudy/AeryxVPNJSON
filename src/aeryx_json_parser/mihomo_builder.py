@@ -17,7 +17,7 @@ from aeryx_core import MihomoConfigBuilder, ShareURIAdapter
 ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_INPUT = ROOT / "output" / "engine" / "parsed_proxies.json"
 DEFAULT_CONFIG = ROOT / "config" / "settings.yaml"
-DEFAULT_OUTPUT = ROOT / "output" / "publish" / "AeryxVPN.yaml"
+DEFAULT_OUTPUT_DIR = ROOT / "output" / "publish"
 LOCAL_BUILDER_PORT = 23000
 
 
@@ -62,7 +62,7 @@ def build_document(
     protocols: Counter[str] = Counter()
     validated_input = 0
 
-    for index, record in enumerate(records, start=1):
+    for record in records:
         if not isinstance(record, dict):
             skipped["invalid_record"] += 1
             continue
@@ -120,8 +120,10 @@ def build_document(
         )
 
     node_names = [proxy["name"] for proxy in proxies]
-    auto_name = str(build_cfg.get("auto_group_name", "♻️ Авто"))
-    selector_name = str(build_cfg.get("selector_group_name", "🚀 Выбор сервера"))
+    auto_name = str(build_cfg.get("auto_group_name", "♻️ Авто")).strip() or "♻️ Авто"
+    selector_name = str(build_cfg.get("selector_group_name", "🚀 Выбор сервера")).strip() or "🚀 Выбор сервера"
+    if auto_name == selector_name or auto_name in node_names or selector_name in node_names:
+        raise ValueError("Mihomo proxy-group names must be unique and separate from proxy names")
     test_url = str(
         build_cfg.get("auto_test_url", "https://www.gstatic.com/generate_204")
     )
@@ -198,7 +200,7 @@ def _atomic_write(path: Path, content: str) -> None:
 
 def build_subscription(
     input_path: Path = DEFAULT_INPUT,
-    output_path: Path = DEFAULT_OUTPUT,
+    output_path: Path | None = None,
     config_path: Path = DEFAULT_CONFIG,
 ) -> dict[str, Any]:
     settings = _load_yaml(config_path)
@@ -207,6 +209,10 @@ def build_subscription(
         raise ValueError("parsed_proxies.json must contain a JSON list")
 
     document, report = build_document(records, settings)
+    if output_path is None:
+        output_cfg = (settings.get("mihomo_subscription", {}) or {}).get("output", {}) or {}
+        filename = str(output_cfg.get("subscription_file", "AeryxVPN.yaml"))
+        output_path = DEFAULT_OUTPUT_DIR / filename
     yaml_text = yaml.safe_dump(
         document,
         allow_unicode=True,
@@ -234,7 +240,7 @@ def main() -> int:
         description="Build the AeryxVPN Mihomo/Clash YAML subscription"
     )
     parser.add_argument("--input", type=Path, default=DEFAULT_INPUT)
-    parser.add_argument("--output", type=Path, default=DEFAULT_OUTPUT)
+    parser.add_argument("--output", type=Path, default=None)
     parser.add_argument("--config", type=Path, default=DEFAULT_CONFIG)
     args = parser.parse_args()
 
