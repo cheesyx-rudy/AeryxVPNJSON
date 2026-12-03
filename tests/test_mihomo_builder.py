@@ -3,14 +3,6 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-import pytest
-
-from aeryx_json_parser.mihomo_builder import (
-    build_document,
-    build_subscription,
-)
-
-
 PUBLIC_KEY = "B6N8vBQgk8i3VdwbEOhstCY3StFqqFPtC9_AsrhtHHw"
 
 
@@ -42,6 +34,8 @@ def _settings(minimum: int = 5) -> dict:
 
 
 def test_build_document_creates_complete_clash_profile() -> None:
+    from aeryx_json_parser.mihomo_builder import build_document
+
     records = [_record(index) for index in range(1, 6)]
     records.append(_record(6, status="tcp_failed"))
 
@@ -60,12 +54,18 @@ def test_build_document_creates_complete_clash_profile() -> None:
 
 
 def test_safety_stop_when_too_few_mihomo_compatible_nodes() -> None:
+    import pytest
+
+    from aeryx_json_parser.mihomo_builder import build_document
+
     with pytest.raises(ValueError, match="Safety stop"):
         build_document([_record(index) for index in range(1, 5)], _settings())
 
 
 def test_build_subscription_writes_valid_yaml_and_safe_report(tmp_path: Path) -> None:
     import yaml
+
+    from aeryx_json_parser.mihomo_builder import build_subscription
 
     input_path = tmp_path / "parsed_proxies.json"
     config_path = tmp_path / "settings.yaml"
