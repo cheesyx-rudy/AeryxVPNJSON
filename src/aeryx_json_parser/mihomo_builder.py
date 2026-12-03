@@ -7,7 +7,7 @@ import json
 import os
 import tempfile
 from collections import Counter
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -121,9 +121,14 @@ def build_document(
 
     node_names = [proxy["name"] for proxy in proxies]
     auto_name = str(build_cfg.get("auto_group_name", "♻️ Авто")).strip() or "♻️ Авто"
-    selector_name = str(build_cfg.get("selector_group_name", "🚀 Выбор сервера")).strip() or "🚀 Выбор сервера"
+    selector_name = (
+        str(build_cfg.get("selector_group_name", "🚀 Выбор сервера")).strip()
+        or "🚀 Выбор сервера"
+    )
     if auto_name == selector_name or auto_name in node_names or selector_name in node_names:
-        raise ValueError("Mihomo proxy-group names must be unique and separate from proxy names")
+        raise ValueError(
+            "Mihomo proxy-group names must be unique and separate from proxy names"
+        )
     test_url = str(
         build_cfg.get("auto_test_url", "https://www.gstatic.com/generate_204")
     )
@@ -163,7 +168,7 @@ def build_document(
 
     report = {
         "status": "built",
-        "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds").replace(
+        "generated_at": datetime.now(UTC).isoformat(timespec="seconds").replace(
             "+00:00", "Z"
         ),
         "input_records": len(records),
