@@ -1,6 +1,6 @@
 # AeryxVPN Subscriptions
 
-Automated AeryxVPN subscription published in the Happ-compatible Xray JSON-array format.
+Automatically generated AeryxVPN subscriptions: a Happ-compatible Xray JSON array and a Mihomo / Clash Meta YAML profile for FlClash.
 
 [English](README.md) · [Русский](README_RU.md)
 
@@ -25,7 +25,7 @@ The number of available nodes changes as the subscription is regenerated. The Gi
 
 The automated pipeline collects configured sources, extracts supported proxy entries, applies filtering and duplicate reduction, validates candidates through the private **AeryxVPN Core 2.0.0**, and builds the JSON and Mihomo YAML subscriptions.
 
-The generated profiles are additionally checked with the official Xray-core binary before publication.
+The Happ JSON profiles are checked with the official Xray-core binary, and the complete YAML profile is checked separately with the official Mihomo binary before publication.
 
 Publication has safety thresholds. When the run does not produce enough acceptable candidates or validation requirements are not met, the workflow keeps the previously published subscription instead of replacing it with an incomplete result.
 
