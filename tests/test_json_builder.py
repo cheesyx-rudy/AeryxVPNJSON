@@ -191,6 +191,38 @@ class UnifiedJSONBuilderTests(unittest.TestCase):
             report = json.loads((out / "build-report.json").read_text(encoding="utf-8"))
             self.assertEqual(report["rejected_counts"]["not_tunnel_validated"], 1)
 
+    def test_core_bypassed_records_are_kept_and_reported(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            source, config = self._fixture(root)
+            records = json.loads(source.read_text(encoding="utf-8"))
+            bypassed = node("DE", "Germany", 1)
+            bypassed["uri"] = bypassed["uri"].replace(
+                "de1.example.org", "de6.example.org"
+            ).replace(UUIDS[0], "66666666-6666-4666-8666-666666666666")
+            bypassed["host"] = "de6.example.org"
+            bypassed["name"] = "🇩🇪 Germany • AeryxVPN"
+            bypassed["check_status"] = "not_checked_core_bypassed"
+            bypassed["core_validation_required"] = False
+            records.append(bypassed)
+            source.write_text(json.dumps(records, ensure_ascii=False), encoding="utf-8")
+
+            out = root / "publish"
+            report = build_country_outputs(
+                source,
+                out,
+                config,
+                "cheesyx-rudy/AeryxVPNJSON",
+                "main",
+            )
+
+            self.assertEqual(report["published_config_count"], 6)
+            self.assertEqual(report["tunnel_validated_input_records"], 5)
+            self.assertEqual(report["core_bypassed_input_records"], 1)
+            profiles = json.loads((out / "AeryxVPN.json").read_text(encoding="utf-8"))
+            all_profile_text = json.dumps(profiles, ensure_ascii=False)
+            self.assertIn("de6.example.org", all_profile_text)
+
     def test_converter_builds_reality_and_ws_using_xray_fields(self):
         uri = (
             "vless://11111111-1111-4111-8111-111111111111@de.example.org:443"

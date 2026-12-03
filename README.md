@@ -10,7 +10,7 @@ Automatically generated AeryxVPN subscriptions: a Happ-compatible Xray JSON arra
 - **Metadata:** [AeryxVPN.metadata.json](https://raw.githubusercontent.com/cheesyx-rudy/AeryxVPNJSON/main/AeryxVPN.metadata.json)
 - **Mihomo / Clash YAML (FlClash):** [AeryxVPN.yaml](https://raw.githubusercontent.com/cheesyx-rudy/AeryxVPNJSON/main/AeryxVPN.yaml)
 
-The JSON subscription is intended for clients that support Happ-compatible Xray JSON arrays. The YAML subscription is a complete Mihomo / Clash Meta profile for FlClash and compatible clients. It includes a manual selection group and an automatic URL-test group. Both formats are generated from the same tunnel-validated parser output.
+The JSON subscription is intended for clients that support Happ-compatible Xray JSON arrays. The YAML subscription is a complete Mihomo / Clash Meta profile for FlClash and compatible clients. It includes a manual selection group and an automatic URL-test group. Both formats are built from the same parsed and filtered nodes; each source has an explicit AeryxVPN Core validation policy.
 
 ## JSON subscription features
 
@@ -23,9 +23,9 @@ The number of available nodes changes as the subscription is regenerated. The Gi
 
 ## Processing and validation
 
-The automated pipeline collects configured sources, extracts supported proxy entries, applies filtering and duplicate reduction, validates candidates through the private **AeryxVPN Core 2.0.0**, and builds the JSON and Mihomo YAML subscriptions.
+The automated pipeline collects configured sources, extracts supported proxy entries, applies shared filtering and duplicate reduction, and builds the JSON and Mihomo YAML subscriptions. Sources in the “check with Core” section are tunnel-validated through the private **AeryxVPN Core 2.0.0**. Sources in the “do not check with Core” section skip only that Core validation and remain eligible for publication.
 
-The Happ JSON profiles are checked with the official Xray-core binary, and the complete YAML profile is checked separately with the official Mihomo binary before publication.
+The Happ JSON profiles are additionally checked with the official Xray-core binary, and the complete YAML profile is checked separately with the official Mihomo binary before publication. These checks cover output compatibility and syntax; they do not replace AeryxVPN Core tunnel validation for sources assigned to that section.
 
 Publication has safety thresholds. When the run does not produce enough acceptable candidates or validation requirements are not met, the workflow keeps the previously published subscription instead of replacing it with an incomplete result.
 
@@ -33,7 +33,21 @@ The workflow can be started by the connected automation through `repository_disp
 
 ## Source data
 
-The configured source list is stored in this repository as encrypted `sources.enc`. The workflow decrypts it at runtime using a GitHub Actions secret. The decryption key and other credentials must not be committed to the repository.
+The source list is maintained as `sources.txt` in a separate private repository. The publishing workflow encrypts it, and this repository stores only `sources.enc`; GitHub Actions decrypts the file for each parser run.
+
+The decrypted list uses two headings:
+
+```text
+#Проверять через ядро
+https://example.com/subscription-a
+
+#Не проверять через ядро
+https://example.com/subscription-b
+```
+
+The second section skips AeryxVPN Core tunnel validation but still passes through parsing, DNS/IP-CIDR filtering, and output-format compatibility checks. Legacy flat lists without headings keep the previous default: all sources use Core validation. A source must not appear in both sections.
+
+The decryption key and other credentials must not be committed to the repository.
 
 The parser's full production workflow depends on the separate private AeryxVPN Core repository and its read-only Actions credential. A public clone of this repository alone is therefore not a self-contained copy of the production environment.
 

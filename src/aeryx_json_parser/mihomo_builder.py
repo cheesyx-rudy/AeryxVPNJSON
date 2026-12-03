@@ -61,15 +61,24 @@ def build_document(
     skipped: Counter[str] = Counter()
     protocols: Counter[str] = Counter()
     validated_input = 0
+    core_bypassed_input = 0
 
     for record in records:
         if not isinstance(record, dict):
             skipped["invalid_record"] += 1
             continue
-        if not str(record.get("check_status") or "").startswith("proxy_ok"):
+        status = str(record.get("check_status") or "")
+        core_bypassed = (
+            status == "not_checked_core_bypassed"
+            and record.get("core_validation_required") is False
+        )
+        if not status.startswith("proxy_ok") and not core_bypassed:
             skipped["not_tunnel_validated"] += 1
             continue
-        validated_input += 1
+        if core_bypassed:
+            core_bypassed_input += 1
+        else:
+            validated_input += 1
 
         uri = str(record.get("uri") or "").strip()
         if not uri:
@@ -173,13 +182,16 @@ def build_document(
         ),
         "input_records": len(records),
         "tunnel_validated_input_records": validated_input,
+        "core_bypassed_input_records": core_bypassed_input,
         "published_config_count": len(proxies),
         "protocol_counts": dict(sorted(protocols.items())),
         "skipped_counts": dict(sorted(skipped.items())),
         "subscription_sha256": "",
         "note": (
-            "Complete Mihomo/Clash YAML profile. Only tunnel-validated nodes that "
-            "could be converted by AeryxVPN Core's MihomoConfigBuilder are included. "
+            "Complete Mihomo/Clash YAML profile. Core-assigned nodes must pass "
+            "AeryxVPN Core tunnel validation; explicitly bypassed records skip only "
+            "that stage. Every published node must still be supported by the Mihomo "
+            "adapter and the complete YAML is checked by the official Mihomo binary. "
             "No raw source URLs or rejected share links are written to this report."
         ),
     }

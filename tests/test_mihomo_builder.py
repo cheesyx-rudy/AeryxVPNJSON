@@ -53,6 +53,22 @@ def test_build_document_creates_complete_clash_profile() -> None:
     assert report["skipped_counts"]["not_tunnel_validated"] == 1
 
 
+def test_core_bypassed_records_are_kept_in_mihomo_subscription() -> None:
+    from aeryx_json_parser.mihomo_builder import build_document
+
+    records = [_record(index) for index in range(1, 5)]
+    bypassed = _record(5, status="not_checked_core_bypassed")
+    bypassed["core_validation_required"] = False
+    records.append(bypassed)
+
+    document, report = build_document(records, _settings())
+
+    assert len(document["proxies"]) == 5
+    assert report["tunnel_validated_input_records"] == 4
+    assert report["core_bypassed_input_records"] == 1
+    assert any(proxy["name"] == "Node 5" for proxy in document["proxies"])
+
+
 def test_safety_stop_when_too_few_mihomo_compatible_nodes() -> None:
     import pytest
 
