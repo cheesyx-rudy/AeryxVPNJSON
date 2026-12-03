@@ -268,6 +268,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/aeryx-mihomo-config"
           if [[ -s output/publish/AeryxVPN.yaml ]]; then
             if tools/mihomo -t -f output/publish/AeryxVPN.yaml -d "$RUNNER_TEMP/aeryx-mihomo-config"; then
               echo "Official Mihomo accepted AeryxVPN.yaml."
@@ -292,12 +293,14 @@ jobs:
             output/engine/validation_report.json
             output/engine/progress.jsonl
             output/publish/build-report.json
+            output/publish/mihomo-build-report.json
+            output/publish/AeryxVPN.yaml
             output/tools/core-versions.json
             tools/core-versions.json
           if-no-files-found: warn
           retention-days: 14
 
-      - name: Publish the Happ JSON-array subscription and metadata
+      - name: Publish AeryxVPN JSON and Mihomo YAML subscriptions
         if: success() && steps.source_check.outputs.has_sources == 'true' && github.ref == 'refs/heads/main'
         shell: bash
         run: |
@@ -320,14 +323,14 @@ jobs:
           git add -A
 
           if git diff --cached --quiet; then
-            echo 'AeryxVPN JSON subscription is unchanged; no commit needed.'
+            echo 'AeryxVPN subscriptions are unchanged; no commit needed.'
           else
             git commit -m 'Update AeryxVPN JSON and Mihomo YAML subscriptions'
             for attempt in 1 2 3; do
               git fetch origin main
               git rebase origin/main
               if git push origin HEAD:main; then
-                echo "JSON subscription published successfully."
+                echo "AeryxVPN JSON and Mihomo YAML subscriptions published successfully."
                 exit 0
               fi
               echo "Push attempt ${attempt} failed; refreshing main."
