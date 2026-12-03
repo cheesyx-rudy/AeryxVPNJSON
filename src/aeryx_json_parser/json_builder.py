@@ -290,6 +290,7 @@ def _build_country_outputs_in_place(
     grouped: dict[str, list[dict[str, Any]]] = defaultdict(list)
     rejected_reasons: Counter[str] = Counter()
     tunnel_validated_input_records = 0
+    core_bypassed_input_records = 0
     conversion_failures = 0
     xray_validation_failures = 0
     input_uri_seen: set[str] = set()
@@ -300,10 +301,17 @@ def _build_country_outputs_in_place(
                 rejected_reasons["invalid_record"] += 1
                 continue
             status = str(obj.get("check_status") or "")
-            if not status.startswith("proxy_ok"):
+            core_bypassed = (
+                status == "not_checked_core_bypassed"
+                and obj.get("core_validation_required") is False
+            )
+            if not status.startswith("proxy_ok") and not core_bypassed:
                 rejected_reasons["not_tunnel_validated"] += 1
                 continue
-            tunnel_validated_input_records += 1
+            if core_bypassed:
+                core_bypassed_input_records += 1
+            else:
+                tunnel_validated_input_records += 1
             uri = str(obj.get("uri") or "").strip()
             if not uri:
                 rejected_reasons["missing_uri"] += 1
@@ -355,7 +363,7 @@ def _build_country_outputs_in_place(
     usable_total = sum(len(items) for items in grouped.values())
     if usable_total < minimum_total:
         raise ValueError(
-            f"Safety stop: only {usable_total} Xray-compatible, tunnel-validated nodes; "
+            f"Safety stop: only {usable_total} Xray-compatible, Core-approved or explicitly Core-bypassed nodes; "
             f"minimum is {minimum_total}. Xray-core rejected {xray_validation_failures} node(s). "
             f"Rejection counts: {dict(rejected_reasons.most_common())}. "
             "Existing published files were not touched."
@@ -433,6 +441,7 @@ def _build_country_outputs_in_place(
         "generated_at": updated_at,
         "input_records": len(raw),
         "tunnel_validated_input_records": tunnel_validated_input_records,
+        "core_bypassed_input_records": core_bypassed_input_records,
         "published_config_count": total_nodes,
         "country_count": len(country_rows),
         "profile_count": len(profiles),
@@ -440,6 +449,7 @@ def _build_country_outputs_in_place(
         "rejected_counts": dict(rejected_reasons.most_common()),
         "conversion_failures": conversion_failures,
         "xray_validation_enabled": xray_binary is not None,
+        "xray_validation_applies_to_core_bypassed_nodes": xray_binary is not None,
         "xray_validation_failures": xray_validation_failures,
         "files_written": [subscription_name, metadata_name, "build-report.json"],
         "subscription_sha256": profile_hash,
