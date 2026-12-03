@@ -121,3 +121,18 @@ json_subscription:
   output:
     subscription_file: AeryxVPN.json
     metadata_file: AeryxVPN.metadata.json
+
+mihomo_subscription:
+  enabled: true
+  minimum_total_configs: 5
+  output:
+    subscription_file: AeryxVPN.yaml
+  config:
+    mixed_port: 7890
+    log_level: warning
+    ipv6: false
+    auto_group_name: "♻️ Авто"
+    selector_group_name: "🚀 Выбор сервера"
+    auto_test_url: https://www.gstatic.com/generate_204
+    auto_test_interval_seconds: 300
+    auto_test_tolerance: 50
