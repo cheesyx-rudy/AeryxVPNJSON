@@ -1,4 +1,4 @@
-# AeryxVPN JSON Subscription
+# AeryxVPN Subscriptions
 
 Automated AeryxVPN subscription published in the Happ-compatible Xray JSON-array format.
 
@@ -7,11 +7,12 @@ Automated AeryxVPN subscription published in the Happ-compatible Xray JSON-array
 ## Subscription
 
 - **JSON subscription:** [AeryxVPN.json](https://raw.githubusercontent.com/cheesyx-rudy/AeryxVPNJSON/main/AeryxVPN.json)
-- **Metadata:** [AeryxVPN.metadata.json](https://raw.githubusercontent.com/cheesyx-rudy/AeryxVPNJSON/main/AeryxVPN.metadata.json)\n- **Mihomo / Clash YAML (FlClash):** [AeryxVPN.yaml](https://raw.githubusercontent.com/cheesyx-rudy/AeryxVPNJSON/main/AeryxVPN.yaml)
+- **Metadata:** [AeryxVPN.metadata.json](https://raw.githubusercontent.com/cheesyx-rudy/AeryxVPNJSON/main/AeryxVPN.metadata.json)
+- **Mihomo / Clash YAML (FlClash):** [AeryxVPN.yaml](https://raw.githubusercontent.com/cheesyx-rudy/AeryxVPNJSON/main/AeryxVPN.yaml)
 
 The JSON subscription is intended for clients that support Happ-compatible Xray JSON arrays. The YAML subscription is a complete Mihomo / Clash Meta profile for FlClash and compatible clients. It includes a manual selection group and an automatic URL-test group. Both formats are generated from the same tunnel-validated parser output.
 
-## Included features
+## JSON subscription features
 
 - Separate profiles grouped by country.
 - An automatic profile for selecting a node based on measured latency.
@@ -22,7 +23,7 @@ The number of available nodes changes as the subscription is regenerated. The Gi
 
 ## Processing and validation
 
-The automated pipeline collects configured sources, extracts supported proxy entries, applies filtering and duplicate reduction, validates candidates through the private **AeryxVPN Core 1.0.0**, and builds the JSON subscription.
+The automated pipeline collects configured sources, extracts supported proxy entries, applies filtering and duplicate reduction, validates candidates through the private **AeryxVPN Core 2.0.0**, and builds the JSON and Mihomo YAML subscriptions.
 
 The generated profiles are additionally checked with the official Xray-core binary before publication.
 
@@ -41,7 +42,8 @@ The parser's full production workflow depends on the separate private AeryxVPN C
 | Path | Purpose |
 | --- | --- |
 | `AeryxVPN.json` | Published JSON-array subscription |
-| `AeryxVPN.metadata.json` | Metadata for the published subscription |
+| `AeryxVPN.metadata.json` | Metadata for the published JSON subscription |
+| `AeryxVPN.yaml` | Published Mihomo / Clash YAML subscription for FlClash |
 | `src/aeryx_json_parser/` | JSON parser and subscription-generation code |
 | `config/` | Parser and output settings |
 | `schemas/` | JSON schemas for generated data |
