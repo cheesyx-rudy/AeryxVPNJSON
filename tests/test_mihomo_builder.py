@@ -4,7 +4,6 @@ import json
 from pathlib import Path
 
 import pytest
-import yaml
 
 from aeryx_json_parser.mihomo_builder import (
     build_document,
@@ -66,6 +65,8 @@ def test_safety_stop_when_too_few_mihomo_compatible_nodes() -> None:
 
 
 def test_build_subscription_writes_valid_yaml_and_safe_report(tmp_path: Path) -> None:
+    import yaml
+
     input_path = tmp_path / "parsed_proxies.json"
     config_path = tmp_path / "settings.yaml"
     output_path = tmp_path / "AeryxVPN.yaml"
