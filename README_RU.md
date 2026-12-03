@@ -1,4 +1,4 @@
-# AeryxVPN JSON Subscription
+# AeryxVPN Subscriptions
 
 Автоматически формируемая подписка AeryxVPN в формате JSON-массива Xray, совместимом с Happ.
 
@@ -7,11 +7,12 @@
 ## Подписка
 
 - **JSON-подписка:** [AeryxVPN.json](https://raw.githubusercontent.com/cheesyx-rudy/AeryxVPNJSON/main/AeryxVPN.json)
-- **Метаданные:** [AeryxVPN.metadata.json](https://raw.githubusercontent.com/cheesyx-rudy/AeryxVPNJSON/main/AeryxVPN.metadata.json)\n- **YAML для FlClash (Mihomo / Clash Meta):** [AeryxVPN.yaml](https://raw.githubusercontent.com/cheesyx-rudy/AeryxVPNJSON/main/AeryxVPN.yaml)
+- **Метаданные:** [AeryxVPN.metadata.json](https://raw.githubusercontent.com/cheesyx-rudy/AeryxVPNJSON/main/AeryxVPN.metadata.json)
+- **YAML для FlClash (Mihomo / Clash Meta):** [AeryxVPN.yaml](https://raw.githubusercontent.com/cheesyx-rudy/AeryxVPNJSON/main/AeryxVPN.yaml)
 
 JSON-подписка предназначена для клиентов, поддерживающих Happ-совместимый формат JSON-массива Xray. YAML-подписка представляет собой полноценную конфигурацию Mihomo / Clash Meta для FlClash и совместимых клиентов. В ней есть группа ручного выбора и группа автоматического выбора по задержке. Оба формата формируются из одного и того же набора конфигураций, прошедших туннельную проверку.
 
-## Возможности
+## Возможности JSON-подписки
 
 - Отдельные профили с группировкой узлов по странам.
 - Общий профиль «Автовыбор», который выбирает узел по измеренной задержке.
@@ -22,7 +23,7 @@ JSON-подписка предназначена для клиентов, под
 
 ## Обработка и проверка
 
-Автоматический процесс получает данные из настроенных источников, извлекает поддерживаемые прокси-конфигурации, применяет фильтрацию и устранение дубликатов, проверяет кандидатов с помощью приватного **AeryxVPN Core 1.0.0** и формирует JSON-подписку.
+Автоматический процесс получает данные из настроенных источников, извлекает поддерживаемые прокси-конфигурации, применяет фильтрацию и устранение дубликатов, проверяет кандидатов с помощью приватного **AeryxVPN Core 2.0.0** и формирует JSON- и Mihomo YAML-подписки.
 
 Перед публикацией сформированные профили дополнительно проверяются официальным бинарным файлом Xray-core.
 
@@ -41,7 +42,9 @@ JSON-подписка предназначена для клиентов, под
 | Путь | Назначение |
 | --- | --- |
 | `AeryxVPN.json` | Опубликованная JSON-подписка |
-| `AeryxVPN.metadata.json` | Метаданные опубликованной JSON-подписки |\n| `AeryxVPN.yaml` | Опубликованная Mihomo / Clash YAML-подписка для FlClash |
+| `AeryxVPN.metadata.json` | Метаданные опубликованной JSON-подписки |
+| `AeryxVPN.yaml` | Опубликованная Mihomo / Clash YAML-подписка для FlClash |
+| `AeryxVPN.yaml` | Опубликованная Mihomo / Clash YAML-подписка для FlClash |
 | `src/aeryx_json_parser/` | Код JSON-парсера и формирования подписки |
 | `config/` | Настройки парсера и выходных данных |
 | `schemas/` | JSON-схемы формируемых данных |
