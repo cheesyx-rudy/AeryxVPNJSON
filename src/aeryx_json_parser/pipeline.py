@@ -54,8 +54,12 @@ def _source_display_name(source: dict[str,Any], index: int) -> str:
     return f"source-{index}"
 
 
-def _parse_txt_source(line: str, index: int) -> dict[str, Any]:
-    """TXT line format: URL [| Header: value | Header: value]."""
+def _parse_txt_source(
+    line: str,
+    index: int,
+    check_via_core: bool = True,
+) -> dict[str, Any]:
+    """Parse one source line and preserve its Core-validation section."""
     parts = [part.strip() for part in line.split("|")]
     url = parts[0]
     # A complete URL may live in an Actions secret so a public sources.txt never exposes tokens.
@@ -75,43 +79,76 @@ def _parse_txt_source(line: str, index: int) -> dict[str, Any]:
         if any(ord(ch) < 32 or ord(ch) == 127 for ch in key + value):
             raise ValueError(f"sources.txt line {index}: control characters are not allowed in headers")
         headers[key] = value
-    item: dict[str, Any] = {"url": url, "name": (f"secret-source-{index}" if is_env_url else _source_name(url, index)), "enabled": True}
+    item: dict[str, Any] = {
+        "url": url,
+        "name": f"secret-source-{index}" if is_env_url else _source_name(url, index),
+        "enabled": True,
+        "check_via_core": check_via_core,
+    }
     if headers:
         item["headers"] = headers
     return item
 
 
-def _load_sources_with_stats(path: Path) -> tuple[list[dict[str,Any]], dict[str,int]]:
+def _load_sources_with_stats(path: Path) -> tuple[list[dict[str, Any]], dict[str, int]]:
     if not path.exists():
         raise FileNotFoundError(f"Source list not found: {path}")
 
-    out: list[dict[str,Any]] = []
-    seen: set[str] = set()
+    out: list[dict[str, Any]] = []
+    seen: dict[str, bool] = {}
     source_entries = 0
     configured_sources = 0
     duplicates_skipped = 0
 
+    def add_source(entry: dict[str, Any], line_no: int | None = None) -> None:
+        nonlocal configured_sources, duplicates_skipped
+        configured_sources += 1
+        check_via_core = bool(entry.get("check_via_core", True))
+        identity = json.dumps(
+            {
+                "url": entry.get("url", ""),
+                "file": entry.get("file", entry.get("path", "")),
+                "headers": entry.get("headers", {}),
+            },
+            sort_keys=True,
+            ensure_ascii=False,
+            default=str,
+        )
+        previous_policy = seen.get(identity)
+        if previous_policy is not None:
+            if previous_policy != check_via_core:
+                where = f" on line {line_no}" if line_no is not None else ""
+                raise ValueError(
+                    "The same source is listed in both Core-validation sections"
+                    f"{where}; keep each source in exactly one section."
+                )
+            duplicates_skipped += 1
+            return
+        seen[identity] = check_via_core
+        out.append(entry)
+
     if path.suffix.lower() == ".txt":
-        for line_no, raw_line in enumerate(path.read_text(encoding="utf-8-sig").splitlines(), 1):
+        # Old flat lists remain compatible: entries before any section header
+        # default to Core validation, preserving the previous parser behaviour.
+        check_via_core = True
+        for line_no, raw_line in enumerate(
+            path.read_text(encoding="utf-8-sig").splitlines(), 1
+        ):
             line = raw_line.strip()
-            if not line or line.startswith(("#", ";")):
+            if not line or line.startswith(";"):
                 continue
+            if line.startswith("#"):
+                heading = " ".join(line[1:].strip().casefold().split())
+                if heading == "проверять через ядро":
+                    check_via_core = True
+                elif heading == "не проверять через ядро":
+                    check_via_core = False
+                # All other hash-prefixed lines are ordinary comments.
+                continue
+
             source_entries += 1
-            entry = _parse_txt_source(line, line_no)
-            configured_sources += 1
-            # Identity includes the complete source URL and headers. Hostname is
-            # deliberately NOT used: several distinct subscriptions may share a domain.
-            key = json.dumps(
-                {"url": entry["url"], "headers": entry.get("headers", {})},
-                sort_keys=True,
-                ensure_ascii=False,
-                default=str,
-            )
-            if key in seen:
-                duplicates_skipped += 1
-                continue
-            seen.add(key)
-            out.append(entry)
+            entry = _parse_txt_source(line, line_no, check_via_core)
+            add_source(entry, line_no)
     else:
         # YAML remains supported for tests and migrations, but the project default is sources.txt.
         cfg = _load_yaml(path)
@@ -129,23 +166,27 @@ def _load_sources_with_stats(path: Path) -> tuple[list[dict[str,Any]], dict[str,
             ):
                 continue
             entry = dict(item)
-            entry.setdefault("name", f"source-{i+1}")
+            entry.setdefault("name", f"source-{i + 1}")
             entry["url"] = str(entry.get("url") or "").strip()
             if not (entry["url"] or entry.get("file") or entry.get("path")):
                 continue
-            configured_sources += 1
-            key = json.dumps(entry, sort_keys=True, ensure_ascii=False, default=str)
-            if key in seen:
-                duplicates_skipped += 1
-                continue
-            seen.add(key)
-            out.append(entry)
+            check_via_core = entry.get("check_via_core", True)
+            if not isinstance(check_via_core, bool):
+                raise ValueError(
+                    f"source YAML entry {i + 1}: 'check_via_core' must be true or false"
+                )
+            entry["check_via_core"] = check_via_core
+            add_source(entry, i + 1)
 
+    core_sources = sum(1 for item in out if item.get("check_via_core", True))
+    bypassed_sources = len(out) - core_sources
     stats = {
         "source_entries": source_entries,
         "configured_sources": configured_sources,
         "unique_sources": len(out),
         "duplicates_skipped": duplicates_skipped,
+        "core_validation_sources": core_sources,
+        "core_bypassed_sources": bypassed_sources,
     }
     return out, stats
 
@@ -156,7 +197,7 @@ def load_sources(path: Path) -> list[dict[str,Any]]:
 
 
 def _source_key(source: dict[str,Any]) -> str:
-    raw=json.dumps({"url":str(source.get("url","")),"file":str(source.get("file",source.get("path",""))),"headers":source.get("headers",{})},sort_keys=True,default=str)
+    raw=json.dumps({"url":str(source.get("url","")),"file":str(source.get("file",source.get("path",""))),"headers":source.get("headers",{}),"check_via_core":bool(source.get("check_via_core",True))},sort_keys=True,default=str)
     return hashlib.sha256(raw.encode()).hexdigest()
 
 
@@ -189,10 +230,22 @@ def _embedded_proxy_name(uri: str, scheme: str) -> str:
     return ""
 
 
-def _parse_link(uri: str, source: str) -> ProxyNode:
-    host,port,scheme=parse_endpoint(uri)
+def _parse_link(
+    uri: str,
+    source: str,
+    check_via_core: bool = True,
+) -> ProxyNode:
+    host, port, scheme = parse_endpoint(uri)
     name = _embedded_proxy_name(uri, scheme)
-    return ProxyNode(uri=uri.strip(),scheme=scheme,host=host,port=port,name=name,source=source)
+    return ProxyNode(
+        uri=uri.strip(),
+        scheme=scheme,
+        host=host,
+        port=port,
+        name=name,
+        source=source,
+        core_validation_required=check_via_core,
+    )
 
 
 def _parse_document(content: str) -> tuple[list[str],list[dict[str,Any]]]:
@@ -328,6 +381,7 @@ def run_pipeline(config_path: Path=DEFAULT_CONFIG,sources_path: Path=DEFAULT_SOU
         {
             "source_index": source_index,
             "domain": _source_display_name(source, source_index),
+            "validation_policy": "core" if source.get("check_via_core", True) else "skip_core",
         }
         for source_index, source in enumerate(initial, 1)
     ]
@@ -396,7 +450,8 @@ def run_pipeline(config_path: Path=DEFAULT_CONFIG,sources_path: Path=DEFAULT_SOU
                 )
                 record={"source_index":source_index,"source_label":source_label,"domain":source_domain,
                         "name":fr.source_name,"url":fr.url,"final_url":fr.final_url,"status":fr.status,"status_code":fr.status_code,
-                        "content_type":fr.content_type,"bytes_downloaded":fr.bytes_downloaded,"elapsed_ms":fr.elapsed_ms}
+                        "content_type":fr.content_type,"bytes_downloaded":fr.bytes_downloaded,"elapsed_ms":fr.elapsed_ms,
+                        "validation_policy":"core" if source.get("check_via_core", True) else "skip_core"}
                 if getattr(fr, "client_profile", "default") != "default":
                     record["client_profile"] = fr.client_profile
                 if getattr(fr, "compatibility_note", ""):
@@ -420,7 +475,11 @@ def run_pipeline(config_path: Path=DEFAULT_CONFIG,sources_path: Path=DEFAULT_SOU
                 source_invalid = 0
                 for link in links:
                     try:
-                        node = _parse_link(link, fr.source_name)
+                        node = _parse_link(
+                            link,
+                            fr.source_name,
+                            check_via_core=bool(source.get("check_via_core", True)),
+                        )
                         raw_links.append(node)
                         source_nodes.append(node)
                     except Exception as exc:
@@ -495,7 +554,12 @@ def run_pipeline(config_path: Path=DEFAULT_CONFIG,sources_path: Path=DEFAULT_SOU
                 if depth<max_depth and time.monotonic()<deadline:
                     for child in fr.discovered_urls+providers:
                         child_url=str(child.get("url","")).strip()
-                        if child_url: pending.append((dict(child),depth+1))
+                        if child_url:
+                            child_source = dict(child)
+                            child_source.setdefault(
+                                "check_via_core", bool(source.get("check_via_core", True))
+                            )
+                            pending.append((child_source, depth + 1))
             for event in sorted(batch_progress_events, key=lambda item: item["source_index"]):
                 progress.emit_source(
                     event["domain"],
@@ -519,6 +583,7 @@ def run_pipeline(config_path: Path=DEFAULT_CONFIG,sources_path: Path=DEFAULT_SOU
             "source_index": int(item["source_index"]),
             "source_label": f"#{int(item['source_index']):02d}/{configured_unique}",
             "domain": str(item.get("domain") or "unknown-source"),
+            "validation_policy": str(item.get("validation_policy") or "core"),
             "status": "not_processed",
             "parse_status": "not_processed",
             "parse_error_code": "NOT_PROCESSED",
@@ -545,9 +610,17 @@ def run_pipeline(config_path: Path=DEFAULT_CONFIG,sources_path: Path=DEFAULT_SOU
     parsed_protocols = dict(Counter(node.scheme for node in raw_links))
     progress.emit_total_report("REPORT", len(raw_links), parsed_protocols)
     # Exact dedupe (only remove remarks); auth and transport options remain part of identity.
-    nodes=[]; seen=set()
+    nodes = []
+    seen_nodes: dict[str, ProxyNode] = {}
     for node in raw_links:
-        if node.identity not in seen: seen.add(node.identity); nodes.append(node)
+        existing = seen_nodes.get(node.identity)
+        if existing is None:
+            seen_nodes[node.identity] = node
+            nodes.append(node)
+        elif node.core_validation_required and not existing.core_validation_required:
+            # If an identical node appears in both source groups, the stricter
+            # policy wins so it cannot evade Core validation through duplication.
+            existing.core_validation_required = True
     report["stages"].append({"name":"deduplicate","input":len(raw_links),"output":len(nodes),"removed":len(raw_links)-len(nodes),"elapsed_seconds":round(time.monotonic()-started,2)})
     progress.emit_count_stage(
         "DEDUPLICATION",
