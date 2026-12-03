@@ -1,4 +1,4 @@
-name: AeryxVPN Happ Xray JSON-array subscription
+name: AeryxVPN JSON and Mihomo YAML subscriptions
 
 on:
   push:
@@ -249,6 +249,37 @@ jobs:
           --branch main
           --xray tools/xray
 
+      - name: Build FlClash Mihomo YAML subscription
+        if: steps.source_check.outputs.has_sources == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          if python -m aeryx_json_parser.mihomo_builder \
+            --input output/engine/parsed_proxies.json \
+            --output output/publish/AeryxVPN.yaml; then
+            echo "FlClash Mihomo YAML generated."
+          else
+            echo "::warning::Mihomo YAML was not regenerated; the previously published YAML will be kept."
+            rm -f output/publish/AeryxVPN.yaml output/publish/mihomo-build-report.json
+          fi
+
+      - name: Validate FlClash YAML with official Mihomo
+        if: steps.source_check.outputs.has_sources == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/aeryx-mihomo-config"
+          if [[ -s output/publish/AeryxVPN.yaml ]]; then
+            if tools/mihomo -t -f output/publish/AeryxVPN.yaml -d "$RUNNER_TEMP/aeryx-mihomo-config"; then
+              echo "Official Mihomo accepted AeryxVPN.yaml."
+            else
+              echo "::warning::Official Mihomo rejected the generated YAML; the previously published YAML will be kept."
+              rm -f output/publish/AeryxVPN.yaml output/publish/mihomo-build-report.json
+            fi
+          else
+            echo "No new YAML file was generated; existing published YAML is unchanged."
+          fi
+
       - name: Validate every Happ profile with Xray-core
         if: steps.source_check.outputs.has_sources == 'true'
         run: python tools/validate_outputs.py --root output/publish --xray tools/xray
@@ -262,12 +293,14 @@ jobs:
             output/engine/validation_report.json
             output/engine/progress.jsonl
             output/publish/build-report.json
+            output/publish/mihomo-build-report.json
+            output/publish/AeryxVPN.yaml
             output/tools/core-versions.json
             tools/core-versions.json
           if-no-files-found: warn
           retention-days: 14
 
-      - name: Publish the Happ JSON-array subscription and metadata
+      - name: Publish AeryxVPN JSON and Mihomo YAML subscriptions
         if: success() && steps.source_check.outputs.has_sources == 'true' && github.ref == 'refs/heads/main'
         shell: bash
         run: |
@@ -277,6 +310,11 @@ jobs:
           test -s output/publish/build-report.json
           install -m 0644 output/publish/AeryxVPN.json AeryxVPN.json
           install -m 0644 output/publish/AeryxVPN.metadata.json AeryxVPN.metadata.json
+          if [[ -s output/publish/AeryxVPN.yaml ]]; then
+            install -m 0644 output/publish/AeryxVPN.yaml AeryxVPN.yaml
+          else
+            echo 'No new Mihomo YAML; keeping the previously published AeryxVPN.yaml.'
+          fi
 
           git rm -r --ignore-unmatch countries xray country-metadata
           git rm --ignore-unmatch index.json
@@ -285,14 +323,14 @@ jobs:
           git add -A
 
           if git diff --cached --quiet; then
-            echo 'AeryxVPN JSON subscription is unchanged; no commit needed.'
+            echo 'AeryxVPN subscriptions are unchanged; no commit needed.'
           else
-            git commit -m 'Update unified AeryxVPN JSON subscription'
+            git commit -m 'Update AeryxVPN JSON and Mihomo YAML subscriptions'
             for attempt in 1 2 3; do
               git fetch origin main
               git rebase origin/main
               if git push origin HEAD:main; then
-                echo "JSON subscription published successfully."
+                echo "AeryxVPN JSON and Mihomo YAML subscriptions published successfully."
                 exit 0
               fi
               echo "Push attempt ${attempt} failed; refreshing main."
