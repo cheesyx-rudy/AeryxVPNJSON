@@ -222,6 +222,173 @@ class PipelineIntegrationTests(unittest.TestCase):
             )
 
 
+    def test_txt_source_sections_assign_core_validation_policy(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            sources = Path(temporary) / "sources.txt"
+            sources.write_text(
+                "#Проверять через ядро\n"
+                "https://core.example/sub\n"
+                "\n"
+                "#Не проверять через ядро\n"
+                "https://bypass.example/sub\n",
+                encoding="utf-8",
+            )
+
+            loaded, stats = pipeline._load_sources_with_stats(sources)
+
+            self.assertEqual([item["check_via_core"] for item in loaded], [True, False])
+            self.assertEqual(stats["source_entries"], 2)
+            self.assertEqual(stats["core_validation_sources"], 1)
+            self.assertEqual(stats["core_bypassed_sources"], 1)
+
+    def test_legacy_flat_txt_sources_default_to_core_validation(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            sources = Path(temporary) / "sources.txt"
+            sources.write_text(
+                "https://one.example/sub\nhttps://two.example/sub\n",
+                encoding="utf-8",
+            )
+
+            loaded = pipeline.load_sources(sources)
+
+            self.assertEqual(len(loaded), 2)
+            self.assertTrue(all(item["check_via_core"] is True for item in loaded))
+
+    def test_same_txt_source_cannot_appear_in_both_policy_sections(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            sources = Path(temporary) / "sources.txt"
+            sources.write_text(
+                "#Проверять через ядро\n"
+                "https://same.example/sub\n"
+                "#Не проверять через ядро\n"
+                "https://same.example/sub\n",
+                encoding="utf-8",
+            )
+
+            with self.assertRaisesRegex(ValueError, "both Core-validation sections"):
+                pipeline.load_sources(sources)
+
+    def test_core_bypass_sources_are_published_without_calling_core(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            out = root / "out"
+            cache = root / "cache.json"
+            sources = root / "sources.txt"
+            sources.write_text(
+                "#Проверять через ядро\n"
+                "https://core.example/sub\n"
+                "#Не проверять через ядро\n"
+                "https://bypass.example/sub\n",
+                encoding="utf-8",
+            )
+            config = root / "settings.yaml"
+            config.write_text(yaml.safe_dump({
+                "pipeline": {"max_runtime_seconds": 20, "min_output_configs": 2, "min_output_ratio": 0.5},
+                "fetch": {"max_total_sources": 10, "follow_depth": 0, "workers": 2},
+                "check": {
+                    "mode": "proxy",
+                    "workers": 2,
+                    "test_urls": ["https://www.gstatic.com/generate_204"],
+                    "retry_single_success": False,
+                },
+                "blocklists": {
+                    "enabled": False,
+                    "manual_cidrs": [],
+                    "cache_path": str(cache),
+                    "reject_non_global_addresses": True,
+                },
+                "routing": {"happ_enabled": False},
+                "outputs": {
+                    "directory": str(out),
+                    "subscription_file": "AeryxVPN",
+                    "candidate_file": "candidate.txt",
+                    "structured_file": "parsed.json",
+                    "rejected_file": "rejected.txt",
+                },
+            }), encoding="utf-8")
+
+            contents = {
+                "https://core.example/sub": (
+                    f"vless://{UUID}@core-good.example:443?security=tls#core-node"
+                ),
+                "https://bypass.example/sub": (
+                    "vless://22222222-2222-4222-8222-222222222222@raw-good.example:443"
+                    "?security=tls#bypass-node"
+                ),
+            }
+            core_received = []
+
+            def fake_fetch(source, deadline=None):
+                url = source["url"]
+                content = contents[url]
+                return FetchResult(
+                    url=url,
+                    final_url=url,
+                    status="ok",
+                    status_code=200,
+                    content_type="text/plain",
+                    bytes_downloaded=len(content),
+                    content=content,
+                    source_name=source["name"],
+                )
+
+            def mark_core_status(nodes, *args, **kwargs):
+                core_received.extend(node.host for node in nodes)
+                for node in nodes:
+                    node.check_status = "proxy_ok_high"
+                    node.check_reason = "test_core_passed"
+                    node.validation_confidence = "high"
+                return {"proxy_ok_high": len(nodes)}
+
+            with patch.object(pipeline.Fetcher, "fetch", side_effect=fake_fetch), \\
+                 patch.object(
+                     pipeline,
+                     "evaluate_endpoint",
+                     side_effect=lambda host, *args: {
+                         "host": host,
+                         "resolved_ips": ["8.8.8.8"],
+                         "allowed_ips": ["8.8.8.8"],
+                         "resolve_status": "resolved",
+                         "blocked_matches": [],
+                         "non_global_ips": [],
+                         "blocked": False,
+                     },
+                 ), \\
+                 patch.object(pipeline, "detect_cores", return_value={"sing-box": "/mock/sing-box"}), \\
+                 patch.object(pipeline, "validate_nodes_with_core", side_effect=mark_core_status):
+                report = pipeline.run_pipeline(
+                    config,
+                    sources,
+                    check_mode="proxy",
+                    skip_blocklist=True,
+                    refresh_routing=False,
+                )
+
+            self.assertEqual(report["publish"]["status"], "published")
+            self.assertEqual(core_received, ["core-good.example"])
+            self.assertEqual(report["counts"]["core_validation_required_nodes"], 1)
+            self.assertEqual(report["counts"]["core_bypassed_nodes"], 1)
+            self.assertEqual(report["counts"]["core_bypassed_candidates"], 1)
+
+            published = (out / "AeryxVPN").read_text(encoding="utf-8")
+            self.assertIn("core-good.example", published)
+            self.assertIn("raw-good.example", published)
+
+            records = json.loads((out / "parsed.json").read_text(encoding="utf-8"))
+            by_host = {record["host"]: record for record in records}
+            self.assertEqual(by_host["core-good.example"]["check_status"], "proxy_ok_high")
+            self.assertEqual(by_host["core-good.example"]["core_validation_required"], True)
+            self.assertEqual(
+                by_host["raw-good.example"]["check_status"],
+                "not_checked_core_bypassed",
+            )
+            self.assertEqual(by_host["raw-good.example"]["core_validation_required"], False)
+
+            exported = json.loads((out / "moshub-request.json").read_text(encoding="utf-8"))
+            self.assertEqual(len(exported["nodes"]), 1)
+            self.assertIn("core-good.example", exported["nodes"][0]["uri"])
+            self.assertNotIn("raw-good.example", json.dumps(exported))
+
     def test_parallel_source_results_are_logged_in_source_order(self):
         import io
         import time
