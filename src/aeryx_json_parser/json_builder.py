@@ -409,7 +409,7 @@ def _build_country_outputs_in_place(
         "metadata": {
             "title": str(jcfg.get("title", "AeryxVPN")),
             "project": "AeryxVPN",
-            "description": "Happ-совместимая JSON-подписка на основе общего Xray-профиля: узлы сгруппированы по странам и доступны в профиле авто-выбора.",
+            "description": "Happ-совместимая JSON-подписка. Политика проверки AeryxVPN Core задаётся отдельно для каждого источника; все узлы проходят преобразование и проверку совместимости с форматом Xray.",
             "format": "happ-xray-json-array",
             "subscription_file": subscription_name,
             "subscription_url": raw_url,
@@ -421,6 +421,9 @@ def _build_country_outputs_in_place(
             "update_interval_hours": max(1, int(jcfg.get("update_interval_hours", 6))),
             "country_count": len(country_rows),
             "validated_config_count": total_nodes,
+            "aeryx_core_validated_input_count": tunnel_validated_input_records,
+            "aeryx_core_bypassed_input_count": core_bypassed_input_records,
+            "core_validation_policy": "per_source",
             "profile_count": len(profiles),
             "auto_profile_included": bool(xcfg.get("include_auto_profile", True)) and len(profiles) > len(country_rows),
             "auto_profile_name": str(xcfg.get("auto_profile_name", "🇪🇺 Автовыбор")),
