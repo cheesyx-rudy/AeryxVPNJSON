@@ -640,6 +640,8 @@ def run_pipeline(config_path: Path=DEFAULT_CONFIG,sources_path: Path=DEFAULT_SOU
             "source_errors":fetch_errors,
             "raw_links":len(raw_links),
             "unique_nodes":0,
+            "core_validation_sources":source_inventory["core_validation_sources"],
+            "core_bypassed_sources":source_inventory["core_bypassed_sources"],
             "accepted":0,
         }
         report["source_summary"] = progress.emit_source_summary(
@@ -901,7 +903,7 @@ def run_pipeline(config_path: Path=DEFAULT_CONFIG,sources_path: Path=DEFAULT_SOU
     probe_observations=Counter()
     failure_reasons=Counter()
     for node in kept:
-        if node.core_validation_required and mode == "proxy" and not node.check_status.startswith("proxy_ok"):
+        if (mode != "proxy" or node.core_validation_required) and not node.check_status.startswith("proxy_ok"):
             failure_reasons[(node.check_reason or node.check_status).split(";")[0][:120]] += 1
         for fragment in (node.check_reason or "").split(";"):
             if "=" not in fragment:
