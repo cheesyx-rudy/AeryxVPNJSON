@@ -901,7 +901,7 @@ def run_pipeline(config_path: Path=DEFAULT_CONFIG,sources_path: Path=DEFAULT_SOU
     probe_observations=Counter()
     failure_reasons=Counter()
     for node in kept:
-        if not node.check_status.startswith("proxy_ok"):
+        if node.core_validation_required and mode == "proxy" and not node.check_status.startswith("proxy_ok"):
             failure_reasons[(node.check_reason or node.check_status).split(";")[0][:120]] += 1
         for fragment in (node.check_reason or "").split(";"):
             if "=" not in fragment:
@@ -921,6 +921,7 @@ def run_pipeline(config_path: Path=DEFAULT_CONFIG,sources_path: Path=DEFAULT_SOU
             "candidate_id": hashlib.sha256(n.identity.encode("utf-8")).hexdigest(),
             "scheme": n.scheme, "host": n.host, "port": n.port, "name": n.name,
             "status": n.check_status, "confidence": n.validation_confidence,
+            "core_validation_required": n.core_validation_required,
             "elapsed_ms": n.elapsed_ms,
             "validation_score": n.validation_score, "validation_votes": n.validation_votes,
             "successful_probes": n.successful_probe_count, "probe_targets": n.probe_target_count,
@@ -929,33 +930,96 @@ def run_pipeline(config_path: Path=DEFAULT_CONFIG,sources_path: Path=DEFAULT_SOU
         }
         for n in kept
     ]
-    report["validation"]={"requested_mode":mode,"effective_mode":effective_mode,"engine":"aeryx_core" if mode=="proxy" else "legacy","core_version":core_version,"status_counts":status_counts,
-                          "confidence_counts":confidence_counts,"endpoint_diagnostics":report["endpoint_diagnostics"],
-                          "elapsed_seconds":round(time.monotonic()-check_start,2),"workers":check_workers,
-                          "stage_vote_totals":{"positive":vote_positive,"negative":vote_negative,"net":vote_positive-vote_negative},
-                          "node_results":node_results,
-                          "health_policy":{"preferred_successful_probes":minimum_successes,
-                                            "require_independent_probe_domains_for_high_confidence":require_independent,
-                                            "single_exact_probe_retry":bool(ccfg.get("retry_single_success",True)),
-                                            "targets":[{"host":urlsplit(url).hostname,"accepted_statuses":sorted(accepted)} for url,accepted in probe_targets]},
-                          "probe_observations":[{"result":k,"count":v} for k,v in probe_observations.most_common(100)],
-                          "common_failure_reasons":[{"reason":k,"count":v} for k,v in failure_reasons.most_common(30)]}
-    report["stages"].append({"name":"parallel_validation","input":before,"status_counts":status_counts,"elapsed_seconds":round(time.monotonic()-check_start,2)})
-    progress.emit("tunnel_validation", "Туннельная проверка завершена", {"input":before,"passed":sum(v for k,v in status_counts.items() if k.startswith("proxy_ok")),"confidence":confidence_counts,"statuses":status_counts,"elapsed_seconds":round(time.monotonic()-check_start,2)})
-    if mode=="proxy" and cores:
-        # Core has already selected the strongest validated member of every
-        # account-equivalent group. Duplicate siblings are reported separately.
-        candidate=[n for n in kept if n.check_status.startswith("proxy_ok")]
-        duplicate_variants=[n for n in kept if n.check_status == "proxy_duplicate_core"]
-        duplicate_ids={id(n) for n in duplicate_variants}
-        candidate_ids={id(n) for n in candidate}
+    report["validation"] = {
+        "requested_mode": mode,
+        "effective_mode": effective_mode,
+        "engine": "aeryx_core" if mode == "proxy" and core_validation_nodes else ("not_run" if mode == "proxy" else "legacy"),
+        "core_version": core_version,
+        "status_counts": status_counts,
+        "core_validation_required_nodes": len(core_validation_nodes),
+        "core_bypassed_nodes": len(bypass_core_nodes),
+        "core_bypassed_policy": "download_parse_filter_and_publish_without_aeryx_core_tunnel_validation",
+        "confidence_counts": confidence_counts,
+        "endpoint_diagnostics": report["endpoint_diagnostics"],
+        "elapsed_seconds": round(time.monotonic() - check_start, 2),
+        "workers": check_workers,
+        "stage_vote_totals": {
+            "positive": vote_positive,
+            "negative": vote_negative,
+            "net": vote_positive - vote_negative,
+        },
+        "node_results": node_results,
+        "health_policy": {
+            "preferred_successful_probes": minimum_successes,
+            "require_independent_probe_domains_for_high_confidence": require_independent,
+            "single_exact_probe_retry": bool(ccfg.get("retry_single_success", True)),
+            "targets": [
+                {"host": urlsplit(url).hostname, "accepted_statuses": sorted(accepted)}
+                for url, accepted in probe_targets
+            ],
+        },
+        "probe_observations": [
+            {"result": key, "count": value}
+            for key, value in probe_observations.most_common(100)
+        ],
+        "common_failure_reasons": [
+            {"reason": key, "count": value}
+            for key, value in failure_reasons.most_common(30)
+        ],
+    }
+    report["stages"].append({
+        "name": "parallel_validation",
+        "input": len(validation_queue),
+        "core_bypassed": len(bypass_core_nodes) if mode == "proxy" else 0,
+        "status_counts": status_counts,
+        "elapsed_seconds": round(time.monotonic() - check_start, 2),
+    })
+    progress.emit(
+        "tunnel_validation",
+        "Обработка по политике проверки завершена",
+        {
+            "input": before,
+            "validated_by_core": len(core_validation_nodes) if mode == "proxy" else before,
+            "bypassed_core": len(bypass_core_nodes) if mode == "proxy" else 0,
+            "passed": sum(value for key, value in status_counts.items() if key.startswith("proxy_ok")),
+            "bypass_retained": len(bypass_core_nodes) if mode == "proxy" else 0,
+            "confidence": confidence_counts,
+            "statuses": status_counts,
+            "elapsed_seconds": round(time.monotonic() - check_start, 2),
+        },
+    )
+    if mode == "proxy":
+        candidate = [
+            node
+            for node in kept
+            if node.check_status.startswith("proxy_ok")
+            or node.check_status == "not_checked_core_bypassed"
+        ]
+        duplicate_variants = [
+            node
+            for node in kept
+            if node.core_validation_required and node.check_status == "proxy_duplicate_core"
+        ]
+        duplicate_ids = {id(node) for node in duplicate_variants}
+        candidate_ids = {id(node) for node in candidate}
         rejected.extend(
-            {"uri":n.uri,"stage":"probe","reason":n.check_reason or n.check_status,"node":n}
-            for n in kept if id(n) not in candidate_ids and id(n) not in duplicate_ids
+            {
+                "uri": node.uri,
+                "stage": "probe",
+                "reason": node.check_reason or node.check_status,
+                "node": node,
+            }
+            for node in core_validation_nodes
+            if id(node) not in candidate_ids and id(node) not in duplicate_ids
         )
         rejected.extend(
-            {"uri":n.uri,"stage":"near_duplicate","reason":n.check_reason or "duplicate account variant","node":n}
-            for n in duplicate_variants
+            {
+                "uri": node.uri,
+                "stage": "near_duplicate",
+                "reason": node.check_reason or "duplicate account variant",
+                "node": node,
+            }
+            for node in duplicate_variants
         )
         group_ids = {
             (node.check_reason or "").partition("duplicate_account_variant:")[2].rsplit(": ", 1)[0]
@@ -991,8 +1055,11 @@ def run_pipeline(config_path: Path=DEFAULT_CONFIG,sources_path: Path=DEFAULT_SOU
             )
     else:
         # TCP is diagnostic only. Don't destroy a valid node solely because TCP was briefly refused.
-        candidate=kept
-        if mode=="tcp": report["warnings"].append("TCP mode is diagnostic, not a proxy-handshake test; structurally valid nodes are retained.")
+        candidate = kept
+        if mode == "tcp":
+            report["warnings"].append(
+                "TCP mode is diagnostic, not a proxy-handshake test; structurally valid nodes are retained."
+            )
 
     # Resolve a country per candidate and replace all old/noisy labels with a stable name.
     # IP geolocation is preferred; existing config/source labels and ccTLDs are fallbacks.
@@ -1111,7 +1178,19 @@ def run_pipeline(config_path: Path=DEFAULT_CONFIG,sources_path: Path=DEFAULT_SOU
     # the candidate/report remain available for diagnostics or an explicit override.
     validation_ready = True
     if mode == "proxy":
-        validation_ready = bool(cores) and any(n.check_status.startswith("proxy_ok") for n in candidate)
+        core_required_count = len(core_validation_nodes)
+        core_accepted_count = sum(
+            1 for node in candidate
+            if node.core_validation_required and node.check_status.startswith("proxy_ok")
+        )
+        bypass_candidate_count = sum(
+            1 for node in candidate if node.check_status == "not_checked_core_bypassed"
+        )
+        validation_ready = (
+            core_required_count == 0
+            or core_accepted_count > 0
+            or bypass_candidate_count > 0
+        )
     safe=(validation_ready and routing_ready and len(candidate)>=min_count and ratio>=min_ratio) or force_publish
     if safe:
         _write_subscription(final_path, candidate, effective_routing_link, metadata_lines)
@@ -1119,7 +1198,7 @@ def run_pipeline(config_path: Path=DEFAULT_CONFIG,sources_path: Path=DEFAULT_SOU
     else:
         publish={"status":"safety_stop_existing_kept" if final_path.exists() else "safety_stop_candidate_only","subscription_file":str(final_path),"candidate_file":str(candidate_path)}
         details=[]
-        if not validation_ready: details.append("proxy validation unavailable or no successful tunnel check")
+        if not validation_ready: details.append("no Core-validated or explicitly Core-bypassed candidates are eligible for publication")
         if not routing_ready: details.append("required Happ routing profile is missing or invalid")
         if len(candidate)<min_count: details.append(f"only {len(candidate)} candidates (minimum {min_count})")
         if ratio<min_ratio: details.append(f"candidate ratio {ratio:.1%} below {min_ratio:.1%}")
@@ -1134,6 +1213,9 @@ def run_pipeline(config_path: Path=DEFAULT_CONFIG,sources_path: Path=DEFAULT_SOU
                        "source_errors":fetch_errors,"raw_links":len(raw_links),"unique_nodes":len(nodes),
                        "blocked":sum(1 for x in rejected if x["stage"]=="blocklist"),"probe_rejected":sum(1 for x in rejected if x["stage"]=="probe"),
                        "location_rejected":sum(1 for x in rejected if x["stage"]=="location"),
+                       "core_validation_required_nodes":len(core_validation_nodes) if mode=="proxy" else 0,
+                       "core_bypassed_nodes":len(bypass_core_nodes) if mode=="proxy" else 0,
+                       "core_bypassed_candidates":sum(1 for n in candidate if n.check_status=="not_checked_core_bypassed"),
                        "candidate_nodes":len(candidate),"previous_subscription_nodes":previous_count,"total_elapsed_seconds":round(time.monotonic()-started,2)}
     publish.update({"previous_count":previous_count,"candidate_count":len(candidate),"ratio":round(ratio,4),"force_publish":force_publish})
     report["publish"]=publish
