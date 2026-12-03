@@ -188,8 +188,10 @@ def build_document(
         "skipped_counts": dict(sorted(skipped.items())),
         "subscription_sha256": "",
         "note": (
-            "Complete Mihomo/Clash YAML profile. Only tunnel-validated nodes that "
-            "could be converted by AeryxVPN Core's MihomoConfigBuilder are included. "
+            "Complete Mihomo/Clash YAML profile. Core-assigned nodes must pass "
+            "AeryxVPN Core tunnel validation; explicitly bypassed records skip only "
+            "that stage. Every published node must still be supported by the Mihomo "
+            "adapter and the complete YAML is checked by the official Mihomo binary. "
             "No raw source URLs or rejected share links are written to this report."
         ),
     }
