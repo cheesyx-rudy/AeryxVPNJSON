@@ -9,24 +9,25 @@ tcp-concurrent: true
 profile:
   store-selected: true
 proxies:
-- name: 🇷🇺 Russia • AeryxVPN
-  server: 176.114.83.149
-  port: 443
-  type: vless
-  uuid: 00000000-0000-0001-0000-000000000000
-  tls: true
-  servername: ybozcecwygfzwnshos.fcloudservices.site
-  client-fingerprint: firefox
-  alpn:
-  - h2
-  - ' http/1.1'
-  network: tcp
 - name: 🇮🇪 Ireland • AeryxVPN
   server: 52.49.212.197
   port: 443
   type: ss
   cipher: 2022-blake3-chacha20-poly1305
   password: 0F8GhH/jD27Oi+faV0xw4cNcv7VVSaXr5ZWdUxEePhE=
+- name: 🇷🇺 Russia • AeryxVPN
+  server: x2-2.megabitvpn.org
+  port: 443
+  type: vless
+  uuid: 224afcff-381c-4334-b24d-a03418c4a1ab
+  flow: xtls-rprx-vision
+  tls: true
+  servername: x2-2.megabitvpn.org
+  client-fingerprint: firefox
+  reality-opts:
+    public-key: bvAHfybPk0Le9AIocG5_5CwOSosN8vOmm79FDv-igS4
+    short-id: 51d1cd14610a2189
+  network: tcp
 - name: 🇮🇪 Ireland • AeryxVPN (2)
   server: 54.75.77.67
   port: 443
@@ -76,39 +77,25 @@ proxies:
   type: ss
   cipher: chacha20-ietf-poly1305
   password: Xsy8Ox4yOV3xLlpxtjzs3X
-- name: 🇺🇸 United States • AeryxVPN
-  server: treasures-courage-concentrate-indianapolis.trycloudflare.com
-  port: 443
-  type: vmess
-  uuid: 2a4d24bf-367a-4951-bfe6-50c7a0bdb5ea
-  alterId: 0
-  cipher: auto
-  tls: true
-  servername: treasures-courage-concentrate-indianapolis.trycloudflare.com
-  network: ws
-  ws-opts:
-    path: /2a4d24bf-367a-4951-bfe6-50c7a0bdb5ea-vm
-    headers:
-      Host: treasures-courage-concentrate-indianapolis.trycloudflare.com
 - name: 🇷🇺 Russia • AeryxVPN (2)
-  server: 176.108.253.141
+  server: 176.114.83.149
   port: 443
   type: vless
   uuid: 00000000-0000-0001-0000-000000000000
   tls: true
-  servername: ouvlfjgijrshkcinmb.fcloudservices.site
+  servername: ybozcecwygfzwnshos.fcloudservices.site
   client-fingerprint: firefox
   alpn:
   - h2
-  - http/1.1
+  - ' http/1.1'
   network: tcp
 - name: 🇷🇺 Russia • AeryxVPN (3)
-  server: 176.114.83.149
+  server: 176.114.83.153
   port: 443
   type: vless
-  uuid: 9e52136b-71ea-0001-be9d-22a766af7a77
+  uuid: 56137147-1db1-0001-90e9-dc06c1662ba2
   tls: true
-  servername: ybozcecwygfzwnshos.fcloudservices.site
+  servername: lazpynmupcjfvkguwy.fcloudservices.site
   client-fingerprint: chrome
   alpn:
   - h2
@@ -126,24 +113,6 @@ proxies:
   - h2
   - http/1.1
   network: tcp
-- name: 🇷🇺 Russia • AeryxVPN (4)
-  server: 176.114.83.149
-  port: 443
-  type: vless
-  uuid: 09b937e4-d32f-0001-ba14-72c3a1f9d80d
-  tls: true
-  servername: ybozcecwygfzwnshos.fcloudservices.site
-  client-fingerprint: chrome
-  alpn:
-  - h2
-  - http/1.1
-  network: tcp
-- name: 🇮🇪 Ireland • AeryxVPN (5)
-  server: 52.215.28.31
-  port: 8391
-  type: ss
-  cipher: 2022-blake3-aes-128-gcm
-  password: M4m/pedCn82sdXCG8+OOoA==:gZkJszLXK/tIqPRt3Peuiw==
 - name: 🇱🇻 Latvia • AeryxVPN
   server: 185.81.129.98
   port: 443
@@ -157,33 +126,76 @@ proxies:
     public-key: XjsMuGCU_DqHu55ZG4OnAhbCo1nJi9iZOiJ3SsusORk
     short-id: 1401362d6ee87a84
   network: tcp
-- name: 🇷🇺 Russia • AeryxVPN (5)
-  server: 178.250.242.34
+- name: 🇫🇮 Finland • AeryxVPN (2)
+  server: lv1front.alexdevtool.com
   port: 8443
   type: vless
-  uuid: 4e9c44d1-2bb1-4086-97fd-d9fe83d0ad86
+  uuid: 868f8edb-1dad-4ce5-bb3a-57eee507650b
   tls: true
-  servername: files.conversiyalive.org
+  servername: lv1front.alexdevtool.com
   client-fingerprint: firefox
-  alpn:
-  - http/1.1
-  network: ws
-  ws-opts:
-    path: /assets/g/c6c4a58bfc8c46fa18a6/
-    headers:
-      Host: edge-major.gruzit.my
-- name: 🇷🇺 Russia • AeryxVPN (6)
-  server: 176.114.83.155
+  reality-opts:
+    public-key: KVxmRyMeJumhNsTDyn6mcdP-hrqqiGIag137qMeotX8
+    short-id: a7c29e15f40b8d63
+  network: grpc
+  grpc-opts:
+    grpc-service-name: grpc
+- name: 🇷🇺 Russia • AeryxVPN (4)
+  server: 176.114.83.149
   port: 443
   type: vless
-  uuid: 99003e12-0644-0001-8284-93b9fe539e32
+  uuid: bfbdc039-1bfb-0001-b423-5c5494a48fd8
   tls: true
-  servername: uzrwfepdkafipaehfh.fcloudservices.site
+  servername: ybozcecwygfzwnshos.fcloudservices.site
   client-fingerprint: chrome
   alpn:
   - h2
   - http/1.1
   network: tcp
+- name: 🇮🇪 Ireland • AeryxVPN (5)
+  server: 52.215.28.31
+  port: 8391
+  type: ss
+  cipher: 2022-blake3-aes-128-gcm
+  password: M4m/pedCn82sdXCG8+OOoA==:gZkJszLXK/tIqPRt3Peuiw==
+- name: 🇵🇱 Poland • AeryxVPN (2)
+  server: 135.126.63.155
+  port: 443
+  type: hysteria2
+  password: 98dbcab7-e4e4-482e-bdf2-8da003bf11d4
+  sni: berlin.stopurban.ru
+- name: 🇱🇻 Latvia • AeryxVPN (2)
+  server: 194.195.95.190
+  port: 1080
+  type: ss
+  cipher: chacha20-ietf-poly1305
+  password: EyFrrSuXBsCTs521b2Tw3WJHxmxxr4kV
+- name: 🇷🇺 Russia • AeryxVPN (5)
+  server: 176.114.83.149
+  port: 443
+  type: vless
+  uuid: a22652b3-2882-0001-8961-43ee5a3fe360
+  tls: true
+  servername: ybozcecwygfzwnshos.fcloudservices.site
+  client-fingerprint: chrome
+  alpn:
+  - h2
+  - http/1.1
+  network: tcp
+- name: 🇷🇺 Russia • AeryxVPN (6)
+  server: 91.218.230.134
+  port: 443
+  type: vless
+  uuid: 4e2325ed-13cf-4548-9a97-5973fa2adb58
+  tls: true
+  servername: polyartwo.speedload.ru
+  client-fingerprint: firefox
+  alpn:
+  - h2
+  - http/1.1
+  network: grpc
+  grpc-opts:
+    grpc-service-name: grpc
 - name: 🇪🇸 Spain • AeryxVPN
   server: 2.27.27.198
   port: 7443
@@ -196,44 +208,13 @@ proxies:
   - h2
   - http/1.1
   network: tcp
-- name: 🇵🇱 Poland • AeryxVPN (2)
+- name: 🇵🇱 Poland • AeryxVPN (3)
   server: 2.56.125.160
   port: 1080
   type: ss
   cipher: chacha20-ietf-poly1305
   password: nSg1pP1WWvTh4QP2q72QOWZCn-Yp6s1h
-- name: 🇵🇱 Poland • AeryxVPN (3)
-  server: 135.126.63.155
-  port: 443
-  type: hysteria2
-  password: 98dbcab7-e4e4-482e-bdf2-8da003bf11d4
-  sni: berlin.stopurban.ru
-- name: 🇱🇻 Latvia • AeryxVPN (2)
-  server: 194.195.95.190
-  port: 1080
-  type: ss
-  cipher: chacha20-ietf-poly1305
-  password: EyFrrSuXBsCTs521b2Tw3WJHxmxxr4kV
-- name: 🇮🇪 Ireland • AeryxVPN (6)
-  server: 52.215.28.31
-  port: 8388
-  type: ss
-  cipher: 2022-blake3-aes-128-gcm
-  password: F80bgBVYujrbh489RKgazA==:gZkJszLXK/tIqPRt3Peuiw==
 - name: 🇸🇪 Sweden • AeryxVPN
-  server: se-sto1.connect.accessboy.com
-  port: 443
-  type: vless
-  uuid: 11e4cd70-2201-0019-8813-321820be15ea
-  flow: xtls-rprx-vision
-  tls: true
-  servername: se-sto1.connect.accessboy.com
-  client-fingerprint: firefox
-  reality-opts:
-    public-key: 1TtWNQhTJr_3H7-ypMw4EiLzVxy22AzUtMiE5JmQMl4
-    short-id: 1c5869a95671bcb0
-  network: tcp
-- name: 🇸🇪 Sweden • AeryxVPN (2)
   server: se-sto1.connect.accessboy.com
   port: 443
   type: vless
@@ -246,11 +227,37 @@ proxies:
     public-key: 1TtWNQhTJr_3H7-ypMw4EiLzVxy22AzUtMiE5JmQMl4
     short-id: 1c5869a95671bcb0
   network: tcp
+- name: 🇸🇪 Sweden • AeryxVPN (2)
+  server: se-sto1.connect.accessboy.com
+  port: 443
+  type: vless
+  uuid: 11e4cd70-2201-0019-8813-321820be15ea
+  flow: xtls-rprx-vision
+  tls: true
+  servername: se-sto1.connect.accessboy.com
+  client-fingerprint: firefox
+  reality-opts:
+    public-key: 1TtWNQhTJr_3H7-ypMw4EiLzVxy22AzUtMiE5JmQMl4
+    short-id: 1c5869a95671bcb0
+  network: tcp
+- name: 🇳🇱 The Netherlands • AeryxVPN
+  server: nl-ams1.connect.accessboy.com
+  port: 443
+  type: vless
+  uuid: 7b7c49b9-36b0-0022-a014-29ed22407404
+  flow: xtls-rprx-vision
+  tls: true
+  servername: nl-ams1.connect.accessboy.com
+  client-fingerprint: firefox
+  reality-opts:
+    public-key: 1TtWNQhTJr_3H7-ypMw4EiLzVxy22AzUtMiE5JmQMl4
+    short-id: 1c5869a95671bcb0
+  network: tcp
 - name: 🇸🇪 Sweden • AeryxVPN (3)
   server: se-sto1.connect.accessboy.com
   port: 443
   type: vless
-  uuid: 7b7c49b9-36b0-0021-a014-29ed22407404
+  uuid: 7b7c49b9-36b0-0022-a014-29ed22407404
   flow: xtls-rprx-vision
   tls: true
   servername: se-sto1.connect.accessboy.com
@@ -259,34 +266,7 @@ proxies:
     public-key: 1TtWNQhTJr_3H7-ypMw4EiLzVxy22AzUtMiE5JmQMl4
     short-id: 1c5869a95671bcb0
   network: tcp
-- name: 🇬🇧 United Kingdom • AeryxVPN (2)
-  server: 31.76.39.88
-  port: 8443
-  type: vless
-  uuid: 0741cea1-e32c-4ed1-aefd-d975aa05a27d
-  tls: true
-  servername: ukg.astra-luxe.top
-  client-fingerprint: firefox
-  reality-opts:
-    public-key: OpmPQj9M7nWcRjFOHkjWuha5lT1863KS5Jkagx4ScEo
-    short-id: 2b01d91d8cdd704c
-  network: grpc
-  grpc-opts:
-    grpc-service-name: 38b81a21b352
 - name: 🇸🇪 Sweden • AeryxVPN (4)
-  server: se-sto1.connect.accessboy.com
-  port: 443
-  type: vless
-  uuid: 7b7c49b9-36b0-001f-a014-29ed22407404
-  flow: xtls-rprx-vision
-  tls: true
-  servername: se-sto1.connect.accessboy.com
-  client-fingerprint: firefox
-  reality-opts:
-    public-key: 1TtWNQhTJr_3H7-ypMw4EiLzVxy22AzUtMiE5JmQMl4
-    short-id: 1c5869a95671bcb0
-  network: tcp
-- name: 🇸🇪 Sweden • AeryxVPN (5)
   server: se-sto1.connect.accessboy.com
   port: 443
   type: vless
@@ -299,17 +279,37 @@ proxies:
     public-key: 1TtWNQhTJr_3H7-ypMw4EiLzVxy22AzUtMiE5JmQMl4
     short-id: 1c5869a95671bcb0
   network: tcp
-- name: 🇷🇴 Romania • AeryxVPN
-  server: 187.54.9.18
-  port: 8443
-  type: hysteria2
-  password: 2b6935ab-328e-4689-82b2-5bb7a62e5166
-  sni: ro.static-s3.org
-- name: 🇳🇱 The Netherlands • AeryxVPN
+- name: 🇸🇪 Sweden • AeryxVPN (5)
+  server: se-sto1.connect.accessboy.com
+  port: 443
+  type: vless
+  uuid: 7b7c49b9-36b0-001f-a014-29ed22407404
+  flow: xtls-rprx-vision
+  tls: true
+  servername: se-sto1.connect.accessboy.com
+  client-fingerprint: firefox
+  reality-opts:
+    public-key: 1TtWNQhTJr_3H7-ypMw4EiLzVxy22AzUtMiE5JmQMl4
+    short-id: 1c5869a95671bcb0
+  network: tcp
+- name: 🇳🇱 The Netherlands • AeryxVPN (2)
   server: nl-ams1.connect.accessboy.com
   port: 443
   type: vless
-  uuid: 11e4cd70-2201-0013-8813-321820be15ea
+  uuid: 11e4cd70-2201-0015-8813-321820be15ea
+  flow: xtls-rprx-vision
+  tls: true
+  servername: nl-ams1.connect.accessboy.com
+  client-fingerprint: firefox
+  reality-opts:
+    public-key: 1TtWNQhTJr_3H7-ypMw4EiLzVxy22AzUtMiE5JmQMl4
+    short-id: 1c5869a95671bcb0
+  network: tcp
+- name: 🇳🇱 The Netherlands • AeryxVPN (3)
+  server: nl-ams1.connect.accessboy.com
+  port: 443
+  type: vless
+  uuid: 7b7c49b9-36b0-0015-a014-29ed22407404
   flow: xtls-rprx-vision
   tls: true
   servername: nl-ams1.connect.accessboy.com
@@ -326,24 +326,49 @@ proxies:
   sni: bg-hy2.static-s3.org
   alpn:
   - h3
-- name: 🇸🇪 Sweden • AeryxVPN (6)
-  server: se-sto1.connect.accessboy.com
+- name: 🇷🇴 Romania • AeryxVPN
+  server: 187.54.9.18
+  port: 8443
+  type: hysteria2
+  password: 2b6935ab-328e-4689-82b2-5bb7a62e5166
+  sni: ro.static-s3.org
+- name: 🇲🇰 North Macedonia • AeryxVPN
+  server: 153.52.146.11
+  port: 443
+  type: hysteria2
+  password: 2b6935ab-328e-4689-82b2-5bb7a62e5166
+  sni: mk-hy2.static-s3.org
+- name: 🇮🇹 Italy • AeryxVPN
+  server: 185.119.19.174
   port: 443
   type: vless
-  uuid: 11e4cd70-2201-001b-8813-321820be15ea
+  uuid: 01fa380c-ca14-4f22-9a1c-073103bafbae
   flow: xtls-rprx-vision
   tls: true
-  servername: se-sto1.connect.accessboy.com
+  servername: ru.investing.com
+  client-fingerprint: firefox
+  reality-opts:
+    public-key: DIlZGHEdX4CPmtoF-7zSHpL53w7et-t_-wJUv7NP2go
+    short-id: 826b70a2ea3d95e5
+  network: tcp
+- name: 🇳🇱 The Netherlands • AeryxVPN (4)
+  server: nl-ams1.connect.accessboy.com
+  port: 443
+  type: vless
+  uuid: 7b7c49b9-36b0-001b-a014-29ed22407404
+  flow: xtls-rprx-vision
+  tls: true
+  servername: nl-ams1.connect.accessboy.com
   client-fingerprint: firefox
   reality-opts:
     public-key: 1TtWNQhTJr_3H7-ypMw4EiLzVxy22AzUtMiE5JmQMl4
     short-id: 1c5869a95671bcb0
   network: tcp
-- name: 🇳🇱 The Netherlands • AeryxVPN (2)
+- name: 🇳🇱 The Netherlands • AeryxVPN (5)
   server: nl-ams1.connect.accessboy.com
   port: 443
   type: vless
-  uuid: 11e4cd70-2201-000d-8813-321820be15ea
+  uuid: 11e4cd70-2201-001b-8813-321820be15ea
   flow: xtls-rprx-vision
   tls: true
   servername: nl-ams1.connect.accessboy.com
@@ -353,50 +378,18 @@ proxies:
     short-id: 1c5869a95671bcb0
   network: tcp
 - name: 🇹🇷 Turkey • AeryxVPN
-  server: ist.sys-api-gateway.net
+  server: tr-s2.sys-api-gateway.net
   port: 443
   type: vless
   uuid: 73615ac1-d383-4a53-a362-7de354de74ec
   flow: xtls-rprx-vision
   tls: true
-  servername: ist.sys-api-gateway.net
+  servername: tr-s2.sys-api-gateway.net
   client-fingerprint: firefox
   reality-opts:
-    public-key: dBpUsT8Bl5zvMPonXgIJjSb1KGSSCu27XvIEGJX3rBg
+    public-key: qbmlmej113Vp7mXJ4Z1F9iNina6bUvQ9qaj0G0UR73g
     short-id: '1121'
   network: tcp
-- name: 🇳🇱 The Netherlands • AeryxVPN (3)
-  server: nl-ams1.connect.accessboy.com
-  port: 443
-  type: vless
-  uuid: 11e4cd70-2201-0012-8813-321820be15ea
-  flow: xtls-rprx-vision
-  tls: true
-  servername: nl-ams1.connect.accessboy.com
-  client-fingerprint: firefox
-  reality-opts:
-    public-key: 1TtWNQhTJr_3H7-ypMw4EiLzVxy22AzUtMiE5JmQMl4
-    short-id: 1c5869a95671bcb0
-  network: tcp
-- name: 🇸🇪 Sweden • AeryxVPN (7)
-  server: se-sto1.connect.accessboy.com
-  port: 443
-  type: vless
-  uuid: 11e4cd70-2201-0012-8813-321820be15ea
-  flow: xtls-rprx-vision
-  tls: true
-  servername: se-sto1.connect.accessboy.com
-  client-fingerprint: firefox
-  reality-opts:
-    public-key: 1TtWNQhTJr_3H7-ypMw4EiLzVxy22AzUtMiE5JmQMl4
-    short-id: 1c5869a95671bcb0
-  network: tcp
-- name: 🇲🇰 North Macedonia • AeryxVPN
-  server: 153.52.146.11
-  port: 443
-  type: hysteria2
-  password: 2b6935ab-328e-4689-82b2-5bb7a62e5166
-  sni: mk-hy2.static-s3.org
 - name: 🇷🇺 Russia • AeryxVPN (7)
   server: 109.248.239.89
   port: 443
@@ -410,66 +403,14 @@ proxies:
     public-key: WkV1fQiTpg_MgxKCyYcH2a0fLH_B01NAHJ1eeO1JdCg
     short-id: 620a6ff35acde87a
   network: tcp
-- name: 🇩🇪 Germany • AeryxVPN
-  server: 152.234.243.214
-  port: 443
-  type: vless
-  uuid: 73615ac1-d383-4a53-a362-7de354de74ec
-  flow: xtls-rprx-vision
-  tls: true
-  servername: gw-ng-s1.api-mesh.dev
-  client-fingerprint: firefox
-  reality-opts:
-    public-key: lRuY0pnYgUAwIlGZJeVrHho28Dp4YhGD52gHXZ8GWzM
-    short-id: ''
-  network: tcp
-- name: 🇸🇪 Sweden • AeryxVPN (8)
+- name: 🇸🇪 Sweden • AeryxVPN (6)
   server: se-sto1.connect.accessboy.com
   port: 443
   type: vless
-  uuid: 7b7c49b9-36b0-000e-a014-29ed22407404
+  uuid: 11e4cd70-2201-0009-8813-321820be15ea
   flow: xtls-rprx-vision
   tls: true
   servername: se-sto1.connect.accessboy.com
-  client-fingerprint: firefox
-  reality-opts:
-    public-key: 1TtWNQhTJr_3H7-ypMw4EiLzVxy22AzUtMiE5JmQMl4
-    short-id: 1c5869a95671bcb0
-  network: tcp
-- name: 🇸🇪 Sweden • AeryxVPN (9)
-  server: se-sto1.connect.accessboy.com
-  port: 443
-  type: vless
-  uuid: 11e4cd70-2201-000e-8813-321820be15ea
-  flow: xtls-rprx-vision
-  tls: true
-  servername: se-sto1.connect.accessboy.com
-  client-fingerprint: firefox
-  reality-opts:
-    public-key: 1TtWNQhTJr_3H7-ypMw4EiLzVxy22AzUtMiE5JmQMl4
-    short-id: 1c5869a95671bcb0
-  network: tcp
-- name: 🇸🇪 Sweden • AeryxVPN (10)
-  server: se-sto1.connect.accessboy.com
-  port: 443
-  type: vless
-  uuid: 7b7c49b9-36b0-0009-a014-29ed22407404
-  flow: xtls-rprx-vision
-  tls: true
-  servername: se-sto1.connect.accessboy.com
-  client-fingerprint: firefox
-  reality-opts:
-    public-key: 1TtWNQhTJr_3H7-ypMw4EiLzVxy22AzUtMiE5JmQMl4
-    short-id: 1c5869a95671bcb0
-  network: tcp
-- name: 🇳🇱 The Netherlands • AeryxVPN (4)
-  server: nl-ams1.connect.accessboy.com
-  port: 443
-  type: vless
-  uuid: 11e4cd70-2201-0018-8813-321820be15ea
-  flow: xtls-rprx-vision
-  tls: true
-  servername: nl-ams1.connect.accessboy.com
   client-fingerprint: firefox
   reality-opts:
     public-key: 1TtWNQhTJr_3H7-ypMw4EiLzVxy22AzUtMiE5JmQMl4
@@ -488,51 +429,98 @@ proxies:
     public-key: 3MBv_-y6WDiDFz-uHwWc-2tgMAdA8-MzUo3HE8m10GY
     short-id: '1121'
   network: tcp
-- name: 🇺🇸 United States • AeryxVPN (2)
-  server: 53-us-1.lovebaipiao.net
-  port: 2053
-  type: trojan
-  password: 2c366360-0333-4738-9423-6d5b378e3594
+- name: 🇳🇱 The Netherlands • AeryxVPN (6)
+  server: nl-ams1.connect.accessboy.com
+  port: 443
+  type: vless
+  uuid: 7b7c49b9-36b0-0018-a014-29ed22407404
+  flow: xtls-rprx-vision
   tls: true
-  sni: 53-us-1.lovebaipiao.net
-  client-fingerprint: chrome
-  network: ws
-  ws-opts:
-    path: /images
-    headers:
-      Host: 53-us-1.lovebaipiao.net
-- name: 🇮🇪 Ireland • AeryxVPN (7)
-  server: 52.215.28.31
-  port: 8389
-  type: ss
-  cipher: 2022-blake3-aes-128-gcm
-  password: fdnj5E+ZyRTdky3ZXxqbtA==:gZkJszLXK/tIqPRt3Peuiw==
-- name: 🇩🇪 Germany • AeryxVPN (2)
-  server: sg-v1.sys-api-gateway.net
+  servername: nl-ams1.connect.accessboy.com
+  client-fingerprint: firefox
+  reality-opts:
+    public-key: 1TtWNQhTJr_3H7-ypMw4EiLzVxy22AzUtMiE5JmQMl4
+    short-id: 1c5869a95671bcb0
+  network: tcp
+- name: 🇸🇪 Sweden • AeryxVPN (7)
+  server: se-sto1.connect.accessboy.com
+  port: 443
+  type: vless
+  uuid: 7b7c49b9-36b0-000e-a014-29ed22407404
+  flow: xtls-rprx-vision
+  tls: true
+  servername: se-sto1.connect.accessboy.com
+  client-fingerprint: firefox
+  reality-opts:
+    public-key: 1TtWNQhTJr_3H7-ypMw4EiLzVxy22AzUtMiE5JmQMl4
+    short-id: 1c5869a95671bcb0
+  network: tcp
+- name: 🇵🇱 Poland • AeryxVPN (4)
+  server: us2front.alexdevtool.com
+  port: 443
+  type: vless
+  uuid: 868f8edb-1dad-4ce5-bb3a-57eee507650b
+  flow: xtls-rprx-vision
+  tls: true
+  servername: us2front.alexdevtool.com
+  client-fingerprint: edge
+  reality-opts:
+    public-key: qN1csydP5-UcuQNvvonTvkG7mgmLGUOmZAruqWAeVwU
+    short-id: fe2ce5fee1495bc0
+  network: tcp
+- name: 🇧🇷 Brazil • AeryxVPN
+  server: sao.sys-api-gateway.net
   port: 443
   type: vless
   uuid: 73615ac1-d383-4a53-a362-7de354de74ec
   flow: xtls-rprx-vision
   tls: true
-  servername: sg-v1.sys-api-gateway.net
+  servername: sao.sys-api-gateway.net
   client-fingerprint: firefox
   reality-opts:
-    public-key: fBtJvDIhkqc9rG_fZ-79MzKmDoWvl-jDqvpwvd2bgwc
-    short-id: '1222'
+    public-key: 4cIODdpKT5X1MtkCKo2_TzgQoB-F39jQ-GQqu7n3jAg
+    short-id: '1121'
   network: tcp
-- name: 🇺🇸 United States • AeryxVPN (3)
-  server: 34651e.cf.877774.xyz
+- name: 🇳🇱 The Netherlands • AeryxVPN (7)
+  server: nl-ams1.connect.accessboy.com
   port: 443
-  type: trojan
-  password: 2c366360-0333-4738-9423-6d5b378e3594
+  type: vless
+  uuid: 11e4cd70-2201-0014-8813-321820be15ea
+  flow: xtls-rprx-vision
   tls: true
-  sni: 44-ml-2.ccc4vortex.top
-  network: ws
-  ws-opts:
-    path: /images
-    headers:
-      Host: 44-ml-2.ccc4vortex.top
-- name: 🇩🇪 Germany • AeryxVPN (3)
+  servername: nl-ams1.connect.accessboy.com
+  client-fingerprint: firefox
+  reality-opts:
+    public-key: 1TtWNQhTJr_3H7-ypMw4EiLzVxy22AzUtMiE5JmQMl4
+    short-id: 1c5869a95671bcb0
+  network: tcp
+- name: 🇩🇪 Germany • AeryxVPN
+  server: 152.234.243.214
+  port: 443
+  type: vless
+  uuid: 73615ac1-d383-4a53-a362-7de354de74ec
+  flow: xtls-rprx-vision
+  tls: true
+  servername: gw-ng-s1.api-mesh.dev
+  client-fingerprint: firefox
+  reality-opts:
+    public-key: lRuY0pnYgUAwIlGZJeVrHho28Dp4YhGD52gHXZ8GWzM
+    short-id: ''
+  network: tcp
+- name: 🇳🇱 The Netherlands • AeryxVPN (8)
+  server: nl-ams1.connect.accessboy.com
+  port: 443
+  type: vless
+  uuid: 11e4cd70-2201-000b-8813-321820be15ea
+  flow: xtls-rprx-vision
+  tls: true
+  servername: nl-ams1.connect.accessboy.com
+  client-fingerprint: firefox
+  reality-opts:
+    public-key: 1TtWNQhTJr_3H7-ypMw4EiLzVxy22AzUtMiE5JmQMl4
+    short-id: 1c5869a95671bcb0
+  network: tcp
+- name: 🇩🇪 Germany • AeryxVPN (2)
   server: ar-v1.sys-api-gateway.net
   port: 443
   type: vless
@@ -545,37 +533,11 @@ proxies:
     public-key: Emq3j3MfMMDcnV9Quf-U-qqNLarXqCFcVbe3ww_KD3U
     short-id: '1133'
   network: tcp
-- name: 🇿🇦 South Africa • AeryxVPN (3)
-  server: gw-za-s2.api-mesh.dev
-  port: 443
-  type: vless
-  uuid: 73615ac1-d383-4a53-a362-7de354de74ec
-  flow: xtls-rprx-vision
-  tls: true
-  servername: gw-za-s2.api-mesh.dev
-  client-fingerprint: firefox
-  reality-opts:
-    public-key: AqKOV1_TppVTDK8A2rx_-NZn5RKp-OvE1n08UzTQbgw
-    short-id: 2c3af3232c690b49
-  network: tcp
-- name: 🇯🇵 Japan • AeryxVPN
-  server: gw-jp-s3.api-mesh.dev
-  port: 443
-  type: vless
-  uuid: 73615ac1-d383-4a53-a362-7de354de74ec
-  flow: xtls-rprx-vision
-  tls: true
-  servername: gw-jp-s3.api-mesh.dev
-  client-fingerprint: firefox
-  reality-opts:
-    public-key: ZSSjOY-iYx0k3yKhDrdLeb3zQaO4VOf1jD1uj_Ka8is
-    short-id: ''
-  network: tcp
-- name: 🇸🇪 Sweden • AeryxVPN (11)
+- name: 🇸🇪 Sweden • AeryxVPN (8)
   server: se-sto1.connect.accessboy.com
   port: 443
   type: vless
-  uuid: 7b7c49b9-36b0-001e-a014-29ed22407404
+  uuid: 11e4cd70-2201-0010-8813-321820be15ea
   flow: xtls-rprx-vision
   tls: true
   servername: se-sto1.connect.accessboy.com
@@ -584,20 +546,7 @@ proxies:
     public-key: 1TtWNQhTJr_3H7-ypMw4EiLzVxy22AzUtMiE5JmQMl4
     short-id: 1c5869a95671bcb0
   network: tcp
-- name: 🇸🇪 Sweden • AeryxVPN (12)
-  server: se-sto1.connect.accessboy.com
-  port: 443
-  type: vless
-  uuid: 7b7c49b9-36b0-0010-a014-29ed22407404
-  flow: xtls-rprx-vision
-  tls: true
-  servername: se-sto1.connect.accessboy.com
-  client-fingerprint: firefox
-  reality-opts:
-    public-key: 1TtWNQhTJr_3H7-ypMw4EiLzVxy22AzUtMiE5JmQMl4
-    short-id: 1c5869a95671bcb0
-  network: tcp
-- name: 🇳🇱 The Netherlands • AeryxVPN (5)
+- name: 🇳🇱 The Netherlands • AeryxVPN (9)
   server: nl-ams1.connect.accessboy.com
   port: 443
   type: vless
@@ -610,20 +559,20 @@ proxies:
     public-key: 1TtWNQhTJr_3H7-ypMw4EiLzVxy22AzUtMiE5JmQMl4
     short-id: 1c5869a95671bcb0
   network: tcp
-- name: 🇳🇱 The Netherlands • AeryxVPN (6)
-  server: nl-ams1.connect.accessboy.com
+- name: 🇸🇪 Sweden • AeryxVPN (9)
+  server: se-sto1.connect.accessboy.com
   port: 443
   type: vless
-  uuid: 7b7c49b9-36b0-0011-a014-29ed22407404
+  uuid: 11e4cd70-2201-0011-8813-321820be15ea
   flow: xtls-rprx-vision
   tls: true
-  servername: nl-ams1.connect.accessboy.com
+  servername: se-sto1.connect.accessboy.com
   client-fingerprint: firefox
   reality-opts:
     public-key: 1TtWNQhTJr_3H7-ypMw4EiLzVxy22AzUtMiE5JmQMl4
     short-id: 1c5869a95671bcb0
   network: tcp
-- name: 🇺🇸 United States • AeryxVPN (4)
+- name: 🇺🇸 United States • AeryxVPN
   server: 3.163.157.14
   port: 443
   type: trojan
@@ -636,7 +585,7 @@ proxies:
     path: /trojan
     headers:
       Host: divzqy20ehetp.cloudfront.net
-- name: 🇺🇸 United States • AeryxVPN (5)
+- name: 🇺🇸 United States • AeryxVPN (2)
   server: 3.163.157.7
   port: 443
   type: trojan
@@ -648,20 +597,7 @@ proxies:
     path: /trojan
     headers:
       Host: divzqy20ehetp.cloudfront.net
-- name: 🇮🇹 Italy • AeryxVPN
-  server: 185.119.19.174
-  port: 443
-  type: vless
-  uuid: 01fa380c-ca14-4f22-9a1c-073103bafbae
-  flow: xtls-rprx-vision
-  tls: true
-  servername: ru.investing.com
-  client-fingerprint: firefox
-  reality-opts:
-    public-key: DIlZGHEdX4CPmtoF-7zSHpL53w7et-t_-wJUv7NP2go
-    short-id: 34c375f846255c5f
-  network: tcp
-- name: 🇬🇧 United Kingdom • AeryxVPN (3)
+- name: 🇬🇧 United Kingdom • AeryxVPN (2)
   server: 161.97.160.224
   port: 443
   type: vless
@@ -674,7 +610,7 @@ proxies:
     public-key: 33zaT3jHXjtynSQ0Ucw9bK92-XH2zolJmuIeZ1XyZB0
     short-id: e6
   network: tcp
-- name: 🇩🇪 Germany • AeryxVPN (4)
+- name: 🇩🇪 Germany • AeryxVPN (3)
   server: 185.134.203.106
   port: 443
   type: vless
@@ -688,43 +624,20 @@ proxies:
     short-id: db04ce8bdb8900f1
   network: tcp
 - name: 🇷🇺 Russia • AeryxVPN (8)
-  server: 81.163.22.175
-  port: 4443
+  server: 46.243.234.101
+  port: 445
   type: vless
-  uuid: 625b079b-68be-4b12-9fcc-17e6b467c261
-  flow: xtls-rprx-vision
+  uuid: 37af0181-5598-4aad-a040-d926bcb65757
   tls: true
-  servername: eh.vk.ru
-  client-fingerprint: edge
+  servername: passport.yandex.ru
+  client-fingerprint: firefox
   reality-opts:
-    public-key: KIA2cXP0NCnJ3EuwRI4pPENSWhf17D_GJFaRetPfkEM
-    short-id: eb2d4d05fe8ae476
-  network: tcp
-- name: 🇷🇺 Russia • AeryxVPN (9)
-  server: 185.137.233.57
-  port: 443
-  type: vless
-  uuid: 625b079b-68be-4b12-9fcc-17e6b467c261
-  flow: xtls-rprx-vision
-  tls: true
-  servername: eh.vk.ru
-  client-fingerprint: edge
-  reality-opts:
-    public-key: KIA2cXP0NCnJ3EuwRI4pPENSWhf17D_GJFaRetPfkEM
-    short-id: eb2d4d05fe8ae476
-  network: tcp
-- name: 🇺🇸 United States • AeryxVPN (6)
-  server: 104.17.3.81
-  port: 80
-  type: vless
-  uuid: fdd8f4d0-4500-11ef-8227-1577c1651679
-  tls: false
-  network: ws
-  ws-opts:
-    path: /
-    headers:
-      Host: sg-vless-ws.bypass.id
-- name: 🇺🇸 United States • AeryxVPN (7)
+    public-key: VHWmCkZwC5XE-ctv0p8BinjoIx4SWgJUIsZPrhNf6TA
+    short-id: ''
+  network: grpc
+  grpc-opts:
+    grpc-service-name: grpc
+- name: 🇺🇸 United States • AeryxVPN (3)
   server: 188.114.99.137
   port: 80
   type: vless
@@ -760,7 +673,7 @@ proxies:
     public-key: 87AQj9f58xKXJTt-lNngPAPqrOeZRm6LsYJRC-00MjQ
     short-id: b9036f40
   network: tcp
-- name: 🇵🇱 Poland • AeryxVPN (4)
+- name: 🇵🇱 Poland • AeryxVPN (5)
   server: 135.126.41.75
   port: 61945
   type: hysteria2
@@ -780,7 +693,7 @@ proxies:
     public-key: ClG6fvriBTK8donGsTlKusJ0dwRCgVDDTAGzAtZzJDY
     short-id: 0194fcff4c551692
   network: tcp
-- name: 🇩🇪 Germany • AeryxVPN (5)
+- name: 🇩🇪 Germany • AeryxVPN (4)
   server: 153.56.228.152
   port: 443
   type: vless
@@ -793,7 +706,7 @@ proxies:
     public-key: NVkfKQribA_P8Q5kWg2-IEf6VP_FpURKxtz_WvSr1X4
     short-id: 21bd66a6eed6fbff
   network: tcp
-- name: 🇩🇪 Germany • AeryxVPN (6)
+- name: 🇩🇪 Germany • AeryxVPN (5)
   server: 153.56.228.250
   port: 25353
   type: vless
@@ -806,18 +719,17 @@ proxies:
     public-key: lH7B4gcnVi_gqxrFNDu35miNZ39Q67RppTnHnHJfgUY
     short-id: 664b92f5168dd1b4
   network: tcp
-- name: 🇷🇺 Russia • AeryxVPN (10)
-  server: 46.149.68.20
-  port: 8457
+- name: 🇷🇺 Russia • AeryxVPN (9)
+  server: 95.81.123.150
+  port: 8443
   type: vless
-  uuid: fbcfc513-04da-40dc-ae87-c48466dd1d35
-  flow: xtls-rprx-vision
+  uuid: 3f053e97-3329-459c-bf20-d8c74ca7d03a
   tls: true
-  servername: ads.x5.ru
-  client-fingerprint: chrome
+  servername: make-academy.ru
+  client-fingerprint: firefox
   reality-opts:
-    public-key: Z4c6jB-9KBN0U1mcLgP_bg5PuAG_wHF7Mw8dnZScSxA
-    short-id: 802d309a6102f126
+    public-key: oRgfT_i7AzI-jnMtdxD1rUTQPTYZYQT2azgGN4xyMWs
+    short-id: 11fabcaec9235f38
   network: tcp
 - name: 🇱🇹 Lithuania • AeryxVPN (2)
   server: 217.69.167.78
@@ -832,7 +744,7 @@ proxies:
     public-key: 87AQj9f58xKXJTt-lNngPAPqrOeZRm6LsYJRC-00MjQ
     short-id: b9036f40
   network: tcp
-- name: 🇳🇱 The Netherlands • AeryxVPN (7)
+- name: 🇳🇱 The Netherlands • AeryxVPN (10)
   server: 148.135.208.211
   port: 24471
   type: vless
@@ -845,7 +757,7 @@ proxies:
     public-key: _Dw5-iVhzv4hG9nVX530fvVuGUbYnZD1U9s17CJoqio
     short-id: a8a92bcc6870ff9d
   network: tcp
-- name: 🇵🇱 Poland • AeryxVPN (5)
+- name: 🇵🇱 Poland • AeryxVPN (6)
   server: 91.92.49.234
   port: 443
   type: vless
@@ -857,7 +769,7 @@ proxies:
     public-key: ClG6fvriBTK8donGsTlKusJ0dwRCgVDDTAGzAtZzJDY
     short-id: 0194fcff4c551692
   network: tcp
-- name: 🇩🇪 Germany • AeryxVPN (7)
+- name: 🇩🇪 Germany • AeryxVPN (6)
   server: 37.235.217.201
   port: 443
   type: vless
@@ -870,7 +782,7 @@ proxies:
     public-key: SbVKOEMjK0sIlbwg4akyBg5mL5KZwwB-ed4eEE7YnRc
     short-id: ''
   network: tcp
-- name: 🇩🇪 Germany • AeryxVPN (8)
+- name: 🇩🇪 Germany • AeryxVPN (7)
   server: 92.243.74.21
   port: 443
   type: vless
@@ -909,17 +821,57 @@ proxies:
     public-key: wlk0wR76szPRM8sZx_s0ARqzHreR-JYQGh8lW2wNFlg
     short-id: 940b4190cc186320
   network: tcp
+- name: 🇷🇺 Russia • AeryxVPN (10)
+  server: 46.149.68.20
+  port: 8457
+  type: vless
+  uuid: fbcfc513-04da-40dc-ae87-c48466dd1d35
+  flow: xtls-rprx-vision
+  tls: true
+  servername: ads.x5.ru
+  client-fingerprint: chrome
+  reality-opts:
+    public-key: Z4c6jB-9KBN0U1mcLgP_bg5PuAG_wHF7Mw8dnZScSxA
+    short-id: 802d309a6102f126
+  network: tcp
 - name: 🇹🇷 Turkey • AeryxVPN (4)
-  server: 206.1.96.58
+  server: 206.1.96.112
   port: 443
   type: vless
-  uuid: fa68695f-0b9a-444b-9c7a-654cdc44203d
+  uuid: 2da4ad05-f029-43a1-927c-fa50b817f2b5
   tls: true
-  servername: a8083et.de21.nodegate.club
+  servername: 179e8ft.us3.nodegate.club
   client-fingerprint: firefox
   reality-opts:
-    public-key: Y81QCjOMhz6jTlUqV-GZNlF0JVt51Xy33Ssag6y6STM
-    short-id: 39496c3904d5ab31
+    public-key: RH8zY6GSVhUlK6Syor-YAuSEzXHsat_8qjjFU9Bj_Bo
+    short-id: 124d6c010d03e1af
+  network: tcp
+- name: 🇩🇪 Germany • AeryxVPN (8)
+  server: 45.86.158.205
+  port: 443
+  type: vless
+  uuid: 55bd4521-3f45-4749-9855-6f37d0140984
+  tls: true
+  servername: c624e4g.de22.hopnode.icu
+  client-fingerprint: firefox
+  reality-opts:
+    public-key: qZIL43kCkh-WichXervj5xEtf9lvA6b3h_QnEajANAg
+    short-id: c65dcdc7948e0259
+  network: grpc
+  grpc-opts:
+    grpc-service-name: 475640fa45ba
+- name: 🇷🇺 Russia • AeryxVPN (11)
+  server: 83.171.241.206
+  port: 443
+  type: vless
+  uuid: f89f6a45-0ef5-463e-b0ce-10ceb7ba6044
+  flow: xtls-rprx-vision
+  tls: true
+  servername: 691fd6t.de15.hopnode.icu
+  client-fingerprint: firefox
+  reality-opts:
+    public-key: C7PupVjB7qRNSoIsmmb4W0WC68_bATFNynrPBbWtBks
+    short-id: 03aa1508a969c267
   network: tcp
 proxy-groups:
 - name: ♻️ Авто
@@ -928,8 +880,8 @@ proxy-groups:
   interval: 300
   tolerance: 50
   proxies:
-  - 🇷🇺 Russia • AeryxVPN
   - 🇮🇪 Ireland • AeryxVPN
+  - 🇷🇺 Russia • AeryxVPN
   - 🇮🇪 Ireland • AeryxVPN (2)
   - 🇬🇧 United Kingdom • AeryxVPN
   - 🇮🇪 Ireland • AeryxVPN (3)
@@ -937,83 +889,78 @@ proxy-groups:
   - 🇵🇱 Poland • AeryxVPN
   - 🇿🇦 South Africa • AeryxVPN
   - 🇿🇦 South Africa • AeryxVPN (2)
-  - 🇺🇸 United States • AeryxVPN
   - 🇷🇺 Russia • AeryxVPN (2)
   - 🇷🇺 Russia • AeryxVPN (3)
   - 🇫🇮 Finland • AeryxVPN
+  - 🇱🇻 Latvia • AeryxVPN
+  - 🇫🇮 Finland • AeryxVPN (2)
   - 🇷🇺 Russia • AeryxVPN (4)
   - 🇮🇪 Ireland • AeryxVPN (5)
-  - 🇱🇻 Latvia • AeryxVPN
+  - 🇵🇱 Poland • AeryxVPN (2)
+  - 🇱🇻 Latvia • AeryxVPN (2)
   - 🇷🇺 Russia • AeryxVPN (5)
   - 🇷🇺 Russia • AeryxVPN (6)
   - 🇪🇸 Spain • AeryxVPN
-  - 🇵🇱 Poland • AeryxVPN (2)
   - 🇵🇱 Poland • AeryxVPN (3)
-  - 🇱🇻 Latvia • AeryxVPN (2)
-  - 🇮🇪 Ireland • AeryxVPN (6)
   - 🇸🇪 Sweden • AeryxVPN
   - 🇸🇪 Sweden • AeryxVPN (2)
+  - 🇳🇱 The Netherlands • AeryxVPN
   - 🇸🇪 Sweden • AeryxVPN (3)
-  - 🇬🇧 United Kingdom • AeryxVPN (2)
   - 🇸🇪 Sweden • AeryxVPN (4)
   - 🇸🇪 Sweden • AeryxVPN (5)
-  - 🇷🇴 Romania • AeryxVPN
-  - 🇳🇱 The Netherlands • AeryxVPN
-  - 🇧🇬 Bulgaria • AeryxVPN
-  - 🇸🇪 Sweden • AeryxVPN (6)
   - 🇳🇱 The Netherlands • AeryxVPN (2)
-  - 🇹🇷 Turkey • AeryxVPN
   - 🇳🇱 The Netherlands • AeryxVPN (3)
-  - 🇸🇪 Sweden • AeryxVPN (7)
+  - 🇧🇬 Bulgaria • AeryxVPN
+  - 🇷🇴 Romania • AeryxVPN
   - 🇲🇰 North Macedonia • AeryxVPN
-  - 🇷🇺 Russia • AeryxVPN (7)
-  - 🇩🇪 Germany • AeryxVPN
-  - 🇸🇪 Sweden • AeryxVPN (8)
-  - 🇸🇪 Sweden • AeryxVPN (9)
-  - 🇸🇪 Sweden • AeryxVPN (10)
-  - 🇳🇱 The Netherlands • AeryxVPN (4)
-  - 🇲🇽 Mexico • AeryxVPN
-  - 🇺🇸 United States • AeryxVPN (2)
-  - 🇮🇪 Ireland • AeryxVPN (7)
-  - 🇩🇪 Germany • AeryxVPN (2)
-  - 🇺🇸 United States • AeryxVPN (3)
-  - 🇩🇪 Germany • AeryxVPN (3)
-  - 🇿🇦 South Africa • AeryxVPN (3)
-  - 🇯🇵 Japan • AeryxVPN
-  - 🇸🇪 Sweden • AeryxVPN (11)
-  - 🇸🇪 Sweden • AeryxVPN (12)
-  - 🇳🇱 The Netherlands • AeryxVPN (5)
-  - 🇳🇱 The Netherlands • AeryxVPN (6)
-  - 🇺🇸 United States • AeryxVPN (4)
-  - 🇺🇸 United States • AeryxVPN (5)
   - 🇮🇹 Italy • AeryxVPN
-  - 🇬🇧 United Kingdom • AeryxVPN (3)
-  - 🇩🇪 Germany • AeryxVPN (4)
+  - 🇳🇱 The Netherlands • AeryxVPN (4)
+  - 🇳🇱 The Netherlands • AeryxVPN (5)
+  - 🇹🇷 Turkey • AeryxVPN
+  - 🇷🇺 Russia • AeryxVPN (7)
+  - 🇸🇪 Sweden • AeryxVPN (6)
+  - 🇲🇽 Mexico • AeryxVPN
+  - 🇳🇱 The Netherlands • AeryxVPN (6)
+  - 🇸🇪 Sweden • AeryxVPN (7)
+  - 🇵🇱 Poland • AeryxVPN (4)
+  - 🇧🇷 Brazil • AeryxVPN
+  - 🇳🇱 The Netherlands • AeryxVPN (7)
+  - 🇩🇪 Germany • AeryxVPN
+  - 🇳🇱 The Netherlands • AeryxVPN (8)
+  - 🇩🇪 Germany • AeryxVPN (2)
+  - 🇸🇪 Sweden • AeryxVPN (8)
+  - 🇳🇱 The Netherlands • AeryxVPN (9)
+  - 🇸🇪 Sweden • AeryxVPN (9)
+  - 🇺🇸 United States • AeryxVPN
+  - 🇺🇸 United States • AeryxVPN (2)
+  - 🇬🇧 United Kingdom • AeryxVPN (2)
+  - 🇩🇪 Germany • AeryxVPN (3)
   - 🇷🇺 Russia • AeryxVPN (8)
-  - 🇷🇺 Russia • AeryxVPN (9)
-  - 🇺🇸 United States • AeryxVPN (6)
-  - 🇺🇸 United States • AeryxVPN (7)
+  - 🇺🇸 United States • AeryxVPN (3)
   - 🇰🇷 South Korea • AeryxVPN
   - 🇱🇹 Lithuania • AeryxVPN
-  - 🇵🇱 Poland • AeryxVPN (4)
-  - 🇨🇭 Switzerland • AeryxVPN
-  - 🇩🇪 Germany • AeryxVPN (5)
-  - 🇩🇪 Germany • AeryxVPN (6)
-  - 🇷🇺 Russia • AeryxVPN (10)
-  - 🇱🇹 Lithuania • AeryxVPN (2)
-  - 🇳🇱 The Netherlands • AeryxVPN (7)
   - 🇵🇱 Poland • AeryxVPN (5)
+  - 🇨🇭 Switzerland • AeryxVPN
+  - 🇩🇪 Germany • AeryxVPN (4)
+  - 🇩🇪 Germany • AeryxVPN (5)
+  - 🇷🇺 Russia • AeryxVPN (9)
+  - 🇱🇹 Lithuania • AeryxVPN (2)
+  - 🇳🇱 The Netherlands • AeryxVPN (10)
+  - 🇵🇱 Poland • AeryxVPN (6)
+  - 🇩🇪 Germany • AeryxVPN (6)
   - 🇩🇪 Germany • AeryxVPN (7)
-  - 🇩🇪 Germany • AeryxVPN (8)
   - 🇹🇷 Turkey • AeryxVPN (2)
   - 🇹🇷 Turkey • AeryxVPN (3)
+  - 🇷🇺 Russia • AeryxVPN (10)
   - 🇹🇷 Turkey • AeryxVPN (4)
+  - 🇩🇪 Germany • AeryxVPN (8)
+  - 🇷🇺 Russia • AeryxVPN (11)
 - name: 🚀 Выбор сервера
   type: select
   proxies:
   - ♻️ Авто
-  - 🇷🇺 Russia • AeryxVPN
   - 🇮🇪 Ireland • AeryxVPN
+  - 🇷🇺 Russia • AeryxVPN
   - 🇮🇪 Ireland • AeryxVPN (2)
   - 🇬🇧 United Kingdom • AeryxVPN
   - 🇮🇪 Ireland • AeryxVPN (3)
@@ -1021,77 +968,72 @@ proxy-groups:
   - 🇵🇱 Poland • AeryxVPN
   - 🇿🇦 South Africa • AeryxVPN
   - 🇿🇦 South Africa • AeryxVPN (2)
-  - 🇺🇸 United States • AeryxVPN
   - 🇷🇺 Russia • AeryxVPN (2)
   - 🇷🇺 Russia • AeryxVPN (3)
   - 🇫🇮 Finland • AeryxVPN
+  - 🇱🇻 Latvia • AeryxVPN
+  - 🇫🇮 Finland • AeryxVPN (2)
   - 🇷🇺 Russia • AeryxVPN (4)
   - 🇮🇪 Ireland • AeryxVPN (5)
-  - 🇱🇻 Latvia • AeryxVPN
+  - 🇵🇱 Poland • AeryxVPN (2)
+  - 🇱🇻 Latvia • AeryxVPN (2)
   - 🇷🇺 Russia • AeryxVPN (5)
   - 🇷🇺 Russia • AeryxVPN (6)
   - 🇪🇸 Spain • AeryxVPN
-  - 🇵🇱 Poland • AeryxVPN (2)
   - 🇵🇱 Poland • AeryxVPN (3)
-  - 🇱🇻 Latvia • AeryxVPN (2)
-  - 🇮🇪 Ireland • AeryxVPN (6)
   - 🇸🇪 Sweden • AeryxVPN
   - 🇸🇪 Sweden • AeryxVPN (2)
+  - 🇳🇱 The Netherlands • AeryxVPN
   - 🇸🇪 Sweden • AeryxVPN (3)
-  - 🇬🇧 United Kingdom • AeryxVPN (2)
   - 🇸🇪 Sweden • AeryxVPN (4)
   - 🇸🇪 Sweden • AeryxVPN (5)
-  - 🇷🇴 Romania • AeryxVPN
-  - 🇳🇱 The Netherlands • AeryxVPN
-  - 🇧🇬 Bulgaria • AeryxVPN
-  - 🇸🇪 Sweden • AeryxVPN (6)
   - 🇳🇱 The Netherlands • AeryxVPN (2)
-  - 🇹🇷 Turkey • AeryxVPN
   - 🇳🇱 The Netherlands • AeryxVPN (3)
-  - 🇸🇪 Sweden • AeryxVPN (7)
+  - 🇧🇬 Bulgaria • AeryxVPN
+  - 🇷🇴 Romania • AeryxVPN
   - 🇲🇰 North Macedonia • AeryxVPN
-  - 🇷🇺 Russia • AeryxVPN (7)
-  - 🇩🇪 Germany • AeryxVPN
-  - 🇸🇪 Sweden • AeryxVPN (8)
-  - 🇸🇪 Sweden • AeryxVPN (9)
-  - 🇸🇪 Sweden • AeryxVPN (10)
-  - 🇳🇱 The Netherlands • AeryxVPN (4)
-  - 🇲🇽 Mexico • AeryxVPN
-  - 🇺🇸 United States • AeryxVPN (2)
-  - 🇮🇪 Ireland • AeryxVPN (7)
-  - 🇩🇪 Germany • AeryxVPN (2)
-  - 🇺🇸 United States • AeryxVPN (3)
-  - 🇩🇪 Germany • AeryxVPN (3)
-  - 🇿🇦 South Africa • AeryxVPN (3)
-  - 🇯🇵 Japan • AeryxVPN
-  - 🇸🇪 Sweden • AeryxVPN (11)
-  - 🇸🇪 Sweden • AeryxVPN (12)
-  - 🇳🇱 The Netherlands • AeryxVPN (5)
-  - 🇳🇱 The Netherlands • AeryxVPN (6)
-  - 🇺🇸 United States • AeryxVPN (4)
-  - 🇺🇸 United States • AeryxVPN (5)
   - 🇮🇹 Italy • AeryxVPN
-  - 🇬🇧 United Kingdom • AeryxVPN (3)
-  - 🇩🇪 Germany • AeryxVPN (4)
+  - 🇳🇱 The Netherlands • AeryxVPN (4)
+  - 🇳🇱 The Netherlands • AeryxVPN (5)
+  - 🇹🇷 Turkey • AeryxVPN
+  - 🇷🇺 Russia • AeryxVPN (7)
+  - 🇸🇪 Sweden • AeryxVPN (6)
+  - 🇲🇽 Mexico • AeryxVPN
+  - 🇳🇱 The Netherlands • AeryxVPN (6)
+  - 🇸🇪 Sweden • AeryxVPN (7)
+  - 🇵🇱 Poland • AeryxVPN (4)
+  - 🇧🇷 Brazil • AeryxVPN
+  - 🇳🇱 The Netherlands • AeryxVPN (7)
+  - 🇩🇪 Germany • AeryxVPN
+  - 🇳🇱 The Netherlands • AeryxVPN (8)
+  - 🇩🇪 Germany • AeryxVPN (2)
+  - 🇸🇪 Sweden • AeryxVPN (8)
+  - 🇳🇱 The Netherlands • AeryxVPN (9)
+  - 🇸🇪 Sweden • AeryxVPN (9)
+  - 🇺🇸 United States • AeryxVPN
+  - 🇺🇸 United States • AeryxVPN (2)
+  - 🇬🇧 United Kingdom • AeryxVPN (2)
+  - 🇩🇪 Germany • AeryxVPN (3)
   - 🇷🇺 Russia • AeryxVPN (8)
-  - 🇷🇺 Russia • AeryxVPN (9)
-  - 🇺🇸 United States • AeryxVPN (6)
-  - 🇺🇸 United States • AeryxVPN (7)
+  - 🇺🇸 United States • AeryxVPN (3)
   - 🇰🇷 South Korea • AeryxVPN
   - 🇱🇹 Lithuania • AeryxVPN
-  - 🇵🇱 Poland • AeryxVPN (4)
-  - 🇨🇭 Switzerland • AeryxVPN
-  - 🇩🇪 Germany • AeryxVPN (5)
-  - 🇩🇪 Germany • AeryxVPN (6)
-  - 🇷🇺 Russia • AeryxVPN (10)
-  - 🇱🇹 Lithuania • AeryxVPN (2)
-  - 🇳🇱 The Netherlands • AeryxVPN (7)
   - 🇵🇱 Poland • AeryxVPN (5)
+  - 🇨🇭 Switzerland • AeryxVPN
+  - 🇩🇪 Germany • AeryxVPN (4)
+  - 🇩🇪 Germany • AeryxVPN (5)
+  - 🇷🇺 Russia • AeryxVPN (9)
+  - 🇱🇹 Lithuania • AeryxVPN (2)
+  - 🇳🇱 The Netherlands • AeryxVPN (10)
+  - 🇵🇱 Poland • AeryxVPN (6)
+  - 🇩🇪 Germany • AeryxVPN (6)
   - 🇩🇪 Germany • AeryxVPN (7)
-  - 🇩🇪 Germany • AeryxVPN (8)
   - 🇹🇷 Turkey • AeryxVPN (2)
   - 🇹🇷 Turkey • AeryxVPN (3)
+  - 🇷🇺 Russia • AeryxVPN (10)
   - 🇹🇷 Turkey • AeryxVPN (4)
+  - 🇩🇪 Germany • AeryxVPN (8)
+  - 🇷🇺 Russia • AeryxVPN (11)
   - DIRECT
 rules:
 - MATCH,🚀 Выбор сервера
