@@ -23,9 +23,9 @@ The number of available nodes changes as the subscription is regenerated. The Gi
 
 ## Processing and validation
 
-The automated pipeline collects configured sources, extracts supported proxy entries, applies shared filtering and duplicate reduction, and builds the JSON and Mihomo YAML subscriptions. Sources in the “check with Core” section are tunnel-validated through the private **AeryxVPN Core 2.0.0**. Sources in the “do not check with Core” section skip only that Core validation and remain eligible for publication.
+The automated pipeline collects configured sources, extracts supported proxy entries, applies shared filtering and duplicate reduction, and builds the JSON and Mihomo YAML subscriptions. Sources in the “check with Core” section are tunnel-validated through the private **AeryxVPN Core 2.1.0**. Sources in the “do not check with Core” section skip only that Core validation and remain eligible for publication.
 
-The Happ JSON profiles are additionally checked with the official Xray-core binary, and the complete YAML profile is checked separately with the official Mihomo binary before publication. These checks cover output compatibility and syntax; they do not replace AeryxVPN Core tunnel validation for sources assigned to that section.
+The Happ JSON output is one array of complete country and Auto profiles. The complete array is checked by AeryxVPN Core 2.1.0's Xray profile validator and then each profile is checked with the official Xray-core binary; the YAML profile is checked separately with the official Mihomo binary before publication. These checks cover output compatibility and syntax; they do not replace AeryxVPN Core tunnel validation for sources assigned to that section.
 
 Publication has safety thresholds. When the run does not produce enough acceptable candidates or validation requirements are not met, the workflow keeps the previously published subscription instead of replacing it with an incomplete result.
 
