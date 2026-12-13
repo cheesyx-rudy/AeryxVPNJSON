@@ -1,0 +1,12 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aeryxvpn.workers.dev/schemas/subscription-array.schema.json",
+  "title": "AeryxVPN Subscription JSON Array",
+  "description": "Generic structural contract for a JSON subscription represented as an array of profile objects. This schema intentionally does not define or validate runtime-specific configuration fields.",
+  "type": "array",
+  "minItems": 1,
+  "items": {
+    "type": "object",
+    "description": "One complete profile object. Runtime-specific properties are preserved and are outside this generic schema."
+  }
+}
