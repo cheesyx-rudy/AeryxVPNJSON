@@ -12,6 +12,8 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
+from aeryx_core import XrayProfileValidator
+
 from aeryx_json_parser.xray_validation import safe_xray_diagnostic as _safe_xray_diagnostic
 
 SPECIAL_PROTOCOLS = {"freedom", "blackhole", "dns", "loopback"}
@@ -56,6 +58,7 @@ def validate_structure(subscription_path: Path, metadata_path: Path, report_path
     report = json.loads(report_path.read_text(encoding="utf-8"))
     if not isinstance(profiles, list) or not profiles:
         raise ValueError("AeryxVPN.json must be a non-empty JSON array of Xray profiles")
+    profile_validation = XrayProfileValidator().validate_profiles(profiles)
     meta = metadata_doc.get("metadata")
     if not isinstance(meta, dict):
         raise ValueError("metadata sidecar is missing its metadata object")
@@ -211,6 +214,7 @@ def validate_structure(subscription_path: Path, metadata_path: Path, report_path
         "countries": len(country_rows),
         "validated_nodes": country_total,
         "auto_profile_count": len(auto_names),
+        "xray_profile_array_validation": profile_validation.to_dict(),
         "xray_validation_note": (
             "The published profile is validated as-is by official Xray-core, except for "
             "Happ presentation-only fields remarks/meta. Custom WH-DIRECT/STD-DIRECT geo labels are forbidden."
