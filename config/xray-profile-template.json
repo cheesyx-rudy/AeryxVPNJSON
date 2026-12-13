@@ -7,11 +7,11 @@
   },
   "burstObservatory": {
     "pingConfig": {
-      "destination": "https://connectivitycheck.gstatic.com/generate_204",
-      "httpMethod": "HEAD",
+      "destination": "https://www.gstatic.com/generate_204",
+      "httpMethod": "GET",
       "interval": "15s",
-      "sampling": 4,
-      "timeout": "5s"
+      "sampling": 1,
+      "timeout": "3s"
     },
     "subjectSelector": [
       "proxy"
@@ -74,24 +74,6 @@
     },
     {
       "listen": "127.0.0.1",
-      "port": 10809,
-      "protocol": "http",
-      "settings": {
-        "userLevel": 8
-      },
-      "sniffing": {
-        "destOverride": [
-          "http",
-          "tls",
-          "quic"
-        ],
-        "enabled": true,
-        "routeOnly": true
-      },
-      "tag": "http"
-    },
-    {
-      "listen": "127.0.0.1",
       "port": 11111,
       "protocol": "dokodemo-door",
       "settings": {
@@ -112,7 +94,9 @@
   "log": {
     "loglevel": "warning"
   },
-  "meta": null,
+  "meta": {
+    "serverDescription": " "
+  },
   "metrics": {
     "tag": "metrics_out"
   },
