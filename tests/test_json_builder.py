@@ -96,7 +96,7 @@ class UnifiedJSONBuilderTests(unittest.TestCase):
             self.assertEqual(metadata["validated_config_count"], 5)
             self.assertEqual(metadata["country_count"], 2)
             self.assertEqual(metadata["profile_count"], 3)
-            self.assertEqual(metadata["profile_template_revision"], "1.5.0")
+            self.assertEqual(metadata["profile_template_revision"], "1.5.1")
             self.assertIn("does not require external GeoSite/GeoIP files", metadata["note"])
             self.assertEqual(metadata["generated_at"], "2026-10-27T12:00:00Z")
             self.assertIn("https://raw.githubusercontent.com/cheesyx-rudy/aeryx-json-parser/main/AeryxVPN.json", metadata["subscription_url"])
@@ -130,8 +130,11 @@ class UnifiedJSONBuilderTests(unittest.TestCase):
                 self.assertEqual(by_tag["direct"]["protocol"], "freedom")
                 self.assertEqual(by_tag["block"]["protocol"], "blackhole")
                 self.assertEqual(profile["burstObservatory"]["subjectSelector"], ["proxy"])
-                self.assertEqual(profile["burstObservatory"]["pingConfig"]["connectivity"], "https://browser.yandex.ru/generate_204")
-                self.assertEqual(profile["burstObservatory"]["pingConfig"]["destination"], "https://www.google.com")
+                ping_config = profile["burstObservatory"]["pingConfig"]
+                self.assertEqual(ping_config["destination"], "https://connectivitycheck.gstatic.com/generate_204")
+                self.assertNotIn("connectivity", ping_config)
+                self.assertEqual(ping_config["httpMethod"], "HEAD")
+                self.assertEqual(ping_config["timeout"], "5s")
                 balancer = profile["routing"]["balancers"][0]
                 self.assertEqual(balancer["strategy"]["type"], "leastPing")
                 self.assertNotIn("fallbackTag", balancer)
