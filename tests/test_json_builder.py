@@ -96,7 +96,7 @@ class UnifiedJSONBuilderTests(unittest.TestCase):
             self.assertEqual(metadata["validated_config_count"], 5)
             self.assertEqual(metadata["country_count"], 2)
             self.assertEqual(metadata["profile_count"], 3)
-            self.assertEqual(metadata["profile_template_revision"], "1.5.1")
+            self.assertEqual(metadata["profile_template_revision"], "1.6.0")
             self.assertIn("does not require external GeoSite/GeoIP files", metadata["note"])
             self.assertEqual(metadata["generated_at"], "2026-10-27T12:00:00Z")
             self.assertIn("https://raw.githubusercontent.com/cheesyx-rudy/aeryx-json-parser/main/AeryxVPN.json", metadata["subscription_url"])
@@ -118,7 +118,7 @@ class UnifiedJSONBuilderTests(unittest.TestCase):
             by_name = {item["remarks"]: item for item in profiles}
             self.assertEqual(set(by_name), {"🇩🇪 Германия", "🇺🇸 США", "🇪🇺 Автовыбор"})
             for profile in profiles:
-                self.assertIsNone(profile["meta"])
+                self.assertEqual(profile["meta"], {"serverDescription": " "})
 
     def test_each_country_profile_matches_reference_template_and_balances_with_burst_observatory(self):
         with tempfile.TemporaryDirectory() as td:
@@ -131,10 +131,11 @@ class UnifiedJSONBuilderTests(unittest.TestCase):
                 self.assertEqual(by_tag["block"]["protocol"], "blackhole")
                 self.assertEqual(profile["burstObservatory"]["subjectSelector"], ["proxy"])
                 ping_config = profile["burstObservatory"]["pingConfig"]
-                self.assertEqual(ping_config["destination"], "https://connectivitycheck.gstatic.com/generate_204")
+                self.assertEqual(ping_config["destination"], "https://www.gstatic.com/generate_204")
                 self.assertNotIn("connectivity", ping_config)
-                self.assertEqual(ping_config["httpMethod"], "HEAD")
-                self.assertEqual(ping_config["timeout"], "5s")
+                self.assertEqual(ping_config["httpMethod"], "GET")
+                self.assertEqual(ping_config["sampling"], 1)
+                self.assertEqual(ping_config["timeout"], "3s")
                 balancer = profile["routing"]["balancers"][0]
                 self.assertEqual(balancer["strategy"]["type"], "leastPing")
                 self.assertNotIn("fallbackTag", balancer)
@@ -142,7 +143,10 @@ class UnifiedJSONBuilderTests(unittest.TestCase):
                 self.assertEqual(balancer["selector"], ["proxy"])
                 self.assertTrue(any(rule.get("balancerTag") == balancer["tag"] and rule.get("network") == "tcp,udp" for rule in profile["routing"]["rules"]))
                 self.assertEqual(profile["inbounds"][0]["tag"], "socks")
-                self.assertEqual(profile["inbounds"][1]["tag"], "http")
+                self.assertEqual(profile["inbounds"][1]["tag"], "metrics_in")
+                self.assertEqual(profile["inbounds"][2]["tag"], "api_in")
+                self.assertFalse(any(item.get("tag") == "http" for item in profile["inbounds"]))
+                self.assertTrue(profile["inbounds"][0]["settings"]["udp"])
                 self.assertEqual(len(profile["routing"]["rules"]), 18)
                 self.assertEqual(profile["routing"]["domainStrategy"], "AsIs")
                 rules = profile["routing"]["rules"]
@@ -175,7 +179,7 @@ class UnifiedJSONBuilderTests(unittest.TestCase):
                 self.assertNotIn("geoip:STD-DIRECT", profile_text)
                 self.assertIn("policy", profile)
                 self.assertIn("metrics", profile)
-                self.assertEqual(profile["meta"], None)
+                self.assertEqual(profile["meta"], {"serverDescription": " "})
                 node_tags = [item["tag"] for item in profile["outbounds"] if item["tag"].startswith("proxy-")]
                 self.assertEqual(node_tags, [f"proxy-{i}" for i in range(1, len(node_tags) + 1)])
                 self.assertTrue(all("sockopt" in item.get("streamSettings", {}) for item in profile["outbounds"] if item.get("protocol") not in {"freedom", "blackhole"} and "streamSettings" in item))
