@@ -397,7 +397,7 @@ def _build_country_outputs_in_place(
         "engine": "Xray-core",
         "per_country": "burstObservatory+leastPing",
         "global_auto_profile": bool(xcfg.get("include_auto_profile", True)),
-                "destination": str(burst_cfg.get("destination", "https://www.gstatic.com/generate_204")),
+        "destination": str(burst_cfg.get("destination", "https://www.gstatic.com/generate_204")),
         "http_method": str(burst_cfg.get("http_method", "GET")),
         "interval": str(burst_cfg.get("interval", "15s")),
         "sampling": int(burst_cfg.get("sampling", 1)),
