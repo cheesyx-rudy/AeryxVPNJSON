@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.1.0 — 2026-12-13
+
+- Rebuild the Happ Xray JSON profile shell around one loopback SOCKS inbound with UDP; retain the API and metrics inbounds required by the existing routing table.
+- Keep the existing 18 routing rules and leastPing balancer unchanged.
+- Use the standard HTTPS HTTP 204 probe endpoint with GET, one sample, a 15-second interval, and a 3-second timeout.
+- Populate the Happ metadata object and validate the complete profile array as one document.
+
+
 ## 1.0.1 - 2026-12-13
 
 - Fixed the Xray burstObservatory probe target: destination now uses a dedicated HTTP 204 endpoint.
