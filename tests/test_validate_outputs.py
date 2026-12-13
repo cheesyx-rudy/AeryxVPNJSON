@@ -14,7 +14,7 @@ from tools.validate_outputs import (
 
 class CustomGeodataGuardTests(unittest.TestCase):
     def test_accepts_dedicated_http_204_probe_urls(self):
-        self.assertTrue(_is_http_204_endpoint("https://connectivitycheck.gstatic.com/generate_204"))
+        self.assertTrue(_is_http_204_endpoint("https://www.gstatic.com/generate_204"))
         self.assertTrue(_is_http_204_endpoint("http://www.gstatic.com/generate_204"))
 
     def test_rejects_regular_homepages_as_probe_destinations(self):
