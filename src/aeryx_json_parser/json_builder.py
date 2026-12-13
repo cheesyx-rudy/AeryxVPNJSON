@@ -397,11 +397,11 @@ def _build_country_outputs_in_place(
         "engine": "Xray-core",
         "per_country": "burstObservatory+leastPing",
         "global_auto_profile": bool(xcfg.get("include_auto_profile", True)),
-        "connectivity": str(burst_cfg.get("connectivity", "https://browser.yandex.ru/generate_204")),
-        "destination": str(burst_cfg.get("destination", "https://www.google.com")),
+                "destination": str(burst_cfg.get("destination", "https://www.gstatic.com/generate_204")),
+        "http_method": str(burst_cfg.get("http_method", "GET")),
         "interval": str(burst_cfg.get("interval", "15s")),
-        "sampling": int(burst_cfg.get("sampling", 4)),
-        "timeout": str(burst_cfg.get("timeout", "2s")),
+        "sampling": int(burst_cfg.get("sampling", 1)),
+        "timeout": str(burst_cfg.get("timeout", "3s")),
         "method": "client-side; each profile measures its own nodes",
     }
     metadata = {
@@ -409,7 +409,7 @@ def _build_country_outputs_in_place(
         "metadata": {
             "title": str(jcfg.get("title", "AeryxVPN")),
             "project": "AeryxVPN",
-            "description": "Happ-совместимая JSON-подписка. Политика проверки AeryxVPN Core задаётся отдельно для каждого источника; все узлы проходят преобразование и проверку совместимости с форматом Xray.",
+            "description": "Happ-совместимая JSON-подписка: один JSON-массив полных Xray-профилей по странам и общий Автовыбор. Маршрутизация сохраняется общей для всех профилей; совместимость структуры и работа туннеля проверяются отдельно.",
             "format": "happ-xray-json-array",
             "subscription_file": subscription_name,
             "subscription_url": raw_url,
@@ -430,7 +430,7 @@ def _build_country_outputs_in_place(
             "balancing": balancing,
             "profile_sha256": profile_hash,
             "countries": sorted(country_rows, key=lambda row: (-row["node_count"], _country_sort(row["code"]))),
-            "profile_template_revision": "1.5.1",
+            "profile_template_revision": "1.6.0",
             "note": (
                 "Metadata sidecar only. Import AeryxVPN.json; it is a JSON array of complete Xray profiles, one per country plus optional global Auto. "
                 + ("Every candidate outbound was prevalidated with official Xray-core before grouping. " if xray_binary is not None else "Nodes passed source-pipeline checks and Xray JSON conversion; core prevalidation was not requested. ")
