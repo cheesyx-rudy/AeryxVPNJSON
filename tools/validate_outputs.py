@@ -91,7 +91,7 @@ def validate_structure(subscription_path: Path, metadata_path: Path, report_path
         if not isinstance(profile, dict):
             raise ValueError("each JSON array item must be an object")
         name = str(profile.get("remarks") or "(unnamed)")
-        # The supplied working examples use meta: null; the visible title is remarks.
+        # Happ profile metadata may be null or an object; the visible title is remarks.
         if "meta" not in profile:
             raise ValueError(f"{name}: Happ profile must retain the meta field from the reference template")
         required_template_keys = {"api", "burstObservatory", "dns", "inbounds", "log", "meta", "metrics", "outbounds", "policy", "remarks", "routing", "stats"}
