@@ -4,10 +4,24 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from tools.validate_outputs import _find_unavailable_custom_geodata, _find_removed_allow_insecure, _safe_xray_diagnostic
+from tools.validate_outputs import (
+    _find_unavailable_custom_geodata,
+    _find_removed_allow_insecure,
+    _is_http_204_endpoint,
+    _safe_xray_diagnostic,
+)
 
 
 class CustomGeodataGuardTests(unittest.TestCase):
+    def test_accepts_dedicated_http_204_probe_urls(self):
+        self.assertTrue(_is_http_204_endpoint("https://connectivitycheck.gstatic.com/generate_204"))
+        self.assertTrue(_is_http_204_endpoint("http://www.gstatic.com/generate_204"))
+
+    def test_rejects_regular_homepages_as_probe_destinations(self):
+        self.assertFalse(_is_http_204_endpoint("https://www.google.com"))
+        self.assertFalse(_is_http_204_endpoint("https://browser.yandex.ru/"))
+        self.assertFalse(_is_http_204_endpoint("file:///generate_204"))
+
     def test_finds_custom_categories_anywhere_in_config(self):
         profile = {
             "dns": {

@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.1 - 2026-12-13
+
+- Fixed the Xray burstObservatory probe target: destination now uses a dedicated HTTP 204 endpoint.
+- Removed the redundant local-connectivity probe from the default profile.
+- Switched to HEAD probes and increased the probe timeout from 2s to 5s.
+- Added structural validation to prevent ordinary homepages from being used as probe destinations.
+
+
 ## 1.0.0 - 2026-11-04
 
 - Integrated AeryxVPN Core 0.8.0 into proxy tunnel validation.

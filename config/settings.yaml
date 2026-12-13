@@ -110,12 +110,11 @@ json_subscription:
     auto_profile_name: "🇪🇺 Автовыбор"
     include_auto_profile: true
     burst_observatory:
-      connectivity: https://browser.yandex.ru/generate_204
-      destination: https://www.google.com
-      http_method: GET
+      destination: https://connectivitycheck.gstatic.com/generate_204
+      http_method: HEAD
       interval: 15s
       sampling: 4
-      timeout: 2s
+      timeout: 5s
   minimum_total_configs: 5
   minimum_country_configs: 1
   output:
