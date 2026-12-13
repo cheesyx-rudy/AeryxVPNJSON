@@ -10,11 +10,25 @@ import sys
 import tempfile
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 from aeryx_json_parser.xray_validation import safe_xray_diagnostic as _safe_xray_diagnostic
 
 SPECIAL_PROTOCOLS = {"freedom", "blackhole", "dns", "loopback"}
 SUPPORTED_PROXY_PROTOCOLS = {"vless", "vmess", "trojan", "shadowsocks", "socks", "http", "hysteria"}
+
+
+def _is_http_204_endpoint(value: Any) -> bool:
+    """Accept the dedicated HTTP 204 probe endpoint shape used by Xray observatory."""
+    try:
+        parsed = urlsplit(str(value or "").strip())
+    except ValueError:
+        return False
+    return (
+        parsed.scheme.lower() in {"http", "https"}
+        and bool(parsed.hostname)
+        and parsed.path.rstrip("/") == "/generate_204"
+    )
 
 
 def _find_removed_allow_insecure(value: Any, path: str = "$", found: list[str] | None = None) -> list[str]:
@@ -115,9 +129,22 @@ def validate_structure(subscription_path: Path, metadata_path: Path, report_path
         if selector != ["proxy"]:
             raise ValueError(f"{name}: burstObservatory must observe the proxy tag prefix")
         ping_config = observatory.get("pingConfig") or {}
-        for key in ("connectivity", "destination", "httpMethod", "interval", "sampling", "timeout"):
+        for key in ("destination", "httpMethod", "interval", "sampling", "timeout"):
             if ping_config.get(key) in (None, ""):
                 raise ValueError(f"{name}: burstObservatory.pingConfig.{key} is missing")
+        if not _is_http_204_endpoint(ping_config.get("destination")):
+            raise ValueError(
+                f"{name}: burstObservatory.pingConfig.destination must be an HTTP 204 endpoint "
+                "ending in /generate_204"
+            )
+        connectivity_url = ping_config.get("connectivity")
+        if connectivity_url not in (None, "") and not _is_http_204_endpoint(connectivity_url):
+            raise ValueError(
+                f"{name}: burstObservatory.pingConfig.connectivity must be empty or an HTTP 204 endpoint "
+                "ending in /generate_204"
+            )
+        if str(ping_config.get("httpMethod") or "").upper() not in {"GET", "HEAD"}:
+            raise ValueError(f"{name}: burstObservatory.pingConfig.httpMethod must be GET or HEAD")
         routing = profile.get("routing") or {}
         balancers = routing.get("balancers") or []
         if len(balancers) != 1:
