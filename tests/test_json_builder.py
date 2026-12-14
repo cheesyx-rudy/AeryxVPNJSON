@@ -132,7 +132,7 @@ class UnifiedJSONBuilderTests(unittest.TestCase):
                 self.assertEqual(profile["burstObservatory"]["subjectSelector"], ["proxy"])
                 ping_config = profile["burstObservatory"]["pingConfig"]
                 self.assertEqual(ping_config["connectivity"], "https://browser.yandex.ru/generate_204")
-                self.assertEqual(ping_config["destination"], "https://www.google.com")
+                self.assertEqual(ping_config["destination"], "https://connectivitycheck.gstatic.com/generate_204")
                 self.assertEqual(ping_config["httpMethod"], "GET")
                 self.assertEqual(ping_config["interval"], "15s")
                 self.assertEqual(ping_config["sampling"], 4)
