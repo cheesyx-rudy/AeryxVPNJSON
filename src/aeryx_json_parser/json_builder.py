@@ -122,7 +122,7 @@ def _country_profile_name(country: Country) -> str:
 
 
 def _build_profiles(
-    grouped: dict[tuple[str, bool], list[dict[str, Any]]],
+    grouped: dict[str, list[dict[str, Any]]],
     countries: dict[str, Country],
     settings: dict[str, Any],
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
@@ -132,38 +132,40 @@ def _build_profiles(
         raise ValueError("json_subscription.xray_json.burst_observatory must be an object")
     socks_port = int(xcfg.get("inbound_socks_port", 10808))
     suffix = str(xcfg.get("country_profile_name_suffix", "")).strip()
-    bypassed_profiles: list[dict[str, Any]] = []
-    validated_profiles: list[dict[str, Any]] = []
+    country_profiles: list[dict[str, Any]] = []
     country_profile_rows: list[dict[str, Any]] = []
 
-    # Keep Core-bypassed sources at the beginning of the Happ profile array.
-    # Within each policy group, larger country profiles remain first.
+    # Keep one profile per country. Only the node order changes: Core-bypassed
+    # nodes are placed first inside each profile so Happ/Xray observes them first.
     ordered_groups = sorted(
         grouped.items(),
-        key=lambda item: (
-            not item[0][1],
-            -len(item[1]),
-            _country_sort(item[0][0]),
-        ),
+        key=lambda item: (-len(item[1]), _country_sort(item[0])),
     )
-    all_records: list[dict[str, Any]] = []
-    for (code, core_bypassed), records in ordered_groups:
+    all_records = sorted(
+        (record for records in grouped.values() for record in records),
+        key=lambda record: not bool(record.get("core_bypassed")),
+    )
+    for code, country_records in ordered_groups:
         country = countries[code]
-        if not records:
+        if not country_records:
             continue
+        records = sorted(
+            country_records,
+            key=lambda record: not bool(record.get("core_bypassed")),
+        )
         name = _country_profile_name(country)
         if suffix:
             name = f"{name} {suffix}"
-        policy = "bypassed" if core_bypassed else "validated"
-        if core_bypassed:
-            name = f"{name} · без проверки Core"
-
         profile = build_xray_json_profile(name, records, burst_observatory, socks_port)
-        if core_bypassed:
-            bypassed_profiles.append(profile)
-        else:
-            validated_profiles.append(profile)
+        country_profiles.append(profile)
 
+        bypassed_count = sum(1 for record in records if record.get("core_bypassed"))
+        validated_count = len(records) - bypassed_count
+        policy = (
+            "mixed" if bypassed_count and validated_count
+            else "bypassed" if bypassed_count
+            else "validated"
+        )
         country_profile_rows.append({
             "code": code,
             "name": country.name,
@@ -171,22 +173,24 @@ def _build_profiles(
             "profile_name": name,
             "node_count": len(records),
             "core_validation_policy": policy,
-            "core_validation_required": not core_bypassed,
+            "core_validation_required": validated_count > 0,
+            "core_bypassed_node_count": bypassed_count,
+            "core_validated_node_count": validated_count,
+            "core_bypassed_nodes_first": True,
             "balancer_tag": "balancer",
             "balancing": "burstObservatory+leastPing",
         })
-        all_records.extend(records)
 
     if not country_profile_rows:
         raise ValueError("Safety stop: no country contains an Xray-compatible validated node")
 
-    # The bypassed country profiles come first. The global Auto profile remains
-    # available, followed by the profiles whose sources passed AeryxVPN Core.
-    profiles = list(bypassed_profiles)
+    # Preserve the original profile layout: global Auto first, then one profile
+    # per country. The same Core-bypassed-first node order is used in Auto.
+    profiles: list[dict[str, Any]] = []
     if bool(xcfg.get("include_auto_profile", True)) and len(all_records) > 1:
         auto_name = str(xcfg.get("auto_profile_name", "🇪🇺 Автовыбор"))
         profiles.append(build_xray_json_profile(auto_name, all_records, burst_observatory, socks_port))
-    profiles.extend(validated_profiles)
+    profiles.extend(country_profiles)
     return profiles, country_profile_rows
 
 
@@ -309,7 +313,7 @@ def _build_country_outputs_in_place(
     resolver = CountryResolver(db_path)
 
     resolved: dict[str, Country] = {}
-    grouped: dict[tuple[str, bool], list[dict[str, Any]]] = defaultdict(list)
+    grouped: dict[str, list[dict[str, Any]]] = defaultdict(list)
     rejected_reasons: Counter[str] = Counter()
     tunnel_validated_input_records = 0
     core_bypassed_input_records = 0
@@ -370,22 +374,16 @@ def _build_country_outputs_in_place(
                         "xray_core_rejected_node:" + _xray_rejection_code(diagnostic)
                     ] += 1
                     continue
-            grouped[(code, core_bypassed)].append({"uri": uri, "xray": outbound, "country": code})
+            grouped[code].append({"uri": uri, "xray": outbound, "country": code, "core_bypassed": core_bypassed})
     finally:
         resolver.close()
 
     minimum_total = max(1, int(jcfg.get("minimum_total_configs", 5)))
     minimum_country = max(1, int(jcfg.get("minimum_country_configs", 1)))
-    # Apply the country floor across both Core-validation policies so splitting
-    # a country into two visible profiles cannot discard an otherwise valid group.
-    country_totals: Counter[str] = Counter()
-    for (code, _core_bypassed), items in grouped.items():
-        country_totals[code] += len(items)
-    for code, total in country_totals.items():
-        if total < minimum_country:
-            rejected_reasons["country_below_minimum"] += total
-            for group_key in [key for key in grouped if key[0] == code]:
-                del grouped[group_key]
+    for code, items in list(grouped.items()):
+        if len(items) < minimum_country:
+            rejected_reasons["country_below_minimum"] += len(items)
+            del grouped[code]
             resolved.pop(code, None)
 
     usable_total = sum(len(items) for items in grouped.values())
@@ -398,33 +396,20 @@ def _build_country_outputs_in_place(
         )
 
     profiles, country_profile_rows = _build_profiles(grouped, resolved, jcfg)
-    country_summaries_by_code: dict[str, dict[str, Any]] = {}
-    for profile_row in country_profile_rows:
-        code = str(profile_row["code"])
-        summary = country_summaries_by_code.get(code)
-        if summary is None:
-            summary = {
-                "code": code,
-                "name": profile_row["name"],
-                "flag": profile_row["flag"],
-                "profile_name": profile_row["profile_name"],
-                "profile_names": [],
-                "node_count": 0,
-                "core_validated_node_count": 0,
-                "core_bypassed_node_count": 0,
-            }
-            country_summaries_by_code[code] = summary
-        summary["profile_names"].append(profile_row["profile_name"])
-        summary["node_count"] += profile_row["node_count"]
-        if profile_row["core_validation_policy"] == "bypassed":
-            summary["core_bypassed_node_count"] += profile_row["node_count"]
-        else:
-            summary["core_validated_node_count"] += profile_row["node_count"]
-            # Keep the legacy singular field pointing to the regular country profile.
-            summary["profile_name"] = profile_row["profile_name"]
-
-    country_summaries = sorted(
-        country_summaries_by_code.values(),
+    country_summaries = [
+        {
+            "code": row["code"],
+            "name": row["name"],
+            "flag": row["flag"],
+            "profile_name": row["profile_name"],
+            "profile_names": [row["profile_name"]],
+            "node_count": row["node_count"],
+            "core_validated_node_count": row["core_validated_node_count"],
+            "core_bypassed_node_count": row["core_bypassed_node_count"],
+        }
+        for row in country_profile_rows
+    ]
+    country_summaries.sort(
         key=lambda row: (-row["node_count"], _country_sort(row["code"])),
     )
     outdir = Path(output_dir)
@@ -489,12 +474,10 @@ def _build_country_outputs_in_place(
             "profile_sha256": profile_hash,
             "countries": country_summaries,
             "country_profiles": country_profile_rows,
-            "core_bypassed_profile_count": sum(
-                1 for row in country_profile_rows if row["core_validation_policy"] == "bypassed"
-            ),
+            "core_bypassed_nodes_first": True,
             "profile_template_revision": "1.5.2",
             "note": (
-                "Metadata sidecar only. Import AeryxVPN.json; it is a JSON array of complete Xray profiles, split by country and Core-validation policy, plus optional global Auto. "
+                "Metadata sidecar only. Import AeryxVPN.json; it is a JSON array of complete Xray profiles, one profile per country, plus optional global Auto. "
                 + ("Every candidate outbound was prevalidated with official Xray-core before grouping. " if xray_binary is not None else "Nodes passed source-pipeline checks and Xray JSON conversion; core prevalidation was not requested. ")
                 + "The shared profile shell follows config/xray-profile-template.json. IP-check domains are blocked; push-service domains are routed directly; Roblox and Telegram use the least-ping balancer; Russian suffixes and the expanded Russian service whitelist are routed directly; all remaining TCP/UDP traffic uses the least-ping balancer. Routing is self-contained and does not require external GeoSite/GeoIP files."
             ),
@@ -513,9 +496,7 @@ def _build_country_outputs_in_place(
         "profile_count": len(profiles),
         "countries": country_summaries,
         "country_profiles": country_profile_rows,
-        "core_bypassed_profile_count": sum(
-            1 for row in country_profile_rows if row["core_validation_policy"] == "bypassed"
-        ),
+        "core_bypassed_nodes_first": True,
         "rejected_counts": dict(rejected_reasons.most_common()),
         "conversion_failures": conversion_failures,
         "xray_validation_enabled": xray_binary is not None,
