@@ -71,13 +71,38 @@ def validate_structure(subscription_path: Path, metadata_path: Path, report_path
         raise ValueError("profile remarks must be unique")
 
     country_rows = meta.get("countries")
+    country_profile_rows = meta.get("country_profiles", country_rows)
     if not isinstance(country_rows, list) or not country_rows:
         raise ValueError("metadata must contain country rows")
+    if not isinstance(country_profile_rows, list) or not country_profile_rows:
+        raise ValueError("metadata must contain country profile rows")
+    country_codes = {
+        str(row.get("code") or "")
+        for row in country_rows
+        if isinstance(row, dict)
+    }
+    if "" in country_codes or len(country_codes) != len(country_rows):
+        raise ValueError("metadata country rows must contain unique country codes")
     if int(meta.get("country_count", -1)) != len(country_rows):
-        raise ValueError("metadata country_count does not match country rows")
-    row_by_name = {str(row.get("profile_name")): row for row in country_rows if isinstance(row, dict)}
-    if len(row_by_name) != len(country_rows):
-        raise ValueError("country profile names in metadata are missing or duplicated")
+        raise ValueError("metadata country_count does not match unique countries")
+    if int(meta.get("country_profile_count", len(country_profile_rows))) != len(country_profile_rows):
+        raise ValueError("metadata country_profile_count does not match country profile rows")
+
+    row_by_name: dict[str, dict[str, Any]] = {}
+    for row in country_profile_rows:
+        if not isinstance(row, dict):
+            raise ValueError("country profile metadata rows must be objects")
+        profile_name = str(row.get("profile_name") or "")
+        code = str(row.get("code") or "")
+        policy = str(row.get("core_validation_policy") or "validated")
+        if not profile_name or profile_name in row_by_name:
+            raise ValueError("country profile names in metadata are missing or duplicated")
+        if code not in country_codes:
+            raise ValueError(f"{profile_name}: country profile references an unknown country")
+        if policy not in {"bypassed", "validated"}:
+            raise ValueError(f"{profile_name}: unknown Core-validation policy")
+        row_by_name[profile_name] = row
+
     country_profile_names = set(row_by_name)
     unknown_profiles = set(remarks) - country_profile_names
     auto_names = [name for name in remarks if name not in country_profile_names]
@@ -85,7 +110,30 @@ def validate_structure(subscription_path: Path, metadata_path: Path, report_path
     if unknown_profiles != expected_auto or len(auto_names) > 1:
         raise ValueError("JSON array does not match the configured country profiles and global Auto profile")
 
+    profile_policies = [
+        str(row_by_name[name].get("core_validation_policy") or "validated")
+        for name in remarks
+        if name in country_profile_names
+    ]
+    if profile_policies != sorted(profile_policies, key=lambda value: 0 if value == "bypassed" else 1):
+        raise ValueError("Core-bypassed country profiles must precede Core-validated profiles")
+    if auto_names:
+        auto_index = remarks.index(auto_names[0])
+        bypassed_indexes = [
+            index for index, name in enumerate(remarks)
+            if name in row_by_name and row_by_name[name].get("core_validation_policy") == "bypassed"
+        ]
+        validated_indexes = [
+            index for index, name in enumerate(remarks)
+            if name in row_by_name and (row_by_name[name].get("core_validation_policy") or "validated") == "validated"
+        ]
+        if bypassed_indexes and auto_index < max(bypassed_indexes):
+            raise ValueError("global Auto profile must follow Core-bypassed country profiles")
+        if validated_indexes and auto_index > min(validated_indexes):
+            raise ValueError("global Auto profile must precede Core-validated country profiles")
+
     country_total = 0
+    profile_totals_by_code: dict[str, int] = {code: 0 for code in country_codes}
     core_profiles: list[dict[str, Any]] = []
     for profile in profiles:
         if not isinstance(profile, dict):
@@ -165,8 +213,10 @@ def validate_structure(subscription_path: Path, metadata_path: Path, report_path
         node_count = len(concrete)
         if name in country_profile_names:
             country_total += node_count
-            if int(row_by_name[name].get("node_count", -1)) != node_count:
-                raise ValueError(f"{name}: country node_count in metadata does not match profile")
+            profile_row = row_by_name[name]
+            if int(profile_row.get("node_count", -1)) != node_count:
+                raise ValueError(f"{name}: country profile node_count in metadata does not match profile")
+            profile_totals_by_code[str(profile_row["code"])] += node_count
         # Happ consumes remarks/meta; Xray-core itself validates only the actual config.
         xray_cfg = copy.deepcopy(profile)
         legacy_tls_fields = _find_removed_allow_insecure(xray_cfg)
@@ -188,6 +238,10 @@ def validate_structure(subscription_path: Path, metadata_path: Path, report_path
         # (`remarks` and `meta`) are removed; no routing or DNS matcher is rewritten.
         core_profiles.append(xray_cfg)
 
+    for row in country_rows:
+        code = str(row["code"])
+        if int(row.get("node_count", -1)) != profile_totals_by_code.get(code, 0):
+            raise ValueError(f"{code}: country node_count does not match its country profiles")
     if country_total != int(meta.get("validated_config_count", -1)):
         raise ValueError("metadata validated_config_count does not match country profiles")
     if report.get("published_config_count") != country_total:
@@ -209,6 +263,7 @@ def validate_structure(subscription_path: Path, metadata_path: Path, report_path
         "profiles": core_profiles,
         "profile_names": remarks,
         "countries": len(country_rows),
+        "country_profiles": len(country_profile_rows),
         "validated_nodes": country_total,
         "auto_profile_count": len(auto_names),
         "xray_validation_note": (
