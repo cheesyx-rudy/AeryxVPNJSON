@@ -99,8 +99,15 @@ def validate_structure(subscription_path: Path, metadata_path: Path, report_path
             raise ValueError("country profile names in metadata are missing or duplicated")
         if code not in country_codes:
             raise ValueError(f"{profile_name}: country profile references an unknown country")
-        if policy not in {"bypassed", "validated"}:
+        if policy not in {"bypassed", "validated", "mixed"}:
             raise ValueError(f"{profile_name}: unknown Core-validation policy")
+        bypassed_count = int(row.get("core_bypassed_node_count", 0))
+        validated_count = int(row.get("core_validated_node_count", 0))
+        if bypassed_count + validated_count != int(row.get("node_count", -1)):
+            raise ValueError(f"{profile_name}: Core policy node counts do not match node_count")
+        expected_policy = "mixed" if bypassed_count and validated_count else "bypassed" if bypassed_count else "validated"
+        if policy != expected_policy or row.get("core_bypassed_nodes_first") is not True:
+            raise ValueError(f"{profile_name}: Core-bypassed nodes must be ordered first inside the country profile")
         row_by_name[profile_name] = row
 
     country_profile_names = set(row_by_name)
@@ -110,27 +117,8 @@ def validate_structure(subscription_path: Path, metadata_path: Path, report_path
     if unknown_profiles != expected_auto or len(auto_names) > 1:
         raise ValueError("JSON array does not match the configured country profiles and global Auto profile")
 
-    profile_policies = [
-        str(row_by_name[name].get("core_validation_policy") or "validated")
-        for name in remarks
-        if name in country_profile_names
-    ]
-    if profile_policies != sorted(profile_policies, key=lambda value: 0 if value == "bypassed" else 1):
-        raise ValueError("Core-bypassed country profiles must precede Core-validated profiles")
-    if auto_names:
-        auto_index = remarks.index(auto_names[0])
-        bypassed_indexes = [
-            index for index, name in enumerate(remarks)
-            if name in row_by_name and row_by_name[name].get("core_validation_policy") == "bypassed"
-        ]
-        validated_indexes = [
-            index for index, name in enumerate(remarks)
-            if name in row_by_name and (row_by_name[name].get("core_validation_policy") or "validated") == "validated"
-        ]
-        if bypassed_indexes and auto_index < max(bypassed_indexes):
-            raise ValueError("global Auto profile must follow Core-bypassed country profiles")
-        if validated_indexes and auto_index > min(validated_indexes):
-            raise ValueError("global Auto profile must precede Core-validated country profiles")
+    if auto_names and remarks[0] != auto_names[0]:
+        raise ValueError("global Auto profile must remain first in the profile array")
 
     country_total = 0
     profile_totals_by_code: dict[str, int] = {code: 0 for code in country_codes}
@@ -255,6 +243,12 @@ def validate_structure(subscription_path: Path, metadata_path: Path, report_path
         auto_node_count = sum(1 for item in auto_profile["outbounds"] if item.get("protocol") not in SPECIAL_PROTOCOLS)
         if auto_node_count != country_total:
             raise ValueError("global Auto profile does not contain all country nodes")
+        auto_proxy_nodes = [item for item in auto_profile["outbounds"] if item.get("protocol") not in SPECIAL_PROTOCOLS]
+        bypassed_total = sum(int(row.get("core_bypassed_node_count", 0)) for row in country_profile_rows)
+        if int(meta.get("core_bypassed_input_count", -1)) < bypassed_total:
+            raise ValueError("metadata Core-bypassed count is lower than published bypassed nodes")
+        if meta.get("core_bypassed_nodes_first") is not True:
+            raise ValueError("metadata must declare Core-bypassed-first node ordering")
     actual_hash = hashlib.sha256(subscription_path.read_bytes()).hexdigest()
     if actual_hash != meta.get("profile_sha256"):
         raise ValueError("metadata profile SHA-256 does not match subscription")
