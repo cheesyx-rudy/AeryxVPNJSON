@@ -131,7 +131,6 @@ def _build_profiles(
     if not isinstance(burst_observatory, dict):
         raise ValueError("json_subscription.xray_json.burst_observatory must be an object")
     socks_port = int(xcfg.get("inbound_socks_port", 10808))
-    suffix = str(xcfg.get("country_profile_name_suffix", "")).strip()
     country_profiles: list[dict[str, Any]] = []
     country_profile_rows: list[dict[str, Any]] = []
 
@@ -154,8 +153,6 @@ def _build_profiles(
             key=lambda record: not bool(record.get("core_bypassed")),
         )
         name = _country_profile_name(country)
-        if suffix:
-            name = f"{name} {suffix}"
         profile = build_xray_json_profile(name, records, burst_observatory, socks_port)
         country_profiles.append(profile)
 
