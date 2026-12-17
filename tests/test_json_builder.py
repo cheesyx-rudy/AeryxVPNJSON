@@ -224,9 +224,36 @@ class UnifiedJSONBuilderTests(unittest.TestCase):
             self.assertEqual(report["published_config_count"], 6)
             self.assertEqual(report["tunnel_validated_input_records"], 5)
             self.assertEqual(report["core_bypassed_input_records"], 1)
+            self.assertEqual(report["country_count"], 2)
+            self.assertEqual(report["country_profile_count"], 3)
+            self.assertEqual(report["profile_count"], 4)
             profiles = json.loads((out / "AeryxVPN.json").read_text(encoding="utf-8"))
+            self.assertEqual(profiles[0]["remarks"], "🇩🇪 Германия · без проверки Core")
+            self.assertEqual(profiles[1]["remarks"], "🇪🇺 Автовыбор")
+            self.assertEqual(profiles[2]["remarks"], "🇩🇪 Германия")
+            self.assertEqual(profiles[3]["remarks"], "🇺🇸 США")
+            bypassed_nodes = [
+                item for item in profiles[0]["outbounds"]
+                if item.get("protocol") not in {"freedom", "blackhole"}
+            ]
+            checked_germany_nodes = [
+                item for item in profiles[2]["outbounds"]
+                if item.get("protocol") not in {"freedom", "blackhole"}
+            ]
+            self.assertEqual(len(bypassed_nodes), 1)
+            self.assertEqual(len(checked_germany_nodes), 3)
             all_profile_text = json.dumps(profiles, ensure_ascii=False)
             self.assertIn("de6.example.org", all_profile_text)
+
+            from tools.validate_outputs import validate_structure
+            result = validate_structure(
+                out / "AeryxVPN.json",
+                out / "AeryxVPN.metadata.json",
+                out / "build-report.json",
+            )
+            self.assertEqual(result["countries"], 2)
+            self.assertEqual(result["country_profiles"], 3)
+            self.assertEqual(result["validated_nodes"], 6)
 
     def test_converter_builds_reality_and_ws_using_xray_fields(self):
         uri = (
