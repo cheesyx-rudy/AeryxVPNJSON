@@ -245,7 +245,7 @@ def validate_structure(subscription_path: Path, metadata_path: Path, report_path
             raise ValueError("global Auto profile does not contain all country nodes")
         auto_proxy_nodes = [item for item in auto_profile["outbounds"] if item.get("protocol") not in SPECIAL_PROTOCOLS]
         bypassed_total = sum(int(row.get("core_bypassed_node_count", 0)) for row in country_profile_rows)
-        if int(meta.get("core_bypassed_input_count", -1)) < bypassed_total:
+        if int(meta.get("aeryx_core_bypassed_input_count", -1)) < bypassed_total:
             raise ValueError("metadata Core-bypassed count is lower than published bypassed nodes")
         if meta.get("core_bypassed_nodes_first") is not True:
             raise ValueError("metadata must declare Core-bypassed-first node ordering")
