@@ -196,7 +196,7 @@ class UnifiedJSONBuilderTests(unittest.TestCase):
             report = json.loads((out / "build-report.json").read_text(encoding="utf-8"))
             self.assertEqual(report["rejected_counts"]["not_tunnel_validated"], 1)
 
-    def test_core_bypassed_records_are_kept_and_reported(self):
+    def test_core_bypassed_nodes_are_first_inside_existing_country_profiles(self):
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
             source, config = self._fixture(root)
@@ -214,36 +214,37 @@ class UnifiedJSONBuilderTests(unittest.TestCase):
 
             out = root / "publish"
             report = build_country_outputs(
-                source,
-                out,
-                config,
-                "cheesyx-rudy/AeryxVPNJSON",
-                "main",
+                source, out, config, "cheesyx-rudy/AeryxVPNJSON", "main",
             )
 
             self.assertEqual(report["published_config_count"], 6)
             self.assertEqual(report["tunnel_validated_input_records"], 5)
             self.assertEqual(report["core_bypassed_input_records"], 1)
             self.assertEqual(report["country_count"], 2)
-            self.assertEqual(report["country_profile_count"], 3)
-            self.assertEqual(report["profile_count"], 4)
+            self.assertEqual(report["country_profile_count"], 2)
+            self.assertEqual(report["profile_count"], 3)
             profiles = json.loads((out / "AeryxVPN.json").read_text(encoding="utf-8"))
-            self.assertEqual(profiles[0]["remarks"], "🇩🇪 Германия · без проверки Core")
-            self.assertEqual(profiles[1]["remarks"], "🇪🇺 Автовыбор")
-            self.assertEqual(profiles[2]["remarks"], "🇩🇪 Германия")
-            self.assertEqual(profiles[3]["remarks"], "🇺🇸 США")
-            bypassed_nodes = [
-                item for item in profiles[0]["outbounds"]
-                if item.get("protocol") not in {"freedom", "blackhole"}
-            ]
-            checked_germany_nodes = [
-                item for item in profiles[2]["outbounds"]
-                if item.get("protocol") not in {"freedom", "blackhole"}
-            ]
-            self.assertEqual(len(bypassed_nodes), 1)
-            self.assertEqual(len(checked_germany_nodes), 3)
-            all_profile_text = json.dumps(profiles, ensure_ascii=False)
-            self.assertIn("de6.example.org", all_profile_text)
+            self.assertEqual(
+                [profile["remarks"] for profile in profiles],
+                ["🇪🇺 Автовыбор", "🇩🇪 Германия", "🇺🇸 США"],
+            )
+
+            def proxy_nodes(profile):
+                return [
+                    item for item in profile["outbounds"]
+                    if item.get("protocol") not in {"freedom", "blackhole"}
+                ]
+
+            germany_nodes = proxy_nodes(profiles[1])
+            auto_nodes = proxy_nodes(profiles[0])
+            self.assertEqual(len(germany_nodes), 4)
+            self.assertEqual(germany_nodes[0]["settings"]["vnext"][0]["address"], "de6.example.org")
+            self.assertEqual(len(auto_nodes), 6)
+            self.assertEqual(auto_nodes[0]["settings"]["vnext"][0]["address"], "de6.example.org")
+            self.assertEqual(
+                [item["tag"] for item in germany_nodes],
+                [f"proxy-{index}" for index in range(1, 5)],
+            )
 
             from tools.validate_outputs import validate_structure
             result = validate_structure(
@@ -252,7 +253,7 @@ class UnifiedJSONBuilderTests(unittest.TestCase):
                 out / "build-report.json",
             )
             self.assertEqual(result["countries"], 2)
-            self.assertEqual(result["country_profiles"], 3)
+            self.assertEqual(result["country_profiles"], 2)
             self.assertEqual(result["validated_nodes"], 6)
 
     def test_converter_builds_reality_and_ws_using_xray_fields(self):
