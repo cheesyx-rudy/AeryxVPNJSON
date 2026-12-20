@@ -9,63 +9,152 @@ tcp-concurrent: true
 profile:
   store-selected: true
 proxies:
+- name: 🇮🇹 Italy • AeryxVPN
+  server: 694331t.pl9.pellwick.top
+  port: 443
+  type: vless
+  uuid: 251512ff-864f-5f97-a812-cf5a90cdc6c5
+  tls: true
+  servername: 694331t.pl9.pellwick.top
+  client-fingerprint: firefox
+  reality-opts:
+    public-key: C90opmMUMenRE7ZCwZag-c8VqbW-hC7F1WToxWsBins
+    short-id: 4bda0c0b9e54b8ee
+  network: tcp
+- name: 🇮🇱 Israel • AeryxVPN
+  server: 33999at.de22.hopnode.icu
+  port: 443
+  type: vless
+  uuid: 55bd4521-3f45-4749-9855-6f37d0140984
+  flow: xtls-rprx-vision
+  tls: true
+  servername: 33999at.de22.hopnode.icu
+  client-fingerprint: chrome
+  reality-opts:
+    public-key: HTvcrX7gBbvxwZ_0Ok-P8fB_3tYJI_AxdnLi6qzpW2Q
+    short-id: 217d9020b82aa769
+  network: tcp
+- name: 🇺🇸 United States • AeryxVPN
+  server: cf.0sm.com
+  port: 80
+  type: vmess
+  uuid: 0cf6d970-3f1d-4aae-a989-92a8f76ae3db
+  alterId: 0
+  cipher: auto
+  tls: false
+  network: ws
+  ws-opts:
+    path: /ws
+    headers:
+      Host: vmess.lbw666.dpdns.org
+- name: 🇺🇸 United States • AeryxVPN (2)
+  server: 104.16.0.1
+  port: 80
+  type: vmess
+  uuid: 0cf6d970-3f1d-4aae-a989-92a8f76ae3db
+  alterId: 0
+  cipher: auto
+  tls: false
+  network: ws
+  ws-opts:
+    path: /ws
+    headers:
+      Host: vmess.lbw666.dpdns.org
+- name: 🇮🇹 Italy • AeryxVPN (2)
+  server: b555a3t.de17.dunmore.icu
+  port: 443
+  type: vless
+  uuid: 891f0db1-7a8c-40b5-9c47-39f540e12c64
+  tls: true
+  servername: b555a3t.de17.dunmore.icu
+  client-fingerprint: firefox
+  reality-opts:
+    public-key: IVZ-JmJkXnYqO7wRyaQC-fia2pP0Y9gwVbcuuEc7tnA
+    short-id: d27691e9594ce748
+  network: tcp
+- name: 🇳🇱 The Netherlands • AeryxVPN
+  server: 177.202.94.1
+  port: 443
+  type: vless
+  uuid: c12ce3e4-ef0b-41a0-99a1-118dd740f955
+  tls: true
+  servername: 1.1.1.1
+  client-fingerprint: firefox
+  reality-opts:
+    public-key: fNfokzklCF4l_c8k8PciOCjm5ecNoF_sNLjEtaO-xzI
+    short-id: db04ce8bdb8900f1
+  network: tcp
+- name: 🇮🇹 Italy • AeryxVPN (3)
+  server: 64fcdag.nl28.kettlemoor.icu
+  port: 443
+  type: vless
+  uuid: 5a193882-3672-41cc-aef9-bb69bf6fa353
+  tls: true
+  servername: 64fcdag.nl28.kettlemoor.icu
+  client-fingerprint: firefox
+  reality-opts:
+    public-key: Dkot74uZTbKvQ0_NcPHgdb8pq9j_RxigEMZUxeelDFY
+    short-id: b562c58e1a4c8839
+  network: grpc
+  grpc-opts:
+    grpc-service-name: 320cf91358c1
+- name: 🇺🇸 United States • AeryxVPN (3)
+  server: 104.16.79.73
+  port: 80
+  type: vmess
+  uuid: d94c0c3e-94cc-4177-ae6d-9a2ead84cd97
+  alterId: 0
+  cipher: auto
+  tls: false
+  network: ws
+  ws-opts:
+    path: /d3d3LmlyYW5ob3N0LmNvbQ==
+    headers:
+      Host: https.http.www.net.com.ramseyv2.ir.
+- name: 🇵🇱 Poland • AeryxVPN
+  server: 160.21.150.180
+  port: 2083
+  type: vless
+  uuid: e3a869b9-b2cd-4070-a209-0e7ada53de9c
+  tls: false
+  network: grpc
+  grpc-opts:
+    grpc-service-name: service-26a089e89452
+- name: 🇭🇰 Hong Kong • AeryxVPN
+  server: 179.69.116.216
+  port: 2083
+  type: vless
+  uuid: f49f19c4-2c6c-42c7-8e28-89110daf3198
+  tls: false
+  network: grpc
+  grpc-opts:
+    grpc-service-name: service-b8141146c0a9
+- name: 🇭🇰 Hong Kong • AeryxVPN (2)
+  server: 189.31.10.196
+  port: 2083
+  type: vless
+  uuid: f49f19c4-2c6c-42c7-8e28-89110daf3198
+  tls: false
+  network: grpc
+  grpc-opts:
+    grpc-service-name: service-b8141146c0a9
+- name: 🇩🇪 Germany • AeryxVPN
+  server: cli3495.de2-vk6.wcloud.su
+  port: 443
+  type: hysteria2
+  password: 78a6a052-b09d-4004-b6f0-0afcf6dba8cd
+  sni: cli3495.de2-vk6.wcloud.su
+- name: 🇩🇪 Germany • AeryxVPN (2)
+  server: 2.26.178.46
+  port: 8443
+  type: hysteria2
+  password: 4a82826f-1721-4d9c-b654-2515983ee729
+  sni: dehys.federal-usa.com
 - name: 🇷🇺 Russia • AeryxVPN
-  server: atlasedgegrid.top
-  port: 443
-  type: vless
-  uuid: 3118312f-91a7-4d61-88bb-3d357cd7c70a
-  flow: xtls-rprx-vision
-  tls: true
-  servername: atlasedgegrid.top
-  client-fingerprint: firefox
-  reality-opts:
-    public-key: r5WB5FnSCt4eeBC1FJMfkWHbzsMuabo0Rc6wuAhlZUs
-    short-id: a8
-  network: tcp
-- name: 🇷🇺 Russia • AeryxVPN (2)
-  server: seinecloud.top
-  port: 443
-  type: vless
-  uuid: 3118312f-91a7-4d61-88bb-3d357cd7c70a
-  flow: xtls-rprx-vision
-  tls: true
-  servername: seinecloud.top
-  client-fingerprint: firefox
-  reality-opts:
-    public-key: r5WB5FnSCt4eeBC1FJMfkWHbzsMuabo0Rc6wuAhlZUs
-    short-id: a8
-  network: tcp
-- name: 🇷🇺 Russia • AeryxVPN (3)
-  server: vistulacdn.top
-  port: 443
-  type: vless
-  uuid: 3118312f-91a7-4d61-88bb-3d357cd7c70a
-  flow: xtls-rprx-vision
-  tls: true
-  servername: vistulacdn.top
-  client-fingerprint: firefox
-  reality-opts:
-    public-key: r5WB5FnSCt4eeBC1FJMfkWHbzsMuabo0Rc6wuAhlZUs
-    short-id: a8
-  network: tcp
-- name: 🇦🇹 Austria • AeryxVPN
-  server: donaugrid.top
-  port: 443
-  type: vless
-  uuid: 3118312f-91a7-4d61-88bb-3d357cd7c70a
-  flow: xtls-rprx-vision
-  tls: true
-  servername: donaugrid.top
-  client-fingerprint: firefox
-  reality-opts:
-    public-key: r5WB5FnSCt4eeBC1FJMfkWHbzsMuabo0Rc6wuAhlZUs
-    short-id: a8
-  network: tcp
-- name: 🇷🇺 Russia • AeryxVPN (4)
   server: orbitalmeshnet.top
   port: 443
   type: vless
-  uuid: 3118312f-91a7-4d61-88bb-3d357cd7c70a
+  uuid: 202cabf5-3b83-4a32-8d8a-c675f63d5037
   flow: xtls-rprx-vision
   tls: true
   servername: orbitalmeshnet.top
@@ -74,6 +163,45 @@ proxies:
     public-key: r5WB5FnSCt4eeBC1FJMfkWHbzsMuabo0Rc6wuAhlZUs
     short-id: a8
   network: tcp
+- name: 🇮🇹 Italy • AeryxVPN (4)
+  server: b555a3t.de17.dunmore.icu
+  port: 443
+  type: vless
+  uuid: 891f0db1-7a8c-40b5-9c47-39f540e12c64
+  tls: true
+  servername: b555a3t.de17.dunmore.icu
+  client-fingerprint: firefox
+  reality-opts:
+    public-key: IVZ-JmJkXnYqO7wRyaQC-fia2pP0Y9gwVbcuuEc7tnA
+    short-id: d27691e9594ce748
+  network: tcp
+- name: 🇳🇱 The Netherlands • AeryxVPN (2)
+  server: 50.7.169.12
+  port: 443
+  type: vless
+  uuid: 5d0499e9-bf19-4da4-ade2-05065f920421
+  flow: xtls-rprx-vision
+  tls: true
+  servername: liderboard.syserv.ink
+  client-fingerprint: edge
+  reality-opts:
+    public-key: w8kuWYOwOsMCIHUMTe260xsUUI529pbqXFTJF8kajng
+    short-id: f57383834055e1dd
+  network: tcp
+- name: 🇳🇱 The Netherlands • AeryxVPN (3)
+  server: 45.139.51.193
+  port: 8443
+  type: vless
+  uuid: 1f2eba80-d673-482a-add4-6969ebddd675
+  tls: true
+  servername: lm.appstop.link
+  client-fingerprint: firefox
+  reality-opts:
+    public-key: zkglZ9UD3SClrGtVXP1Ie-XvA1gpFStlH_9U02FJc0k
+    short-id: 76ebb1834877415a
+  network: grpc
+  grpc-opts:
+    grpc-service-name: stats
 - name: 🇫🇮 Finland • AeryxVPN
   server: 94.156.180.92
   port: 8443
@@ -88,21 +216,34 @@ proxies:
   network: grpc
   grpc-opts:
     grpc-service-name: telemetry.v1.IngestService/StreamEvents
-- name: 🇳🇱 The Netherlands • AeryxVPN
-  server: 45.139.51.193
+- name: 🇱🇻 Latvia • AeryxVPN
+  server: 2.26.88.75
   port: 8443
   type: vless
-  uuid: 1f2eba80-d673-482a-add4-6969ebddd675
+  uuid: dab4473c-6534-4914-9d4d-bb941e2eb942
   tls: true
-  servername: lm.appstop.link
+  servername: willow-spw8t.mapleroute.top
   client-fingerprint: firefox
   reality-opts:
-    public-key: zkglZ9UD3SClrGtVXP1Ie-XvA1gpFStlH_9U02FJc0k
-    short-id: 76ebb1834877415a
+    public-key: pHUUfLqcqgk9Vr3FcAnXiN3ETs4fXgB_fdH82TbHpgs
+    short-id: a22b425b
   network: grpc
   grpc-opts:
-    grpc-service-name: stats
-- name: 🇷🇺 Russia • AeryxVPN (5)
+    grpc-service-name: telemetry.v1.IngestService/StreamEvents
+- name: 🇷🇺 Russia • AeryxVPN (2)
+  server: 45.92.161.22
+  port: 2053
+  type: vless
+  uuid: 4b0f681b-16c7-449e-a9f3-e2fda6690633
+  flow: xtls-rprx-vision
+  tls: true
+  servername: addons.mozilla.org
+  client-fingerprint: firefox
+  reality-opts:
+    public-key: ubx6jQMHBeLwEtWjyhliptI9tXMGppiYE2yKO0QqIwo
+    short-id: 4761ff99
+  network: tcp
+- name: 🇷🇺 Russia • AeryxVPN (3)
   server: sub-edge-07-1g.whitenw.net
   port: 20004
   type: vless
@@ -115,7 +256,7 @@ proxies:
     public-key: kDEc42JBZxig3BrLD3V1ofs3oJZk15-ANWN-rM0JW10
     short-id: f28145401b4f633a
   network: tcp
-- name: 🇳🇱 The Netherlands • AeryxVPN (2)
+- name: 🇳🇱 The Netherlands • AeryxVPN (4)
   server: 144.31.173.195
   port: 8443
   type: vless
@@ -128,7 +269,7 @@ proxies:
     public-key: kDEc42JBZxig3BrLD3V1ofs3oJZk15-ANWN-rM0JW10
     short-id: f28145401b4f633a
   network: tcp
-- name: 🇳🇱 The Netherlands • AeryxVPN (3)
+- name: 🇳🇱 The Netherlands • AeryxVPN (5)
   server: 150.251.142.38
   port: 8443
   type: vless
@@ -154,7 +295,7 @@ proxies:
     public-key: NIcKKR3vzjGF-VfOr7WATFr_PhiV3StVl3gaxy8LExA
     short-id: d27809ab7c93561d
   network: tcp
-- name: 🇳🇱 The Netherlands • AeryxVPN (4)
+- name: 🇳🇱 The Netherlands • AeryxVPN (6)
   server: 144.31.172.196
   port: 443
   type: vless
@@ -180,83 +321,6 @@ proxies:
     public-key: NIcKKR3vzjGF-VfOr7WATFr_PhiV3StVl3gaxy8LExA
     short-id: d27809ab7c93561d
   network: tcp
-- name: 🇫🇷 France • AeryxVPN
-  server: 141.0.187.113
-  port: 443
-  type: vless
-  uuid: ab7b79b4-b95a-444d-b04e-aa7afb59fbdd
-  flow: xtls-rprx-vision
-  tls: true
-  servername: auth.wetkiss.ru
-  client-fingerprint: firefox
-  reality-opts:
-    public-key: tmzm3LLGT2PtgDh-mUrJxVSaUKWOHsFLR66U1I8DDEM
-    short-id: 1cc933544e5a3344
-  network: tcp
-- name: 🇮🇹 Italy • AeryxVPN
-  server: 64fcdag.nl28.kettlemoor.icu
-  port: 443
-  type: vless
-  uuid: 5a193882-3672-41cc-aef9-bb69bf6fa353
-  tls: true
-  servername: 64fcdag.nl28.kettlemoor.icu
-  client-fingerprint: firefox
-  reality-opts:
-    public-key: Dkot74uZTbKvQ0_NcPHgdb8pq9j_RxigEMZUxeelDFY
-    short-id: b562c58e1a4c8839
-  network: grpc
-  grpc-opts:
-    grpc-service-name: 320cf91358c1
-- name: 🇺🇸 United States • AeryxVPN
-  server: 104.16.79.73
-  port: 80
-  type: vmess
-  uuid: d94c0c3e-94cc-4177-ae6d-9a2ead84cd97
-  alterId: 0
-  cipher: auto
-  tls: false
-  network: ws
-  ws-opts:
-    path: /d3d3LmlyYW5ob3N0LmNvbQ==
-    headers:
-      Host: https.http.www.net.com.ramseyv2.ir.
-- name: 🇵🇱 Poland • AeryxVPN
-  server: 160.21.150.180
-  port: 2083
-  type: vless
-  uuid: e3a869b9-b2cd-4070-a209-0e7ada53de9c
-  tls: false
-  network: grpc
-  grpc-opts:
-    grpc-service-name: service-26a089e89452
-- name: 🇺🇸 United States • AeryxVPN (2)
-  server: www.epicgames.com
-  port: 2095
-  type: vless
-  uuid: 86c50e3a-5b87-49dd-bd20-03c7f2735e40
-  tls: false
-  network: ws
-  ws-opts:
-    path: /
-    headers:
-      Host: openapi.hyperspeed.dpdns.org
-- name: 🇺🇸 United States • AeryxVPN (3)
-  server: www.epicgames.com
-  port: 2095
-  type: vless
-  uuid: 86c50e3a-5b87-49dd-bd20-03c7f2735e40
-  tls: false
-  network: ws
-  ws-opts:
-    path: /
-    headers:
-      Host: openapi.megaspeec.dpdns.org
-- name: 🇩🇪 Germany • AeryxVPN
-  server: 2.26.178.46
-  port: 8443
-  type: hysteria2
-  password: 4a82826f-1721-4d9c-b654-2515983ee729
-  sni: dehys.federal-usa.com
 proxy-groups:
 - name: ♻️ Авто
   type: url-test
@@ -264,50 +328,62 @@ proxy-groups:
   interval: 300
   tolerance: 50
   proxies:
-  - 🇷🇺 Russia • AeryxVPN
-  - 🇷🇺 Russia • AeryxVPN (2)
-  - 🇷🇺 Russia • AeryxVPN (3)
-  - 🇦🇹 Austria • AeryxVPN
-  - 🇷🇺 Russia • AeryxVPN (4)
-  - 🇫🇮 Finland • AeryxVPN
+  - 🇮🇹 Italy • AeryxVPN
+  - 🇮🇱 Israel • AeryxVPN
+  - 🇺🇸 United States • AeryxVPN
+  - 🇺🇸 United States • AeryxVPN (2)
+  - 🇮🇹 Italy • AeryxVPN (2)
   - 🇳🇱 The Netherlands • AeryxVPN
-  - 🇷🇺 Russia • AeryxVPN (5)
+  - 🇮🇹 Italy • AeryxVPN (3)
+  - 🇺🇸 United States • AeryxVPN (3)
+  - 🇵🇱 Poland • AeryxVPN
+  - 🇭🇰 Hong Kong • AeryxVPN
+  - 🇭🇰 Hong Kong • AeryxVPN (2)
+  - 🇩🇪 Germany • AeryxVPN
+  - 🇩🇪 Germany • AeryxVPN (2)
+  - 🇷🇺 Russia • AeryxVPN
+  - 🇮🇹 Italy • AeryxVPN (4)
   - 🇳🇱 The Netherlands • AeryxVPN (2)
   - 🇳🇱 The Netherlands • AeryxVPN (3)
-  - 🇬🇧 United Kingdom • AeryxVPN
+  - 🇫🇮 Finland • AeryxVPN
+  - 🇱🇻 Latvia • AeryxVPN
+  - 🇷🇺 Russia • AeryxVPN (2)
+  - 🇷🇺 Russia • AeryxVPN (3)
   - 🇳🇱 The Netherlands • AeryxVPN (4)
+  - 🇳🇱 The Netherlands • AeryxVPN (5)
+  - 🇬🇧 United Kingdom • AeryxVPN
+  - 🇳🇱 The Netherlands • AeryxVPN (6)
   - 🇬🇧 United Kingdom • AeryxVPN (2)
-  - 🇫🇷 France • AeryxVPN
-  - 🇮🇹 Italy • AeryxVPN
-  - 🇺🇸 United States • AeryxVPN
-  - 🇵🇱 Poland • AeryxVPN
-  - 🇺🇸 United States • AeryxVPN (2)
-  - 🇺🇸 United States • AeryxVPN (3)
-  - 🇩🇪 Germany • AeryxVPN
 - name: 🚀 Выбор сервера
   type: select
   proxies:
   - ♻️ Авто
-  - 🇷🇺 Russia • AeryxVPN
-  - 🇷🇺 Russia • AeryxVPN (2)
-  - 🇷🇺 Russia • AeryxVPN (3)
-  - 🇦🇹 Austria • AeryxVPN
-  - 🇷🇺 Russia • AeryxVPN (4)
-  - 🇫🇮 Finland • AeryxVPN
+  - 🇮🇹 Italy • AeryxVPN
+  - 🇮🇱 Israel • AeryxVPN
+  - 🇺🇸 United States • AeryxVPN
+  - 🇺🇸 United States • AeryxVPN (2)
+  - 🇮🇹 Italy • AeryxVPN (2)
   - 🇳🇱 The Netherlands • AeryxVPN
-  - 🇷🇺 Russia • AeryxVPN (5)
+  - 🇮🇹 Italy • AeryxVPN (3)
+  - 🇺🇸 United States • AeryxVPN (3)
+  - 🇵🇱 Poland • AeryxVPN
+  - 🇭🇰 Hong Kong • AeryxVPN
+  - 🇭🇰 Hong Kong • AeryxVPN (2)
+  - 🇩🇪 Germany • AeryxVPN
+  - 🇩🇪 Germany • AeryxVPN (2)
+  - 🇷🇺 Russia • AeryxVPN
+  - 🇮🇹 Italy • AeryxVPN (4)
   - 🇳🇱 The Netherlands • AeryxVPN (2)
   - 🇳🇱 The Netherlands • AeryxVPN (3)
-  - 🇬🇧 United Kingdom • AeryxVPN
+  - 🇫🇮 Finland • AeryxVPN
+  - 🇱🇻 Latvia • AeryxVPN
+  - 🇷🇺 Russia • AeryxVPN (2)
+  - 🇷🇺 Russia • AeryxVPN (3)
   - 🇳🇱 The Netherlands • AeryxVPN (4)
+  - 🇳🇱 The Netherlands • AeryxVPN (5)
+  - 🇬🇧 United Kingdom • AeryxVPN
+  - 🇳🇱 The Netherlands • AeryxVPN (6)
   - 🇬🇧 United Kingdom • AeryxVPN (2)
-  - 🇫🇷 France • AeryxVPN
-  - 🇮🇹 Italy • AeryxVPN
-  - 🇺🇸 United States • AeryxVPN
-  - 🇵🇱 Poland • AeryxVPN
-  - 🇺🇸 United States • AeryxVPN (2)
-  - 🇺🇸 United States • AeryxVPN (3)
-  - 🇩🇪 Germany • AeryxVPN
   - DIRECT
 rules:
 - MATCH,🚀 Выбор сервера
