@@ -218,8 +218,18 @@ def install_archive(
     arch: str,
     tools_dir: Path,
 ) -> dict:
-    release = get_json(f"https://api.github.com/repos/{owner_repo}/releases/latest")
+    # Keep Xray on the last release verified against AeryxVPN's generated
+    # Happ profiles. Advance this pin only after the full compatibility workflow passes.
+    pinned_xray = os.environ.get("AERYX_XRAY_VERSION", "").strip() if tool == "xray" else ""
+    release_url = (
+        f"https://api.github.com/repos/{owner_repo}/releases/tags/{pinned_xray}"
+        if pinned_xray
+        else f"https://api.github.com/repos/{owner_repo}/releases/latest"
+    )
+    release = get_json(release_url)
     tag = release.get("tag_name", "unknown")
+    if pinned_xray and tag != pinned_xray:
+        raise RuntimeError(f"Expected pinned Xray {pinned_xray}, received {tag}")
     assets = release.get("assets", [])
 
     if tool == "xray":
