@@ -339,9 +339,8 @@ def _write_report(out_dir: Path, report: dict[str,Any], invalid: dict[str,Any], 
 
 
 def run_pipeline(config_path: Path=DEFAULT_CONFIG,sources_path: Path=DEFAULT_SOURCES,check_mode: str|None=None,
-                 workers: int|None=None,max_runtime: int|None=None,skip_blocklist: bool=False,
+                 workers: int|None=None,max_runtime: int|None=None,
                  force_publish: bool=False,refresh_routing: bool=True) -> dict[str,Any]:
-    # skip_blocklist is retained as a no-op compatibility argument for older callers.
     started=time.monotonic(); cfg=_load_yaml(config_path)
     pcfg=cfg.get("pipeline",{}) or {}; fcfg=cfg.get("fetch",{}) or {}; ccfg=cfg.get("check",{}) or {}; ocfg=cfg.get("outputs",{}) or {}
     mode=check_mode or str(ccfg.get("mode","proxy"))
