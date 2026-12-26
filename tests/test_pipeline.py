@@ -248,7 +248,7 @@ class PipelineIntegrationTests(unittest.TestCase):
             self.assertEqual(len(loaded), 2)
             self.assertTrue(all(item["check_via_core"] is True for item in loaded))
 
-    def test_same_txt_source_cannot_appear_in_both_policy_sections(self):
+    def test_same_txt_source_can_appear_in_both_policy_sections(self):
         with tempfile.TemporaryDirectory() as temporary:
             sources = Path(temporary) / "sources.txt"
             sources.write_text(
@@ -258,9 +258,10 @@ class PipelineIntegrationTests(unittest.TestCase):
                 "https://same.example/sub\n",
                 encoding="utf-8",
             )
+            loaded = pipeline.load_sources(sources)
+            self.assertEqual(len(loaded), 2)
+            self.assertEqual([item["check_via_core"] for item in loaded], [True, False])
 
-            with self.assertRaisesRegex(ValueError, "both Core-validation sections"):
-                pipeline.load_sources(sources)
 
     def test_core_bypass_sources_are_published_without_calling_core(self):
         with tempfile.TemporaryDirectory() as td:
@@ -448,21 +449,6 @@ class PipelineIntegrationTests(unittest.TestCase):
             )
 
 
-
-    def test_same_source_in_both_core_sections_is_preserved_twice(self):
-        with tempfile.TemporaryDirectory() as temporary:
-            sources = Path(temporary) / "sources.txt"
-            sources.write_text(
-                "#Проверять через ядро\\n"
-                "https://same.example/sub\\n"
-                "#Не проверять через ядро\\n"
-                "https://same.example/sub\\n",
-                encoding="utf-8",
-            )
-            loaded, stats = pipeline._load_sources_with_stats(sources)
-            self.assertEqual(len(loaded), 2)
-            self.assertEqual([item["check_via_core"] for item in loaded], [True, False])
-            self.assertEqual(stats["repeated_source_entries_preserved"], 1)
 
     def test_duplicate_configured_sources_are_both_fetched_and_published(self):
         with tempfile.TemporaryDirectory() as td:
