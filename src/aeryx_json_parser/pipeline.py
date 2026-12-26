@@ -648,7 +648,7 @@ def run_pipeline(config_path: Path=DEFAULT_CONFIG,sources_path: Path=DEFAULT_SOU
     kept = list(nodes)
     rejected: list[dict[str, Any]] = []
 
-    # Stage 3: run AeryxVPN Core only for sources assigned to the Core section.
+    # Stage 2: run AeryxVPN Core only for sources assigned to the Core section.
     # All nodes pass structural parsing and format-specific output validation. The
     # bypass section skips only this Core tunnel-validation step.
     check_start = time.monotonic()
