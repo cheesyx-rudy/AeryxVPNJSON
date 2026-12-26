@@ -45,26 +45,6 @@ check:
     - https://api.ipify.org
     - https://checkip.amazonaws.com
 
-blocklists:
-  enabled: true
-  workers: 6
-  timeout_seconds: 5
-  dns_timeout_seconds: 1.5
-  cache_hours: 72
-  max_feed_bytes: 12582912
-  minimum_external_prefix_v4: 24
-  minimum_external_prefix_v6: 48
-  reject_non_global_addresses: true
-  manual_cidrs: []
-  manual_cidrs_file: config/manual-deny-cidrs.txt
-  feeds:
-    - name: AntiFilter aggregated list
-      url: https://antifilter.download/list/allyouneed.lst
-      format: text
-    - name: Russia blocked IPs
-      url: https://raw.githubusercontent.com/eduard256/russia-blocked-ips/main/ip.txt
-      format: text
-
 # This project emits native client JSON configs and does not embed Happ's text/URI routing profile.
 routing:
   happ_enabled: false
