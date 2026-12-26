@@ -315,6 +315,97 @@ class UnifiedJSONBuilderTests(unittest.TestCase):
         outbound = uri_to_xray_outbound(uri)
         self.assertEqual(outbound["streamSettings"]["xhttpSettings"]["extra"], extra)
 
+    def test_xhttp_extra_survives_xray_json_uri_round_trip(self):
+        from aeryx_json_parser.adapters import _xray_outbound_to_uri
+
+        original = {
+            "protocol": "vless",
+            "tag": "xhttp-node",
+            "settings": {"vnext": [{"address": "de.example.org", "port": 443, "users": [{"id": UUIDS[0], "encryption": "none"}]}]},
+            "streamSettings": {
+                "network": "xhttp",
+                "security": "tls",
+                "tlsSettings": {"serverName": "cdn.example.org", "fingerprint": "chrome"},
+                "xhttpSettings": {
+                    "path": "/assets",
+                    "mode": "stream-up",
+                    "host": "cdn.example.org",
+                    "extra": {"noSSEHeader": True, "scMaxEachPostBytes": "1000000", "xmux": {"maxConcurrency": "16-32"}},
+                },
+            },
+        }
+        uri = _xray_outbound_to_uri(original)
+        self.assertIsNotNone(uri)
+        rebuilt = uri_to_xray_outbound(uri)["streamSettings"]["xhttpSettings"]
+        self.assertEqual(rebuilt["path"], "/assets")
+        self.assertEqual(rebuilt["mode"], "stream-up")
+        self.assertEqual(rebuilt["host"], "cdn.example.org")
+        self.assertEqual(rebuilt["extra"], original["streamSettings"]["xhttpSettings"]["extra"])
+
+    def test_xhttp_legacy_top_level_settings_are_folded_into_extra(self):
+        from aeryx_json_parser.adapters import _xray_outbound_to_uri
+
+        original = {
+            "protocol": "vless",
+            "tag": "legacy-xhttp",
+            "settings": {"vnext": [{"address": "de.example.org", "port": 443, "users": [{"id": UUIDS[0], "encryption": "none"}]}]},
+            "streamSettings": {
+                "network": "xhttp",
+                "security": "tls",
+                "tlsSettings": {"serverName": "de.example.org"},
+                "xhttpSettings": {"path": "/up", "mode": "auto", "host": "cdn.example.org", "xPaddingBytes": "100-1000", "noSSEHeader": True},
+            },
+        }
+        rebuilt = uri_to_xray_outbound(_xray_outbound_to_uri(original))["streamSettings"]["xhttpSettings"]
+        self.assertEqual(rebuilt["extra"], {"xPaddingBytes": "100-1000", "noSSEHeader": True})
+
+    def test_mihomo_xhttp_opts_are_kept_in_uri(self):
+        from aeryx_json_parser.adapters import clash_proxy_to_uri
+
+        proxy = {
+            "name": "mihomo-xhttp", "type": "vless", "server": "de.example.org", "port": 443, "uuid": UUIDS[0],
+            "tls": True, "servername": "cdn.example.org", "network": "xhttp",
+            "xhttp-opts": {"path": "/up", "host": "cdn.example.org", "mode": "stream-one", "x-padding-bytes": "100-1000"},
+        }
+        uri = clash_proxy_to_uri(proxy)
+        self.assertIn("type=xhttp", uri)
+        self.assertIn("path=%2Fup", uri)
+        self.assertIn("mode=stream-one", uri)
+        rebuilt = uri_to_xray_outbound(uri)["streamSettings"]["xhttpSettings"]
+        self.assertEqual(rebuilt["path"], "/up")
+        self.assertEqual(rebuilt["mode"], "stream-one")
+        self.assertEqual(rebuilt["extra"]["xPaddingBytes"], "100-1000")
+
+    def test_sing_box_plain_tls_is_not_misread_as_reality(self):
+        from aeryx_json_parser.adapters import _singbox_outbound_to_uri
+
+        plain = {"type": "vless", "tag": "n", "server": "de.example.org", "server_port": 443, "uuid": UUIDS[0],
+                 "tls": {"enabled": True, "server_name": "de.example.org"}}
+        uri = _singbox_outbound_to_uri(plain)
+        self.assertIn("security=tls", uri)
+        self.assertNotIn("pbk=", uri)
+        self.assertEqual(uri_to_xray_outbound(uri)["streamSettings"]["security"], "tls")
+
+        reality = {"type": "vless", "tag": "r", "server": "de.example.org", "server_port": 443, "uuid": UUIDS[0],
+                   "tls": {"enabled": True, "server_name": "de.example.org", "reality": {"public_key": "PBK", "short_id": "12ab"}}}
+        uri2 = _singbox_outbound_to_uri(reality)
+        self.assertIn("security=reality", uri2)
+        self.assertIn("pbk=PBK", uri2)
+        self.assertEqual(uri_to_xray_outbound(uri2)["streamSettings"]["security"], "reality")
+
+    def test_xhttp_validator_config_keeps_extra(self):
+        from aeryx_json_parser.checks import build_xray_config
+
+        extra = quote(json.dumps({"noSSEHeader": True, "xmux": {"maxConnections": "2-3"}}, separators=(",", ":")), safe="")
+        uri = (
+            "vless://11111111-1111-4111-8111-111111111111@de.example.org:443"
+            "?security=tls&type=xhttp&path=%2Fup&host=cdn.example.org&mode=stream-up&extra=" + extra + "#x"
+        )
+        cfg = build_xray_config(uri, 20000)
+        xhttp = cfg["outbounds"][0]["streamSettings"]["xhttpSettings"]
+        self.assertEqual(xhttp["mode"], "stream-up")
+        self.assertEqual(xhttp["extra"], {"noSSEHeader": True, "xmux": {"maxConnections": "2-3"}})
+
     def test_converter_builds_vmess_socks_and_httpupgrade(self):
         payload = {
             "add": "de.example.org", "port": "443", "id": UUIDS[0], "aid": "0",

@@ -14,6 +14,7 @@ from typing import Any
 from urllib.parse import parse_qs, urlsplit, unquote
 
 from .checks import build_singbox_outbound
+from .adapters import LEGACY_XHTTP_EXTRA_KEYS
 
 ROOT = Path(__file__).resolve().parents[2]
 PROFILE_TEMPLATE_PATH = ROOT / "config" / "xray-profile-template.json"
@@ -30,14 +31,20 @@ def _first(query: dict[str, list[str]], key: str, default: str = "") -> str:
     return str(values[0]) if values else default
 
 
-def _vmess_network(uri: str, fallback: str) -> str:
-    """The normalizer preserves VMess transport when it supports it; inspect net for unsupported variants."""
+def _vmess_data(uri: str) -> dict[str, Any]:
+    """Decode the JSON payload of a vmess:// share link."""
     if urlsplit(uri).scheme.lower() != "vmess":
-        return fallback
+        return {}
     from .models import _decode_base64
     parsed = urlsplit(uri)
     payload = _decode_base64(unquote((parsed.netloc + parsed.path).strip()))
     data = json.loads(payload.decode("utf-8-sig"))
+    return data if isinstance(data, dict) else {}
+
+
+def _vmess_network(uri: str, fallback: str) -> str:
+    """The normalizer preserves VMess transport when it supports it; inspect net for unsupported variants."""
+    data = _vmess_data(uri)
     return str(data.get("net") or fallback or "tcp").lower()
 
 
@@ -98,7 +105,7 @@ def _stream_settings(normalized: dict[str, Any], uri: str, protocol: str) -> dic
         raw_net = net
     if raw_net in {"httpupgrade", "http-upgrade"}:
         net = "httpupgrade"
-    elif raw_net == "xhttp":
+    elif raw_net in {"xhttp", "splithttp"}:
         net = "xhttp"
     elif net == "http" and raw_net != "xhttp":
         raise ValueError("xray_unsupported_http_transport")
@@ -152,17 +159,30 @@ def _stream_settings(normalized: dict[str, Any], uri: str, protocol: str) -> dic
             httpupgrade["host"] = str(host_header)
         stream["httpupgradeSettings"] = httpupgrade
     elif net == "xhttp":
+        vmess_fields = _vmess_data(uri) if protocol == "vmess" else {}
         xhttp: dict[str, Any] = {
-            "path": str(transport.get("path") or _first(query, "path", "/")),
+            "path": str(transport.get("path") or vmess_fields.get("path") or _first(query, "path", "/")),
         }
-        mode = _first(query, "mode", "")
+        mode = _first(query, "mode", str(vmess_fields.get("mode") or ""))
         if mode:
             xhttp["mode"] = mode
-        host_header = transport.get("host") or _first(query, "host", "")
+        host_header = transport.get("host") or vmess_fields.get("host") or _first(query, "host", "")
         if host_header:
             xhttp["host"] = str(host_header)
         # parse_qs has already percent-decoded query values. Unquoting again can
         # corrupt JSON values that intentionally contain percent-escaped text.
+        merged_extra: dict[str, Any] = {}
+        if protocol == "vmess":
+            raw_vmess_extra = vmess_fields.get("extra")
+            if isinstance(raw_vmess_extra, dict):
+                merged_extra.update(raw_vmess_extra)
+            elif isinstance(raw_vmess_extra, str) and raw_vmess_extra:
+                try:
+                    parsed_vmess_extra = json.loads(raw_vmess_extra)
+                except Exception:
+                    parsed_vmess_extra = None
+                if isinstance(parsed_vmess_extra, dict):
+                    merged_extra.update(parsed_vmess_extra)
         extra = _first(query, "extra", "")
         if extra:
             try:
@@ -171,7 +191,22 @@ def _stream_settings(normalized: dict[str, Any], uri: str, protocol: str) -> dic
                 raise ValueError("xray_invalid_xhttp_extra") from exc
             if not isinstance(parsed_extra, dict):
                 raise ValueError("xray_invalid_xhttp_extra")
-            xhttp["extra"] = parsed_extra
+            merged_extra.update(parsed_extra)
+        # Older panels put the same tuning knobs directly in the share link
+        # (?xPaddingBytes=..., ?noSSEHeader=1, ?xmux=...). Xray only accepts them
+        # inside `extra`, so fold them in without overwriting explicit extra JSON.
+        for key in LEGACY_XHTTP_EXTRA_KEYS:
+            if key in merged_extra:
+                continue
+            value = _first(query, key, "")
+            if not value:
+                continue
+            try:
+                merged_extra[key] = json.loads(value)
+            except Exception:
+                merged_extra[key] = value
+        if merged_extra:
+            xhttp["extra"] = merged_extra
         stream["xhttpSettings"] = xhttp
     # A VLESS/VMess/Trojan transport without TLS/REALITY must not carry empty fake fields.
     if stream.get("security") == "none":

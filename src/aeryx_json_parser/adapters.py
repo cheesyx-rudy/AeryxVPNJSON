@@ -28,6 +28,68 @@ def _hostport(server: str, port: Any) -> str:
     return f"{host}:{int(port)}"
 
 
+# Xray names these inside `xhttpSettings.extra`; older Xray releases kept them as
+# direct siblings of path/host/mode. Both spellings must survive a structured
+# config -> share link -> Xray outbound round trip.
+LEGACY_XHTTP_EXTRA_KEYS = (
+    "xPaddingBytes",
+    "noSSEHeader",
+    "scMaxEachPostBytes",
+    "scMinPostsIntervalMs",
+    "scMaxBufferedPosts",
+    "scStreamUpServerSecs",
+    "xmux",
+)
+
+# Mihomo spells the same XHTTP knobs in kebab-case inside `xhttp-opts`.
+_MIHOMO_XHTTP_EXTRA_MAP = {
+    "x-padding-bytes": "xPaddingBytes",
+    "reuse-settings": "xmux",
+    "no-sse-header": "noSSEHeader",
+}
+
+
+def _reality_params(*values: Any) -> tuple[str, str]:
+    """Return (publicKey, shortId) only when a source really describes REALITY.
+
+    An empty `reality-opts: {}` (common in Clash/sing-box exports of plain TLS)
+    must never be read as REALITY: REALITY without a public key is unusable and
+    would silently turn a working TLS node into a broken one.
+    """
+    for value in values:
+        if not isinstance(value, dict) or not value:
+            continue
+        pbk = (
+            value.get("public-key")
+            or value.get("public_key")
+            or value.get("publicKey")
+            or value.get("pbk")
+        )
+        if not pbk:
+            continue
+        sid = (
+            value.get("short-id")
+            or value.get("short_id")
+            or value.get("shortId")
+            or value.get("sid")
+            or ""
+        )
+        return str(pbk), str(sid)
+    return "", ""
+
+
+def _xhttp_extra(opts: dict[str, Any]) -> dict[str, Any]:
+    """Collect XHTTP tuning parameters from an Xray-style settings mapping."""
+    merged: dict[str, Any] = {}
+    extra = opts.get("extra")
+    if isinstance(extra, dict):
+        merged.update(extra)
+    for key in LEGACY_XHTTP_EXTRA_KEYS:
+        if key in opts and key not in merged:
+            merged[key] = opts[key]
+    return merged
+
+
 def _tls_params(proxy: dict[str, Any], prefix: str = "") -> dict[str, Any]:
     tls=proxy.get("tls", {})
     if tls is True: tls={"enabled": True}
@@ -42,12 +104,12 @@ def _tls_params(proxy: dict[str, Any], prefix: str = "") -> dict[str, Any]:
     if alpn: params["alpn"]=alpn
     insecure=tls.get("skip-cert-verify", tls.get("insecure", proxy.get("skip-cert-verify", False)))
     if insecure: params["allowInsecure"]="1"
-    reality=tls.get("reality-opts") or tls.get("reality") or proxy.get("reality-opts") or proxy.get("reality") or {}
+    reality=proxy.get("reality-opts") or proxy.get("reality") or proxy.get("reality_opts") or tls.get("reality-opts") or tls.get("reality") or {}
     if isinstance(reality,dict):
-        pbk=reality.get("public-key") or reality.get("public_key") or reality.get("publicKey")
-        sid=reality.get("short-id") or reality.get("short_id") or reality.get("shortId")
-        if pbk: params["pbk"]=pbk
-        if sid: params["sid"]=sid
+        pbk,sid=_reality_params(reality)
+        if pbk:
+            params["pbk"]=pbk
+            if sid: params["sid"]=sid
     return params
 
 
@@ -96,23 +158,47 @@ def clash_proxy_to_uri(proxy: dict[str, Any]) -> str | None:
         uid=str(proxy.get("uuid") or "")
         if not uid: return None
         tls=proxy.get("tls",False)
+        reality_raw=(proxy.get("reality-opts") or proxy.get("reality") or proxy.get("reality_opts")
+                     or (tls.get("reality-opts") if isinstance(tls,dict) else None)
+                     or (tls.get("reality") if isinstance(tls,dict) else None) or {})
+        reality_pbk,reality_sid=_reality_params(reality_raw)
         if isinstance(tls,dict):
             if tls.get("enabled",True): query.update(_tls_params({**proxy,"tls":tls}))
         elif tls: query.update(_tls_params(proxy))
-        if (isinstance(tls,dict) and isinstance(tls.get("reality-opts"),dict)) or isinstance(proxy.get("reality-opts"),dict): query["security"]="reality"
-        elif tls: query["security"]="tls"
-        else: query["security"]="none"
+        # Only emit REALITY when a public key exists. Plain TLS exports often carry
+        # an empty `reality-opts: {}`; treating that as REALITY breaks the node.
+        if reality_pbk:
+            query["security"]="reality"
+            query["pbk"]=reality_pbk
+            if reality_sid: query["sid"]=reality_sid
+        elif tls and not isinstance(tls,dict):
+            query["security"]="tls"
+        elif isinstance(tls,dict) and tls.get("enabled",True):
+            query["security"]="tls"
+        else:
+            query["security"]="none"
         query["encryption"]="none"
         flow=proxy.get("flow")
         if flow: query["flow"]=flow
         network=str(proxy.get("network") or (proxy.get("network-type") or "tcp")).lower()
         query["type"]="xhttp" if network in {"xhttp","splithttp"} else network
         if network in {"ws","httpupgrade","xhttp","splithttp"}:
-            key="ws-opts" if network=="ws" else "ws-opts"
-            opts=proxy.get(key,{}) or {}
+            opts=(proxy.get("ws-opts") or proxy.get("ws_opts") or {}) if network=="ws" else (
+                proxy.get("httpupgrade-opts") or proxy.get("http-upgrade-opts") or {}
+                if network=="httpupgrade" else proxy.get("xhttp-opts") or proxy.get("xhttp_opts") or {}
+            )
             if opts.get("path"): query["path"]=opts["path"]
             headers=opts.get("headers",{}) or {}
             if headers.get("Host") or headers.get("host"): query["host"]=headers.get("Host") or headers.get("host")
+            if not (headers.get("Host") or headers.get("host")) and opts.get("host"): query["host"]=opts["host"]
+            if network in {"xhttp","splithttp"}:
+                mode=opts.get("mode")
+                if mode: query["mode"]=mode
+                extra=_xhttp_extra(opts)
+                for mihomo_key, xray_key in _MIHOMO_XHTTP_EXTRA_MAP.items():
+                    if mihomo_key in opts and xray_key not in extra:
+                        extra[xray_key]=opts[mihomo_key]
+                if extra: query["extra"]=json.dumps(extra,separators=(",",":"),ensure_ascii=False)
         if network=="grpc":
             opts=proxy.get("grpc-opts",{}) or {}
             query["serviceName"]=opts.get("grpc-service-name") or opts.get("serviceName") or ""
@@ -251,6 +337,14 @@ def _xray_outbound_to_uri(out: dict[str, Any]) -> str | None:
         query["path"]=opts.get("path") or "/"
         if opts.get("host"): query["host"]=opts["host"]
         if network=="xhttp" and opts.get("mode"): query["mode"]=opts["mode"]
+        if network=="xhttp":
+            # Every XHTTP tuning knob must survive the round trip, otherwise the
+            # rebuilt outbound silently diverges from the source config.
+            extra=dict(opts.get("extra") or {}) if isinstance(opts.get("extra"),dict) else {}
+            for key in LEGACY_XHTTP_EXTRA_KEYS:
+                if key in opts and key not in extra: extra[key]=opts[key]
+            if extra:
+                query["extra"]=json.dumps(extra,separators=(",",":"),ensure_ascii=False)
     elif network not in {"tcp","http","kcp"}:
         # A transport with no share-link mapping must not silently turn into TCP.
         return None
@@ -262,13 +356,33 @@ def _xray_outbound_to_uri(out: dict[str, Any]) -> str | None:
         query["encryption"]=str(user.get("encryption") or "none")
         return f"vless://{_q(uid)}@{hp}?{_query(query)}#{_q(name)}"
     if protocol=="vmess":
+        # VMess carries transport details inside its JSON payload under net/host/path
+        # (plus optional `mode`/`extra` for XHTTP). Read them from streamSettings
+        # explicitly, otherwise VMess+XHTTP silently degrades to path "/" with no
+        # mode/extra.
+        vmess_host=""; vmess_path="/"; vmess_mode=""; vmess_extra: dict[str, Any] = {}
+        if network=="ws":
+            vmess_host=str((stream.get("wsSettings") or {}).get("headers",{}).get("Host") or "")
+            vmess_path=str((stream.get("wsSettings") or {}).get("path") or "/")
+        elif network=="grpc":
+            vmess_path=str((stream.get("grpcSettings") or {}).get("serviceName") or "")
+        elif network in {"httpupgrade","xhttp"}:
+            opts=stream.get("httpupgradeSettings" if network=="httpupgrade" else "xhttpSettings") or {}
+            vmess_host=str(opts.get("host") or "")
+            vmess_path=str(opts.get("path") or "/")
+            if network=="xhttp":
+                vmess_mode=str(opts.get("mode") or "")
+                if isinstance(opts.get("extra"),dict): vmess_extra=dict(opts["extra"])
+                for key in LEGACY_XHTTP_EXTRA_KEYS:
+                    if key in opts and key not in vmess_extra: vmess_extra[key]=opts[key]
         payload={"v":"2","ps":name,"add":host,"port":str(port),"id":str(user.get("id") or ""),
                  "aid":str(user.get("alterId") or 0),"scy":str(user.get("security") or "auto"),"net":network,"type":"none",
-                 "host":str((stream.get("wsSettings") or {}).get("headers",{}).get("Host") or ""),
-                 "path":str((stream.get("wsSettings") or {}).get("path") or (stream.get("grpcSettings") or {}).get("serviceName") or "/"),
+                 "host":vmess_host,"path":vmess_path,
                  "tls":"tls" if security=="tls" else "","sni":str(query.get("sni") or ""),"fp":str(query.get("fp") or ""),
                  "type":str((stream.get("kcpSettings") or {}).get("header",{}).get("type") or "none"),
                  "seed":str((stream.get("kcpSettings") or {}).get("seed") or "")}
+        if vmess_mode: payload["mode"]=vmess_mode
+        if vmess_extra: payload["extra"]=json.dumps(vmess_extra,separators=(",",":"),ensure_ascii=False)
         if not payload["id"]: return None
         return "vmess://"+base64.b64encode(json.dumps(payload,separators=(",",":"),ensure_ascii=False).encode()).decode().rstrip("=")
     if protocol=="trojan":

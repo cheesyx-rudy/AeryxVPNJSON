@@ -445,7 +445,9 @@ def _tls_xray(q: dict[str,list[str]], host: str, security: str, vmess: dict[str,
         pbk=_first(q,"pbk","");
         if not pbk: raise ValueError("REALITY public key missing")
         value["realitySettings"]={"serverName":_first(q,"sni",host),"fingerprint":_first(q,"fp","chrome"),"publicKey":pbk,"shortId":_first(q,"sid","")}
-    network=_first(q,"type",str(vmess.get("net") or "tcp")).lower(); value["network"]=network
+    network=_first(q,"type",str(vmess.get("net") or "tcp")).lower()
+    network={"splithttp":"xhttp","http-upgrade":"httpupgrade","h2":"http"}.get(network,network)
+    value["network"]=network
     if network=="ws":
         headers={}; h=_first(q,"host",str(vmess.get("host") or ""))
         if h: headers["Host"]=h
@@ -464,7 +466,33 @@ def _tls_xray(q: dict[str,list[str]], host: str, security: str, vmess: dict[str,
     elif network in {"httpupgrade","http-upgrade"}:
         value["network"]="httpupgrade"; value["httpupgradeSettings"]={"path":_first(q,"path","/"),"host":_first(q,"host",host)}
     elif network=="xhttp":
-        value["xhttpSettings"]={"path":_first(q,"path","/"),"host":_first(q,"host",host),"mode":_first(q,"mode","")}
+        vmess_fields = vmess or {}
+        xhttp={"path":_first(q,"path",str(vmess_fields.get("path") or "/")),"host":_first(q,"host",str(vmess_fields.get("host") or host))}
+        mode=_first(q,"mode",str(vmess_fields.get("mode") or ""))
+        if mode: xhttp["mode"]=mode
+        merged_extra: dict[str,Any] = {}
+        raw_vmess_extra = vmess_fields.get("extra")
+        if isinstance(raw_vmess_extra, dict):
+            merged_extra.update(raw_vmess_extra)
+        elif isinstance(raw_vmess_extra, str) and raw_vmess_extra:
+            try:
+                parsed_vmess = json.loads(raw_vmess_extra)
+            except Exception:
+                parsed_vmess = None
+            if isinstance(parsed_vmess, dict):
+                merged_extra.update(parsed_vmess)
+        extra_text=_first(q,"extra","")
+        if extra_text:
+            try:
+                parsed=json.loads(extra_text)
+            except Exception as exc:
+                raise ValueError("xhttp_extra_invalid_json") from exc
+            if not isinstance(parsed,dict):
+                raise ValueError("xhttp_extra_must_be_object")
+            merged_extra.update(parsed)
+        if merged_extra:
+            xhttp["extra"]=merged_extra
+        value["xhttpSettings"]=xhttp
     elif network not in {"tcp","http","kcp"}:
         raise ValueError(f"unsupported Xray transport {network}")
     return value
