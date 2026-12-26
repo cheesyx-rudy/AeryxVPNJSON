@@ -345,8 +345,8 @@ def run_pipeline(config_path: Path=DEFAULT_CONFIG,sources_path: Path=DEFAULT_SOU
             "distinct={unique_sources} | repeated_entries_preserved={repeated_source_entries_preserved}"
         ).format(**source_inventory),
     )
-    # Print every configured entry upfront. The numbered identity keeps two different
-    # subscriptions on the same hostname visibly separate in the Actions log.
+    # Print every configured occurrence upfront, including repeated URLs, so the log
+    # reflects exactly how many entries will be processed.
     configured_manifest = [
         {
             "source_index": source_index,
@@ -367,7 +367,7 @@ def run_pipeline(config_path: Path=DEFAULT_CONFIG,sources_path: Path=DEFAULT_SOU
         "Запуск обработки подписки",
         {
             "configured_sources": source_inventory["configured_sources"],
-            "unique_sources": configured_total,
+            "unique_sources": source_inventory["unique_sources"],
             "budget_seconds": runtime,
             "mode": mode,
         },
@@ -596,7 +596,6 @@ def run_pipeline(config_path: Path=DEFAULT_CONFIG,sources_path: Path=DEFAULT_SOU
         report["counts"]={
             "source_entries":source_inventory["source_entries"],
             "configured_sources":source_inventory["configured_sources"],
-            "configured_sources":configured_total,
             "repeated_source_entries_preserved":source_inventory["repeated_source_entries_preserved"],
             "submitted_sources":submitted_count,
             "fetched_sources":len(source_results),
@@ -1095,7 +1094,6 @@ def run_pipeline(config_path: Path=DEFAULT_CONFIG,sources_path: Path=DEFAULT_SOU
     (out_dir/str(ocfg.get("rejected_file","rejected_proxies.txt"))).write_text("\n".join(str(x["uri"]) for x in rejected)+("\n" if rejected else ""),encoding="utf-8")
     report["counts"]={"source_entries":source_inventory["source_entries"],
                        "configured_sources":source_inventory["configured_sources"],
-                       "configured_sources":configured_total,
                        "repeated_source_entries_preserved":source_inventory["repeated_source_entries_preserved"],
                        "submitted_sources":submitted_count,"fetched_sources":len(source_results),
                        "source_errors":fetch_errors,"raw_links":len(raw_links),"parsed_nodes":len(nodes),
