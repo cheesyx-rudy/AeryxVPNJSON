@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+import os
 import re
 import sys
 import time
@@ -32,10 +33,10 @@ FETCH_SETTINGS = {
     "client_compatibility_fallback": True,
     "moshub_compatibility_fallback": True,
     "happ_profile": {
-        "user_agent": "Happ/3.23.0",
+        "user_agent": "Happ/4.14.0/",
         "device_os": "Android",
-        "device_model": "AeryxVPN-Raw-Parser",
-        "os_version": "14",
+        "device_model": "24117RN76O",
+        "os_version": "17",
         "locale": "ru_RU",
         "xray_core_version": "",
     },
@@ -200,6 +201,9 @@ def run(sources_path: Path, output_path: Path, max_sources: int, follow_depth: i
         print(f"[RAW] No active sources in {sources_path}; existing output was not changed.")
         return 0
 
+    # Operator-provided Happ device profile for this standalone parser.
+    if not os.environ.get("HAPP_HWID", "").strip():
+        os.environ["HAPP_HWID"] = "cd27e64f0d3a0e8f"
     fetcher = Fetcher(FETCH_SETTINGS)
     all_links: list[str] = []
     fetched_total = 0
