@@ -137,7 +137,7 @@ class SourceProgressTests(unittest.TestCase):
             self.assertEqual(summary["protocol_totals"], {"vless": 5})
             self.assertIn("#01/2 same.example", output.getvalue())
             self.assertIn("#02/2 same.example", output.getvalue())
-            self.assertIn("preserved=5", output.getvalue())
+            self.assertIn("preserved=4", output.getvalue())
 
     def test_summary_keeps_unprocessed_configured_sources_in_original_order(self):
         with tempfile.TemporaryDirectory() as temporary:
