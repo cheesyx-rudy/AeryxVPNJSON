@@ -5,8 +5,6 @@ import time
 from collections import Counter
 from collections.abc import Callable
 
-from .models import ProxyNode
-
 from aeryx_core import (
     ProbePolicy,
     ProbeTarget,
@@ -16,6 +14,8 @@ from aeryx_core import (
     ValidationStatus,
     create_validation_engine,
 )
+
+from .models import ProxyNode
 
 
 def _provider_for(url: str) -> str:
