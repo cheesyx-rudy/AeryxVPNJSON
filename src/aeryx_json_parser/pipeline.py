@@ -257,18 +257,8 @@ def _parse_document(content: str) -> tuple[list[str],list[dict[str,Any]]]:
         structured, discovered = extract_structured_nodes(layer)
         links.extend(structured)
         providers.extend(discovered)
-    unique: list[str] = []
-    seen: set[str] = set()
-    for link in links:
-        if link not in seen:
-            unique.append(link); seen.add(link)
-    unique_providers: list[dict[str, Any]] = []
-    seen_providers: set[str] = set()
-    for provider in providers:
-        key = json.dumps(provider, sort_keys=True, ensure_ascii=False, default=str)
-        if key not in seen_providers:
-            unique_providers.append(provider); seen_providers.add(key)
-    return unique, unique_providers
+    # Preserve every extracted occurrence, including repeated nodes and providers.
+    return links, providers
 
 
 def _subscription_metadata(config: dict[str, Any], node_count: int, generated_at: datetime | None = None) -> list[str]:
@@ -596,21 +586,11 @@ def run_pipeline(config_path: Path=DEFAULT_CONFIG,sources_path: Path=DEFAULT_SOU
     })
     parsed_protocols = dict(Counter(node.scheme for node in raw_links))
     progress.emit_total_report("REPORT", len(raw_links), parsed_protocols)
-    # Exact dedupe (only remove remarks); auth and transport options remain part of identity.
-    nodes = []
-    seen_nodes: dict[str, ProxyNode] = {}
-    for node in raw_links:
-        existing = seen_nodes.get(node.identity)
-        if existing is None:
-            seen_nodes[node.identity] = node
-            nodes.append(node)
-        elif node.core_validation_required and not existing.core_validation_required:
-            # If an identical node appears in both source groups, the stricter
-            # policy wins so it cannot evade Core validation through duplication.
-            existing.core_validation_required = True
-    report["stages"].append({"name":"deduplicate","input":len(raw_links),"output":len(nodes),"removed":len(raw_links)-len(nodes),"elapsed_seconds":round(time.monotonic()-started,2)})
+    # Keep every parsed configuration in its original occurrence order.
+    nodes = list(raw_links)
+    report["stages"].append({"name":"preserve_duplicates","input":len(raw_links),"output":len(nodes),"removed":0,"elapsed_seconds":round(time.monotonic()-started,2)})
     progress.emit_count_stage(
-        "DEDUPLICATION",
+        "PARSED CONFIGURATIONS",
         len(raw_links),
         len(nodes),
         parsed_protocols,

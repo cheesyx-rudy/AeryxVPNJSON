@@ -29,17 +29,17 @@ class PipelineIntegrationTests(unittest.TestCase):
             self.assertEqual(report['publish']['status'],'published')
             output=(out/'proxies.txt').read_text(encoding='utf-8').strip().splitlines()
             proxy_lines=[line for line in output if line.startswith(('vless://','vmess://','trojan://','ss://','ssr://','hysteria://','hysteria2://','hy2://','tuic://','anytls://','socks://','socks5://','http://','https://'))]
-            self.assertEqual(len(proxy_lines),2)
+            self.assertEqual(len(proxy_lines),3)
             self.assertTrue(proxy_lines[0].startswith('vless://'))
             self.assertEqual(output[0], '#profile-title: AeryxVPN')
             self.assertTrue(any(line.startswith('#support-url: https://t.me/cheesyx') for line in output))
             announce=next(line for line in output if line.startswith('#announce:'))
             self.assertRegex(announce, r'обновлено: \d{2}\.\d{2}\.\d{4} \d{2}:\d{2} \| конфигов: 2$')
             on_disk=json.loads((out/'parsed.json').read_text(encoding='utf-8'))
-            self.assertEqual(len(on_disk),2)
+            self.assertEqual(len(on_disk),3)
             # JSON report has no raw subscription URI in invalid/rejected diagnostics.
             report_disk=json.loads((out/'validation_report.json').read_text(encoding='utf-8'))
-            self.assertEqual(report_disk['counts']['unique_nodes'],2)
+            self.assertEqual(report_disk['counts']['unique_nodes'],3)
             self.assertEqual(report_disk['version'],'1.0.0')
 
     def test_proxy_mode_publishes_only_tunnel_verified_nodes(self):

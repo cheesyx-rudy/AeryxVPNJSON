@@ -91,13 +91,8 @@ def extract_uri_strings(text: str) -> list[str]:
             except Exception:
                 pass
                 
-    # Normalize URL escaping but not the opaque credentials/query values themselves.
-    out, seen = [], set()
-    for value in found:
-        value = clean_token(value)
-        if value and value not in seen:
-            out.append(value); seen.add(value)
-    return out
+    # Preserve repeated occurrences; downstream publication must not deduplicate nodes.
+    return [clean_token(value) for value in found if clean_token(value)]
 
 
 def _strings_from_object(obj: Any) -> list[str]:
