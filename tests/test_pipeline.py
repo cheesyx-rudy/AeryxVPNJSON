@@ -34,8 +34,7 @@ class PipelineIntegrationTests(unittest.TestCase):
             self.assertEqual(output[0], '#profile-title: AeryxVPN')
             self.assertTrue(any(line.startswith('#support-url: https://t.me/cheesyx') for line in output))
             announce=next(line for line in output if line.startswith('#announce:'))
-            self.assertRegex(announce, r'обновлено: \d{2}\.\d{2}\.\d{4} \d{2}:\d{2} \| конфигов: 2
-            on_disk=json.loads((out/'parsed.json').read_text(encoding='utf-8'))
+            self.assertRegex(announce, r'обновлено: \d{2}\.\d{2}\.\d{4} \d{2}:\d{2} \| конфигов: 2$')
             self.assertEqual(len(on_disk),2)
             # JSON report has no raw subscription URI in invalid/rejected diagnostics.
             report_disk=json.loads((out/'validation_report.json').read_text(encoding='utf-8'))
