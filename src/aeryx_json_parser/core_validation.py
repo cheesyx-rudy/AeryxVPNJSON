@@ -14,11 +14,6 @@ from aeryx_core import (
     ValidationStatus,
     create_validation_engine,
 )
-from aeryx_core.validation.redundancy import (
-    group_similar_candidates,
-    select_validated_candidates,
-)
-
 from .models import ProxyNode
 
 
@@ -114,8 +109,8 @@ def validate_nodes_with_core(
         ),
     )
     adapter = ShareURIAdapter()
-    candidates_by_fingerprint = {}
-    candidate_nodes = {}
+    candidates_by_fingerprint: dict[str, object] = {}
+    candidate_nodes: dict[str, list[ProxyNode]] = {}
 
     for node in nodes:
         parsed = adapter.parse_with_report(node.uri, source_name=node.source)
@@ -126,8 +121,10 @@ def validate_nodes_with_core(
             node.validation_confidence = "unknown"
             continue
         candidate = parsed.candidates[0]
-        candidates_by_fingerprint[candidate.fingerprint] = candidate
-        candidate_nodes[candidate.fingerprint] = node
+        candidates_by_fingerprint.setdefault(candidate.fingerprint, candidate)
+        candidate_nodes.setdefault(candidate.fingerprint, []).append(node)
+
+    total_candidate_occurrences = sum(len(items) for items in candidate_nodes.values())
 
     async def run_validation() -> dict[str, object]:
         semaphore = asyncio.Semaphore(max(1, min(workers, 32)))
@@ -154,17 +151,12 @@ def validate_nodes_with_core(
                         )
                     except Exception as exc:
                         result = None
-                        node = candidate_nodes[fingerprint]
-                        node.check_reason = f"core_validation_{type(exc).__name__.lower()}"
+                        for failed_node in candidate_nodes[fingerprint]:
+                            failed_node.check_reason = f"core_validation_{type(exc).__name__.lower()}"
+                occurrence_nodes = candidate_nodes[fingerprint]
                 if result is not None:
                     results[fingerprint] = result
                     status, reason, confidence, elapsed, score = _core_status(result)
-                    node = candidate_nodes[fingerprint]
-                    node.check_status = status
-                    node.check_reason = reason
-                    node.validation_confidence = confidence
-                    node.elapsed_ms = elapsed
-                    node.validation_score = score
                     vote = (
                         1
                         if status.startswith("proxy_ok")
@@ -172,37 +164,46 @@ def validate_nodes_with_core(
                         if status in {"proxy_failed", "proxy_invalid"}
                         else None
                     )
-                    node.validation_votes = {"core_tunnel_validation": vote}
                     core_report = getattr(result, "report", None)
-                    node.validation_report = (
-                        core_report.to_dict() if core_report is not None else {}
-                    )
+                    report_data = core_report.to_dict() if core_report is not None else {}
                     checks = [
                         check for check in result.checks
                         if check.name in {"http_health_probes", "http_health_stability"}
                     ]
+                    success_count = 0
+                    target_count = len(probe_targets)
                     if checks:
                         details = checks[-1].details
-                        node.successful_probe_count = int(
+                        success_count = int(
                             details.get("successful_samples", details.get("successful_count", 0))
                         )
-                        node.probe_target_count = int(
+                        target_count = int(
                             details.get(
                                 "planned_samples",
                                 details.get("target_count", len(probe_targets)),
                             )
                         )
+                    for node in occurrence_nodes:
+                        node.check_status = status
+                        node.check_reason = reason
+                        node.validation_confidence = confidence
+                        node.elapsed_ms = elapsed
+                        node.validation_score = score
+                        node.validation_votes = {"core_tunnel_validation": vote}
+                        node.validation_report = dict(report_data)
+                        node.successful_probe_count = success_count
+                        node.probe_target_count = target_count
                 else:
-                    node = candidate_nodes[fingerprint]
-                    node.check_status = "not_checked"
-                    node.validation_confidence = "unknown"
-                    node.elapsed_ms = None
-                    if not node.check_reason:
-                        node.check_reason = "validation_budget_exhausted"
-                counts[node.check_status] += 1
-                completed += 1
+                    for node in occurrence_nodes:
+                        node.check_status = "not_checked"
+                        node.validation_confidence = "unknown"
+                        node.elapsed_ms = None
+                        if not node.check_reason:
+                            node.check_reason = "validation_budget_exhausted"
+                counts.update(node.check_status for node in occurrence_nodes)
+                completed += len(occurrence_nodes)
                 if progress_callback:
-                    progress_callback(completed, len(candidates_by_fingerprint), dict(counts))
+                    progress_callback(completed, total_candidate_occurrences, dict(counts))
 
         await asyncio.gather(*(
             validate_one(fingerprint, candidate)
@@ -214,20 +215,7 @@ def validate_nodes_with_core(
 
     # Match the strict publication policy used by the URI parser: only a fully
     # WORKING tunnel may be selected for automatic publication.
-    grouping = group_similar_candidates(list(candidates_by_fingerprint.values()))
-    selection = select_validated_candidates(grouping, results_by_fingerprint)
-    group_ids = {
-        candidate.fingerprint: group.group_id
-        for group in grouping.groups
-        for candidate in group.candidates
-    }
-    for fingerprint in selection.redundant_fingerprints:
-        node = candidate_nodes[fingerprint]
-        node.check_status = "proxy_duplicate_core"
-        node.check_reason = (
-            f"duplicate_account_variant:{group_ids[fingerprint]}: "
-            "a higher-quality accepted sibling was retained"
-        )
-
+    # Keep every source occurrence. Identical fingerprints share one validation result,
+    # copied to every corresponding ProxyNode.
     counts: Counter[str] = Counter(node.check_status for node in nodes)
     return dict(counts)
