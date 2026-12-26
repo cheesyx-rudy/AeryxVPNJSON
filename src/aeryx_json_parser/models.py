@@ -1,7 +1,7 @@
 from __future__ import annotations
 from dataclasses import dataclass, field, asdict
 from typing import Any
-from urllib.parse import urlsplit, parse_qs, parse_qsl, urlencode, unquote, urlunsplit
+from urllib.parse import urlsplit, parse_qs, unquote
 import base64, json, ipaddress
 
 SUPPORTED_SCHEMES = {
@@ -34,17 +34,9 @@ class ProxyNode:
 
     @property
     def identity(self) -> str:
-        # Drop only the human-readable fragment. Keep auth, query and transport options:
-        # two differently configured links to one endpoint are not necessarily duplicates.
-        raw=self.uri.strip()
-        try:
-            parsed=urlsplit(raw)
-            # Query ordering has no semantic effect for these share links. Sort pairs
-            # to deduplicate equivalent links without discarding auth/transport data.
-            query=urlencode(sorted(parse_qsl(parsed.query,keep_blank_values=True)),doseq=True)
-            return urlunsplit((parsed.scheme.lower(),parsed.netloc,parsed.path,query,""))
-        except Exception:
-            return raw.partition("#")[0]
+        # Deduplicate only the same share URI with a different display name.
+        # Preserve query ordering, encoding, credentials and every transport option.
+        return self.uri.strip().partition("#")[0]
 
     def to_dict(self, include_uri: bool = True) -> dict[str, Any]:
         value = asdict(self)

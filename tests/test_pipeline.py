@@ -19,26 +19,27 @@ class PipelineIntegrationTests(unittest.TestCase):
               'routing':{'happ_enabled':False},
               'outputs':{'directory':str(out),'subscription_file':'proxies.txt','candidate_file':'candidate.txt','structured_file':'parsed.json','rejected_file':'rejected.txt'}
             }),encoding='utf-8')
-            content=f'vless://{UUID}@node.example:443?security=tls&sni=node.example#node-a\nvless://{UUID}@node.example:443?security=tls&sni=node.example#node-b'
+            content=(f'vless://{UUID}@node.example:443?security=tls&sni=node.example#node-a\n'
+                     f'vless://{UUID}@node.example:443?security=tls&sni=node.example#node-b\n'
+                     f'vless://{UUID}@node.example:443?sni=node.example&security=tls#node-c')
             fake=FetchResult(url='https://example.test/sub',final_url='https://example.test/sub',status='ok',status_code=200,content_type='text/plain',bytes_downloaded=len(content),content=content,source_name='fake-source')
             with patch.object(pipeline.Fetcher,'fetch',return_value=fake), \
-                 patch.object(pipeline,'evaluate_endpoint',return_value={'host':'node.example','resolved_ips':['8.8.8.8'],'resolve_status':'resolved','blocked_matches':[],'non_global_ips':[],'blocked':False}), \
                  patch.object(pipeline,'detect_cores',return_value={}):
-                report=pipeline.run_pipeline(config,sources,check_mode='none',skip_blocklist=True,force_publish=False,refresh_routing=False)
+                report=pipeline.run_pipeline(config,sources,check_mode='none',force_publish=False,refresh_routing=False)
             self.assertEqual(report['publish']['status'],'published')
             output=(out/'proxies.txt').read_text(encoding='utf-8').strip().splitlines()
             proxy_lines=[line for line in output if line.startswith(('vless://','vmess://','trojan://','ss://','ssr://','hysteria://','hysteria2://','hy2://','tuic://','anytls://','socks://','socks5://','http://','https://'))]
-            self.assertEqual(len(proxy_lines),1)
+            self.assertEqual(len(proxy_lines),2)
             self.assertTrue(proxy_lines[0].startswith('vless://'))
             self.assertEqual(output[0], '#profile-title: AeryxVPN')
             self.assertTrue(any(line.startswith('#support-url: https://t.me/cheesyx') for line in output))
             announce=next(line for line in output if line.startswith('#announce:'))
-            self.assertRegex(announce, r'обновлено: \d{2}\.\d{2}\.\d{4} \d{2}:\d{2} \| конфигов: 1$')
+            self.assertRegex(announce, r'обновлено: \d{2}\.\d{2}\.\d{4} \d{2}:\d{2} \| конфигов: 2$')
             on_disk=json.loads((out/'parsed.json').read_text(encoding='utf-8'))
-            self.assertEqual(len(on_disk),1)
+            self.assertEqual(len(on_disk),2)
             # JSON report has no raw subscription URI in invalid/rejected diagnostics.
             report_disk=json.loads((out/'validation_report.json').read_text(encoding='utf-8'))
-            self.assertEqual(report_disk['counts']['unique_nodes'],1)
+            self.assertEqual(report_disk['counts']['unique_nodes'],2)
             self.assertEqual(report_disk['version'],'1.0.0')
 
     def test_proxy_mode_publishes_only_tunnel_verified_nodes(self):
@@ -64,10 +65,9 @@ class PipelineIntegrationTests(unittest.TestCase):
                     node.check_reason='test result'
                 return {'proxy_ok':1,'not_checked':1}
             with patch.object(pipeline.Fetcher,'fetch',return_value=fake), \
-                 patch.object(pipeline,'evaluate_endpoint',side_effect=lambda host,*args:{'host':host,'resolved_ips':['8.8.8.8'],'resolve_status':'resolved','blocked_matches':[],'non_global_ips':[],'blocked':False}), \
                  patch.object(pipeline,'detect_cores',return_value={'sing-box':'/mock/sing-box'}), \
                  patch.object(pipeline,'validate_nodes_with_core',side_effect=lambda nodes, *args, **kwargs: mark_status(nodes, *args, **kwargs)):
-                report=pipeline.run_pipeline(config,sources,check_mode='proxy',skip_blocklist=True,refresh_routing=False)
+                report=pipeline.run_pipeline(config,sources,check_mode='proxy',refresh_routing=False)
             self.assertEqual(report['publish']['status'],'published')
             self.assertIs(captured_validation_kwargs.get('retry_single_success'), False)
             self.assertFalse(report['endpoint_diagnostics']['separate_tcp_precheck'])
@@ -92,9 +92,8 @@ class PipelineIntegrationTests(unittest.TestCase):
             content=f'vless://{UUID}@node-a.example:443?security=tls\nvless://{UUID}@node-b.example:443?security=tls'
             fake=FetchResult(url='https://example.test/sub',final_url='https://example.test/sub',status='ok',status_code=200,content_type='text/plain',bytes_downloaded=len(content),content=content,source_name='source')
             with patch.object(pipeline.Fetcher,'fetch',return_value=fake), \
-                 patch.object(pipeline,'evaluate_endpoint',side_effect=lambda host,*args:{'host':host,'resolved_ips':['8.8.8.8'],'resolve_status':'resolved','blocked_matches':[],'non_global_ips':[],'blocked':False}), \
                  patch.object(pipeline,'detect_cores',return_value={}):
-                report=pipeline.run_pipeline(config,sources,check_mode='none',skip_blocklist=True,refresh_routing=False)
+                report=pipeline.run_pipeline(config,sources,check_mode='none',refresh_routing=False)
             self.assertEqual(report['publish']['status'],'safety_stop_existing_kept')
             self.assertEqual(final.read_text(encoding='utf-8'),previous)
             self.assertTrue((out/'candidate.txt').exists())
@@ -118,10 +117,9 @@ class PipelineIntegrationTests(unittest.TestCase):
             content=f'vless://{UUID}@node.example:443?security=tls#test'
             fake=FetchResult(url='https://example.test/sub',final_url='https://example.test/sub',status='ok',status_code=200,content_type='text/plain',bytes_downloaded=len(content),content=content,source_name='source')
             with patch.object(pipeline.Fetcher,'fetch',return_value=fake), \
-                 patch.object(pipeline,'evaluate_endpoint',return_value={'host':'node.example','resolved_ips':['8.8.8.8'],'allowed_ips':['8.8.8.8'],'resolve_status':'resolved','blocked_matches':[],'non_global_ips':[],'blocked':False}), \
                  patch.object(pipeline,'detect_cores',return_value={}), \
                  patch.object(pipeline,'refresh_happ_routing',return_value=route_link):
-                report=pipeline.run_pipeline(config,sources,check_mode='none',skip_blocklist=True)
+                report=pipeline.run_pipeline(config,sources,check_mode='none')
             self.assertEqual(report['publish']['status'],'published')
             lines=(out/'AeryxVPN').read_text(encoding='utf-8').splitlines()
             route_i=next(i for i,x in enumerate(lines) if x.startswith('happ://routing/onadd/'))
@@ -148,10 +146,9 @@ class PipelineIntegrationTests(unittest.TestCase):
             content=f'vless://{UUID}@node.example:443?security=tls#node'
             fake=FetchResult(url='https://example.test/sub',final_url='https://example.test/sub',status='ok',status_code=200,content_type='text/plain',bytes_downloaded=len(content),content=content,source_name='source')
             with patch.object(pipeline.Fetcher,'fetch',return_value=fake), \
-                 patch.object(pipeline,'evaluate_endpoint',return_value={'host':'node.example','resolved_ips':['8.8.8.8'],'allowed_ips':['8.8.8.8'],'resolve_status':'resolved','blocked_matches':[],'non_global_ips':[],'blocked':False}), \
                  patch.object(pipeline,'detect_cores',return_value={}), \
                  patch.object(pipeline,'refresh_happ_routing',side_effect=OSError('test failure')):
-                report=pipeline.run_pipeline(config,sources,check_mode='none',skip_blocklist=True)
+                report=pipeline.run_pipeline(config,sources,check_mode='none')
             self.assertEqual(report['publish']['status'],'safety_stop_existing_kept')
             self.assertEqual(final.read_text(encoding='utf-8'),previous)
             self.assertFalse(report['routing']['ready'])
@@ -173,9 +170,8 @@ class PipelineIntegrationTests(unittest.TestCase):
             content=f'vless://{UUID}@node.example:443?security=tls#node'
             fake=FetchResult(url='https://example.test/sub',final_url='https://example.test/sub',status='ok',status_code=200,content_type='text/plain',bytes_downloaded=len(content),content=content,source_name='source')
             with patch.object(pipeline.Fetcher,'fetch',return_value=fake), \
-                 patch.object(pipeline,'evaluate_endpoint',return_value={'host':'node.example','resolved_ips':['8.8.8.8'],'allowed_ips':['8.8.8.8'],'resolve_status':'resolved','blocked_matches':[],'non_global_ips':[],'blocked':False}), \
                  patch.object(pipeline,'detect_cores',return_value={}):
-                report=pipeline.run_pipeline(config,sources,check_mode='none',skip_blocklist=True,refresh_routing=False)
+                report=pipeline.run_pipeline(config,sources,check_mode='none',refresh_routing=False)
             self.assertEqual(report['publish']['status'],'safety_stop_existing_kept')
             self.assertEqual(final.read_text(encoding='utf-8'),previous)
             self.assertEqual(report['counts']['location_rejected'],1)
@@ -189,7 +185,7 @@ class PipelineIntegrationTests(unittest.TestCase):
             # deliberately tested as a deterministic early-return condition.
             sources=root/'sources.yaml'; sources.write_text('sources: []\n')
             config=root/'settings.yaml'; config.write_text(yaml.safe_dump({'pipeline':{'max_runtime_seconds':20},'fetch':{},'check':{},'blocklists':{'enabled':False},'routing':{'happ_enabled':False},'outputs':{'directory':str(out)}}))
-            report=pipeline.run_pipeline(config,sources,check_mode='none',skip_blocklist=True,refresh_routing=False)
+            report=pipeline.run_pipeline(config,sources,check_mode='none',refresh_routing=False)
             self.assertEqual(report['counts']['unique_nodes'],0)
             self.assertEqual(final.read_text(encoding='utf-8'),'vless://old@old.example:443\n')
 
@@ -342,19 +338,6 @@ class PipelineIntegrationTests(unittest.TestCase):
 
             with (
                 patch.object(pipeline.Fetcher, "fetch", side_effect=fake_fetch),
-                patch.object(
-                    pipeline,
-                    "evaluate_endpoint",
-                    side_effect=lambda host, *args: {
-                        "host": host,
-                        "resolved_ips": ["8.8.8.8"],
-                        "allowed_ips": ["8.8.8.8"],
-                        "resolve_status": "resolved",
-                        "blocked_matches": [],
-                        "non_global_ips": [],
-                        "blocked": False,
-                    },
-                ),
                 patch.object(pipeline, "detect_cores", return_value={"sing-box": "/mock/sing-box"}),
                 patch.object(pipeline, "validate_nodes_with_core", side_effect=mark_core_status),
             ):
@@ -362,7 +345,6 @@ class PipelineIntegrationTests(unittest.TestCase):
                     config,
                     sources,
                     check_mode="proxy",
-                    skip_blocklist=True,
                     refresh_routing=False,
                 )
 
@@ -449,7 +431,6 @@ class PipelineIntegrationTests(unittest.TestCase):
                     config,
                     sources,
                     check_mode="none",
-                    skip_blocklist=True,
                     refresh_routing=False,
                 )
 
