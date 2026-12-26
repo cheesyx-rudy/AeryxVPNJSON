@@ -57,7 +57,6 @@ def build_document(
     builder = MihomoConfigBuilder()
     proxies: list[dict[str, Any]] = []
     used_names: set[str] = set()
-    fingerprints: set[str] = set()
     skipped: Counter[str] = Counter()
     protocols: Counter[str] = Counter()
     validated_input = 0
@@ -92,11 +91,6 @@ def build_document(
                 continue
 
             for candidate in candidates:
-                fingerprint = str(candidate.fingerprint)
-                if fingerprint in fingerprints:
-                    skipped["duplicate_node"] += 1
-                    continue
-
                 # Core owns protocol conversion. Only its Mihomo-compatible output
                 # is reused; the isolated local listener/group shell is discarded.
                 isolated = builder.build(candidate, LOCAL_BUILDER_PORT)
@@ -114,7 +108,6 @@ def build_document(
                 )
                 proxy["name"] = _unique_name(raw_name, used_names)
                 proxies.append(proxy)
-                fingerprints.add(fingerprint)
                 protocols[str(proxy.get("type") or candidate.protocol.value)] += 1
         except Exception as exc:
             # Never include the raw share URI or credentials in build reports.

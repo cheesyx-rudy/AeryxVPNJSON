@@ -110,7 +110,7 @@ class SourceProgressTests(unittest.TestCase):
                 "source_entries": 2,
                 "configured_sources": 2,
                 "unique_sources": 2,
-                "duplicates_skipped": 0,
+                "repeated_source_entries_preserved": 0,
             }
             records = [
                 {
@@ -129,7 +129,7 @@ class SourceProgressTests(unittest.TestCase):
             with redirect_stdout(output):
                 summary = reporter.emit_source_summary(
                     records, inventory, submitted_total=2,
-                    parsed_configs=5, unique_configs=4,
+                    parsed_configs=5, preserved_configs=4,
                 )
 
             self.assertEqual(summary["initial_processed"], 2)
@@ -137,7 +137,7 @@ class SourceProgressTests(unittest.TestCase):
             self.assertEqual(summary["protocol_totals"], {"vless": 5})
             self.assertIn("#01/2 same.example", output.getvalue())
             self.assertIn("#02/2 same.example", output.getvalue())
-            self.assertIn("unique_after_dedup=4", output.getvalue())
+            self.assertIn("preserved=4", output.getvalue())
 
     def test_summary_keeps_unprocessed_configured_sources_in_original_order(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -148,7 +148,7 @@ class SourceProgressTests(unittest.TestCase):
                 "source_entries": 2,
                 "configured_sources": 2,
                 "unique_sources": 2,
-                "duplicates_skipped": 0,
+                "repeated_source_entries_preserved": 0,
             }
             records = [
                 {
@@ -168,7 +168,7 @@ class SourceProgressTests(unittest.TestCase):
                     configured_manifest=manifest,
                     submitted_total=1,
                     parsed_configs=3,
-                    unique_configs=3,
+                    preserved_configs=3,
                 )
             rendered = output.getvalue()
             self.assertLess(
@@ -188,17 +188,17 @@ class SourceProgressTests(unittest.TestCase):
             with redirect_stdout(output):
                 reporter.emit_total_report("REPORT", 12, {"vless": 8, "trojan": 4})
                 reporter.emit_count_stage(
-                    "DEDUPLICATION", 12, 7,
+                    "PRESERVED", 12, 12,
                     {"vless": 8, "trojan": 4},
-                    {"vless": 5, "trojan": 2},
+                    {"vless": 8, "trojan": 4},
                 )
             rendered = output.getvalue()
             self.assertIn("[REPORT] Total nodes: 12", rendered)
             self.assertIn("VLESS 8", rendered)
             self.assertIn("TROJAN 4", rendered)
-            self.assertIn("[DEDUPLICATION] 12 -> 7 | Removed: 5", rendered)
-            self.assertIn("VLESS 8 -> 5", rendered)
-            self.assertIn("TROJAN 4 -> 2", rendered)
+            self.assertIn("[PRESERVED] 12 -> 12 | Removed: 0", rendered)
+            self.assertIn("VLESS 8 -> 8", rendered)
+            self.assertIn("TROJAN 4 -> 4", rendered)
 
     def test_provider_discovery_is_not_reported_as_a_fetch_failure(self):
         with tempfile.TemporaryDirectory() as temporary:

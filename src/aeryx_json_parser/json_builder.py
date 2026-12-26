@@ -316,7 +316,6 @@ def _build_country_outputs_in_place(
     core_bypassed_input_records = 0
     conversion_failures = 0
     xray_validation_failures = 0
-    input_uri_seen: set[str] = set()
 
     try:
         for obj in raw:
@@ -339,12 +338,6 @@ def _build_country_outputs_in_place(
             if not uri:
                 rejected_reasons["missing_uri"] += 1
                 continue
-            # The upstream pipeline should already deduplicate; prevent duplicate full
-            # URIs from inflating country profile counts if a source repeats an entry.
-            if uri in input_uri_seen:
-                rejected_reasons["duplicate_uri"] += 1
-                continue
-            input_uri_seen.add(uri)
             country = _get_country(obj, resolver)
             if country is None:
                 rejected_reasons["country_unknown"] += 1

@@ -86,7 +86,7 @@ class CoreValidationAdapterTests(unittest.TestCase):
         self.assertEqual(engines[0][1]["sing_box_binary"], "/tools/sing-box")
 
 
-    def test_same_account_variants_are_collapsed_by_shared_core(self):
+    def test_same_account_variants_are_each_checked_by_shared_core(self):
         first = ProxyNode(
             uri=(
                 "vless://11111111-1111-4111-8111-111111111111@node.example:443"
@@ -133,11 +133,35 @@ class CoreValidationAdapterTests(unittest.TestCase):
             engine_factory=lambda **kwargs: CandidateAwareEngine(),
         )
 
-        self.assertEqual(counts, {"proxy_ok_high": 1, "proxy_duplicate_core": 1})
+        self.assertEqual(counts, {"proxy_ok_high": 2})
+        self.assertEqual(first.check_status, "proxy_ok_high")
         self.assertEqual(second.check_status, "proxy_ok_high")
-        self.assertEqual(first.check_status, "proxy_duplicate_core")
-        self.assertIn("duplicate_account_variant:", first.check_reason)
 
+
+
+    def test_exact_duplicate_occurrences_each_receive_core_result(self):
+        uri = (
+            "vless://11111111-1111-4111-8111-111111111111@node.example:443"
+            "?security=tls&type=ws#node"
+        )
+        nodes = [
+            ProxyNode(uri=uri, scheme="vless", host="node.example", port=443, name="first"),
+            ProxyNode(uri=uri, scheme="vless", host="node.example", port=443, name="second"),
+        ]
+        counts = validate_nodes_with_core(
+            nodes,
+            {"xray": "/tools/xray"},
+            workers=2,
+            deadline=time.monotonic() + 20,
+            per_node_timeout=5,
+            targets=[("https://health.example/ready", {200})],
+            minimum_successes=1,
+            require_independent_providers=False,
+            retry_single_success=True,
+            engine_factory=lambda **kwargs: _FakeEngine(),
+        )
+        self.assertEqual(counts, {"proxy_ok_high": 2})
+        self.assertEqual([node.check_status for node in nodes], ["proxy_ok_high", "proxy_ok_high"])
 
     def test_degraded_core_result_is_not_publishable(self):
         node = ProxyNode(

@@ -557,3 +557,23 @@ class UnifiedJSONBuilderTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_exact_duplicate_uri_occurrences_are_kept_in_happ_json(tmp_path):
+    case = UnifiedJSONBuilderTests()
+    source, config = case._fixture(tmp_path)
+    records = json.loads(source.read_text(encoding="utf-8"))
+    records.insert(1, dict(records[0]))
+    source.write_text(json.dumps(records, ensure_ascii=False), encoding="utf-8")
+    out = tmp_path / "publish"
+    report = build_country_outputs(
+        source,
+        out,
+        config,
+        "cheesyx-rudy/AeryxVPNJSON",
+        "main",
+        datetime(2026, 10, 27, 12, 0, tzinfo=timezone.utc),
+    )
+    assert report["published_config_count"] == 6
+    metadata = json.loads((out / "AeryxVPN.metadata.json").read_text(encoding="utf-8"))
+    assert metadata["metadata"]["validated_config_count"] == 6

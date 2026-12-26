@@ -39,7 +39,7 @@ class PipelineIntegrationTests(unittest.TestCase):
             self.assertEqual(len(on_disk),3)
             # JSON report has no raw subscription URI in invalid/rejected diagnostics.
             report_disk=json.loads((out/'validation_report.json').read_text(encoding='utf-8'))
-            self.assertEqual(report_disk['counts']['unique_nodes'],3)
+            self.assertEqual(report_disk['counts']['parsed_nodes'],3)
             self.assertEqual(report_disk['version'],'1.0.0')
 
     def test_proxy_mode_publishes_only_tunnel_verified_nodes(self):
@@ -186,7 +186,7 @@ class PipelineIntegrationTests(unittest.TestCase):
             sources=root/'sources.yaml'; sources.write_text('sources: []\n')
             config=root/'settings.yaml'; config.write_text(yaml.safe_dump({'pipeline':{'max_runtime_seconds':20},'fetch':{},'check':{},'blocklists':{'enabled':False},'routing':{'happ_enabled':False},'outputs':{'directory':str(out)}}))
             report=pipeline.run_pipeline(config,sources,check_mode='none',refresh_routing=False)
-            self.assertEqual(report['counts']['unique_nodes'],0)
+            self.assertEqual(report['counts']['parsed_nodes'],0)
             self.assertEqual(final.read_text(encoding='utf-8'),'vless://old@old.example:443\n')
 
     def test_source_inventory_keeps_distinct_urls_on_same_domain(self):
@@ -203,12 +203,11 @@ class PipelineIntegrationTests(unittest.TestCase):
                 encoding="utf-8",
             )
             loaded, stats = pipeline._load_sources_with_stats(sources)
-
-            self.assertEqual(len(loaded), 2)
+            self.assertEqual(len(loaded), 3)
             self.assertEqual(stats["source_entries"], 3)
             self.assertEqual(stats["configured_sources"], 3)
             self.assertEqual(stats["unique_sources"], 2)
-            self.assertEqual(stats["duplicates_skipped"], 1)
+            self.assertEqual(stats["repeated_source_entries_preserved"], 1)
             self.assertEqual(
                 {item["url"] for item in loaded},
                 {
@@ -216,7 +215,6 @@ class PipelineIntegrationTests(unittest.TestCase):
                     "https://same.example/subscription-b",
                 },
             )
-
 
     def test_txt_source_sections_assign_core_validation_policy(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -250,7 +248,7 @@ class PipelineIntegrationTests(unittest.TestCase):
             self.assertEqual(len(loaded), 2)
             self.assertTrue(all(item["check_via_core"] is True for item in loaded))
 
-    def test_same_txt_source_cannot_appear_in_both_policy_sections(self):
+    def test_same_txt_source_can_appear_in_both_policy_sections(self):
         with tempfile.TemporaryDirectory() as temporary:
             sources = Path(temporary) / "sources.txt"
             sources.write_text(
@@ -260,9 +258,10 @@ class PipelineIntegrationTests(unittest.TestCase):
                 "https://same.example/sub\n",
                 encoding="utf-8",
             )
+            loaded = pipeline.load_sources(sources)
+            self.assertEqual(len(loaded), 2)
+            self.assertEqual([item["check_via_core"] for item in loaded], [True, False])
 
-            with self.assertRaisesRegex(ValueError, "both Core-validation sections"):
-                pipeline.load_sources(sources)
 
     def test_core_bypass_sources_are_published_without_calling_core(self):
         with tempfile.TemporaryDirectory() as td:
@@ -448,6 +447,44 @@ class PipelineIntegrationTests(unittest.TestCase):
                 [item["source_index"] for item in report["sources"]],
                 [1, 2, 3],
             )
+
+
+
+    def test_duplicate_configured_sources_are_both_fetched_and_published(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            out = root / "out"
+            sources = root / "sources.txt"
+            source_url = "https://example.test/sub"
+            sources.write_text(source_url + chr(10) + source_url + chr(10), encoding="utf-8")
+            config = root / "settings.yaml"
+            config.write_text(yaml.safe_dump({
+                "pipeline": {"max_runtime_seconds": 20, "min_output_configs": 1, "min_output_ratio": 0.01},
+                "fetch": {"max_total_sources": 10, "follow_depth": 0, "workers": 2},
+                "check": {"mode": "none", "workers": 2},
+                "routing": {"happ_enabled": False},
+                "outputs": {"directory": str(out), "subscription_file": "AeryxVPN", "candidate_file": "candidate.txt", "structured_file": "parsed.json", "rejected_file": "rejected.txt"},
+            }), encoding="utf-8")
+            content = f"vless://{UUID}@node.example:443?security=tls#same"
+            fake = FetchResult(
+                url=source_url,
+                final_url=source_url,
+                status="ok",
+                status_code=200,
+                content_type="text/plain",
+                bytes_downloaded=len(content),
+                content=content,
+                source_name="example.test",
+            )
+            with patch.object(pipeline.Fetcher, "fetch", return_value=fake), patch.object(pipeline, "detect_cores", return_value={}):
+                report = pipeline.run_pipeline(
+                    config, sources, check_mode="none", refresh_routing=False
+                )
+            published = (out / "AeryxVPN").read_text(encoding="utf-8").splitlines()
+            uris = [line for line in published if line.startswith("vless://")]
+            self.assertEqual(len(uris), 2)
+            self.assertEqual(report["counts"]["parsed_nodes"], 2)
+            self.assertEqual(report["source_summary"]["processed_total"], 2)
 
 
 if __name__=='__main__': unittest.main()

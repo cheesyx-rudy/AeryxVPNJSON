@@ -302,14 +302,14 @@ class ProgressReporter:
         configured_manifest: list[dict[str, Any]] | None = None,
         submitted_total: int,
         parsed_configs: int,
-        unique_configs: int,
+        preserved_configs: int,
     ) -> dict[str, Any]:
         """Print and persist the complete per-source parsing breakdown."""
         ordered = sorted(
             source_results,
             key=lambda item: int(item.get("source_index", 0)),
         )
-        initial_count = int(source_inventory.get("unique_sources", 0))
+        initial_count = int(source_inventory.get("configured_sources", 0))
         processed_indexes = {
             int(item.get("source_index", 0))
             for item in ordered
@@ -352,7 +352,7 @@ class ProgressReporter:
             "initial_not_processed": max(0, initial_count - initial_processed),
             "source_errors": sum(1 for item in source_results if item.get("parse_status") == "error"),
             "parsed_configs": int(parsed_configs),
-            "unique_configs_after_deduplication": int(unique_configs),
+            "preserved_configs": int(preserved_configs),
             "protocol_totals": dict(sorted(protocol_totals.items())),
         }
 
@@ -360,8 +360,8 @@ class ProgressReporter:
             self._paint(
                 "[SOURCE SUMMARY] "
                 f"configured={result['configured_sources']} | "
-                f"unique={result['unique_sources']} | "
-                f"exact_duplicates_skipped={result['duplicates_skipped']} | "
+                f"distinct_sources={result['unique_sources']} | "
+                f"repeated_entries_preserved={result['repeated_source_entries_preserved']} | "
                 f"initial_processed={initial_processed}/{initial_count} | "
                 f"all_processed={len(source_results)}/{submitted_total} | "
                 f"errors={result['source_errors']}",
@@ -370,7 +370,7 @@ class ProgressReporter:
             self._paint(
                 "[PARSED TOTAL] "
                 f"extracted={parsed_configs} | "
-                f"unique_after_dedup={unique_configs}",
+                f"preserved={preserved_configs}",
                 "92",
             ),
         ]
@@ -444,7 +444,7 @@ class ProgressReporter:
                     fh.write(
                         "\n**Итого:** "
                         f"{result['parsed_configs']} извлечено, "
-                        f"{result['unique_configs_after_deduplication']} уникальных после дедупликации; "
+                        f"{result['preserved_configs']} конфигураций сохранено без дедупликации; "
                         f"{result['processed_total']} источников обработано, "
                         f"{result['source_errors']} с ошибкой.\n"
                     )

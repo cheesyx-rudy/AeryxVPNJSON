@@ -110,3 +110,18 @@ def test_build_subscription_writes_valid_yaml_and_safe_report(tmp_path: Path) ->
     assert report["subscription_sha256"] == safe_report["subscription_sha256"]
     assert report["subscription_sha256"]
     assert "uri" not in safe_report
+
+
+def test_exact_duplicate_fingerprint_occurrences_are_kept() -> None:
+    from aeryx_json_parser.mihomo_builder import build_document
+
+    repeated = _record(1)
+    records = [_record(index) for index in range(1, 6)]
+    records.append(dict(repeated))
+    document, report = build_document(records, _settings())
+
+    assert len(document["proxies"]) == 6
+    assert len({proxy["name"] for proxy in document["proxies"]}) == 6
+    assert sum(proxy["server"] == "node1.example.com" for proxy in document["proxies"]) == 2
+    assert report["published_config_count"] == 6
+    assert "duplicate_node" not in report["skipped_counts"]

@@ -94,15 +94,14 @@ def _load_sources_with_stats(path: Path) -> tuple[list[dict[str, Any]], dict[str
         raise FileNotFoundError(f"Source list not found: {path}")
 
     out: list[dict[str, Any]] = []
-    seen: dict[str, bool] = {}
+    seen_source_identities: set[str] = set()
     source_entries = 0
     configured_sources = 0
-    duplicates_skipped = 0
+    repeated_source_entries_preserved = 0
 
     def add_source(entry: dict[str, Any], line_no: int | None = None) -> None:
-        nonlocal configured_sources, duplicates_skipped
+        nonlocal configured_sources, repeated_source_entries_preserved
         configured_sources += 1
-        check_via_core = bool(entry.get("check_via_core", True))
         identity = json.dumps(
             {
                 "url": entry.get("url", ""),
@@ -113,17 +112,11 @@ def _load_sources_with_stats(path: Path) -> tuple[list[dict[str, Any]], dict[str
             ensure_ascii=False,
             default=str,
         )
-        previous_policy = seen.get(identity)
-        if previous_policy is not None:
-            if previous_policy != check_via_core:
-                where = f" on line {line_no}" if line_no is not None else ""
-                raise ValueError(
-                    "The same source is listed in both Core-validation sections"
-                    f"{where}; keep each source in exactly one section."
-                )
-            duplicates_skipped += 1
-            return
-        seen[identity] = check_via_core
+        if identity in seen_source_identities:
+            repeated_source_entries_preserved += 1
+        else:
+            seen_source_identities.add(identity)
+        # Keep every configured occurrence, even when URL and headers are identical.
         out.append(entry)
 
     if path.suffix.lower() == ".txt":
@@ -182,8 +175,8 @@ def _load_sources_with_stats(path: Path) -> tuple[list[dict[str, Any]], dict[str
     stats = {
         "source_entries": source_entries,
         "configured_sources": configured_sources,
-        "unique_sources": len(out),
-        "duplicates_skipped": duplicates_skipped,
+        "unique_sources": len(seen_source_identities),
+        "repeated_source_entries_preserved": repeated_source_entries_preserved,
         "core_validation_sources": core_sources,
         "core_bypassed_sources": bypassed_sources,
     }
@@ -191,7 +184,7 @@ def _load_sources_with_stats(path: Path) -> tuple[list[dict[str, Any]], dict[str
 
 
 def load_sources(path: Path) -> list[dict[str,Any]]:
-    """Backward-compatible source loader; exact duplicates are removed, not shared domains."""
+    """Backward-compatible source loader; preserves every configured occurrence."""
     return _load_sources_with_stats(path)[0]
 
 
@@ -342,18 +335,18 @@ def run_pipeline(config_path: Path=DEFAULT_CONFIG,sources_path: Path=DEFAULT_SOU
             "check_mode":mode,"runtime_budget_seconds":runtime,"sources":[],"stages":[],"counts":{},"warnings":[]}
     fetcher=Fetcher(fcfg)
     initial, source_inventory = _load_sources_with_stats(sources_path)
-    configured_unique = len(initial)
+    configured_total = len(initial)
     progress.emit(
         "sources_loaded",
         "Список источников загружен",
         source_inventory,
         console_message=(
             "[SOURCES] entries={source_entries} | configured={configured_sources} | "
-            "unique={unique_sources} | exact_duplicates_skipped={duplicates_skipped}"
+            "distinct={unique_sources} | repeated_entries_preserved={repeated_source_entries_preserved}"
         ).format(**source_inventory),
     )
-    # Print every configured entry upfront. The numbered identity keeps two different
-    # subscriptions on the same hostname visibly separate in the Actions log.
+    # Print every configured occurrence upfront, including repeated URLs, so the log
+    # reflects exactly how many entries will be processed.
     configured_manifest = [
         {
             "source_index": source_index,
@@ -362,15 +355,11 @@ def run_pipeline(config_path: Path=DEFAULT_CONFIG,sources_path: Path=DEFAULT_SOU
         }
         for source_index, source in enumerate(initial, 1)
     ]
-    source_index_by_key = {
-        _source_key(source): source_index
-        for source_index, source in enumerate(initial, 1)
-    }
-    next_source_index = configured_unique + 1
+    next_source_index = configured_total + 1
     for source in configured_manifest:
         progress.emit_source_queued(
             source["source_index"],
-            configured_unique,
+            configured_total,
             source["domain"],
         )
     progress.emit(
@@ -378,7 +367,7 @@ def run_pipeline(config_path: Path=DEFAULT_CONFIG,sources_path: Path=DEFAULT_SOU
         "Запуск обработки подписки",
         {
             "configured_sources": source_inventory["configured_sources"],
-            "unique_sources": configured_unique,
+            "unique_sources": source_inventory["unique_sources"],
             "budget_seconds": runtime,
             "mode": mode,
         },
@@ -386,26 +375,33 @@ def run_pipeline(config_path: Path=DEFAULT_CONFIG,sources_path: Path=DEFAULT_SOU
 
     # Stage 1: parallel source download and bounded expansion of web panels/provider URLs.
     max_sources=max(1,min(int(fcfg.get("max_total_sources",50)),300)); max_depth=max(0,min(int(fcfg.get("follow_depth",2)),4))
-    pending=[(s,0) for s in initial]; submitted=set(); source_results=[]; raw_links=[]; invalid={}; fetch_errors=0
-    while pending and len(submitted)<max_sources and time.monotonic()<deadline:
+    pending=[(source,0,index,True) for index,source in enumerate(initial,1)]
+    seen_source_keys={_source_key(source) for source in initial}
+    submitted_count=0; source_results=[]; raw_links=[]; invalid={}; fetch_errors=0
+    while pending and submitted_count<max_sources and time.monotonic()<deadline:
         batch=[]
-        for source,depth in pending:
-            key=_source_key(source)
-            if key in submitted: continue
-            source_index = source_index_by_key.get(key)
-            if source_index is None:
-                source_index = next_source_index
-                next_source_index += 1
-                source_index_by_key[key] = source_index
-            submitted.add(key)
+        remaining=[]
+        for task_offset,(source,depth,requested_index,is_configured) in enumerate(pending):
+            if submitted_count>=max_sources:
+                remaining.extend(pending[task_offset:])
+                break
+            if is_configured:
+                source_index=requested_index
+            else:
+                key=_source_key(source)
+                if key in seen_source_keys:
+                    continue
+                seen_source_keys.add(key)
+                source_index=next_source_index
+                next_source_index+=1
+            submitted_count+=1
             batch.append((source,depth,source_index))
             progress.emit_source_started(
                 source_index,
-                configured_unique if source_index <= configured_unique else None,
-                _source_display_name(source, source_index),
+                configured_total if source_index<=configured_total else None,
+                _source_display_name(source,source_index),
             )
-            if len(submitted)>=max_sources: break
-        pending=[]
+        pending=remaining
         if not batch: break
         with ThreadPoolExecutor(max_workers=max(4,min(16,int(fcfg.get("workers",12))))) as pool:
             batch_progress_events=[]
@@ -419,7 +415,7 @@ def run_pipeline(config_path: Path=DEFAULT_CONFIG,sources_path: Path=DEFAULT_SOU
                 except Exception as exc: fr=FetchResult(url=redact_url(str(source.get("url",""))),source_name=str(source.get("name","")),error=f"{type(exc).__name__}: source processing failed")
                 source_parse_started = time.monotonic()
                 source_domain = urlsplit(fr.url).hostname or _source_display_name(source, source_index)
-                source_total = configured_unique if source_index <= configured_unique else None
+                source_total = configured_total if source_index <= configured_total else None
                 source_label = (
                     f"#{source_index:02d}/{source_total}"
                     if source_total is not None
@@ -536,7 +532,7 @@ def run_pipeline(config_path: Path=DEFAULT_CONFIG,sources_path: Path=DEFAULT_SOU
                             child_source.setdefault(
                                 "check_via_core", bool(source.get("check_via_core", True))
                             )
-                            pending.append((child_source, depth + 1))
+                            pending.append((child_source, depth + 1, 0, False))
             for event in sorted(batch_progress_events, key=lambda item: item["source_index"]):
                 progress.emit_source(
                     event["domain"],
@@ -548,8 +544,8 @@ def run_pipeline(config_path: Path=DEFAULT_CONFIG,sources_path: Path=DEFAULT_SOU
                     source_index=event["source_index"],
                     source_total=event["source_total"],
                 )
-        progress.emit("fetch_batch", "Завершён пакет источников", {"sources_done":len(source_results),"unique_nodes_so_far":len(raw_links),"fetch_errors":fetch_errors})
-        if len(submitted)>=max_sources and pending: report["warnings"].append(f"Nested source discovery capped at {max_sources} URLs")
+        progress.emit("fetch_batch", "Завершён пакет источников", {"sources_done":len(source_results),"parsed_nodes_so_far":len(raw_links),"fetch_errors":fetch_errors})
+        if submitted_count>=max_sources and pending: report["warnings"].append(f"Nested source discovery capped at {max_sources} URLs")
     source_results.sort(key=lambda item: int(item.get("source_index", 0)))
     processed_source_indexes = {
         int(item.get("source_index", 0))
@@ -558,7 +554,7 @@ def run_pipeline(config_path: Path=DEFAULT_CONFIG,sources_path: Path=DEFAULT_SOU
     unprocessed_source_records = [
         {
             "source_index": int(item["source_index"]),
-            "source_label": f"#{int(item['source_index']):02d}/{configured_unique}",
+            "source_label": f"#{int(item['source_index']):02d}/{configured_total}",
             "domain": str(item.get("domain") or "unknown-source"),
             "validation_policy": str(item.get("validation_policy") or "core"),
             "status": "not_processed",
@@ -577,11 +573,11 @@ def run_pipeline(config_path: Path=DEFAULT_CONFIG,sources_path: Path=DEFAULT_SOU
         key=lambda item: int(item.get("source_index", 0)),
     )
     report["stages"].append({"name":"fetch_and_parse","configured_sources":len(initial),"source_entries":source_inventory["source_entries"],
-                             "duplicates_skipped":source_inventory["duplicates_skipped"],"submitted_sources":len(submitted),
+                             "repeated_source_entries_preserved":source_inventory["repeated_source_entries_preserved"],"submitted_sources":submitted_count,
                              "fetched_sources":len(source_results),"fetch_errors":fetch_errors,
                              "raw_links":len(raw_links),"invalid_links":len(invalid),"elapsed_seconds":round(time.monotonic()-started,2)})
     progress.emit("fetch_and_parse", "Источники разобраны", {
-        "configured":len(initial),"submitted":len(submitted),"processed":len(source_results),
+        "configured":len(initial),"submitted":submitted_count,"processed":len(source_results),
         "links":len(raw_links),"invalid":len(invalid),"errors":fetch_errors
     })
     parsed_protocols = dict(Counter(node.scheme for node in raw_links))
@@ -600,13 +596,12 @@ def run_pipeline(config_path: Path=DEFAULT_CONFIG,sources_path: Path=DEFAULT_SOU
         report["counts"]={
             "source_entries":source_inventory["source_entries"],
             "configured_sources":source_inventory["configured_sources"],
-            "unique_configured_sources":configured_unique,
-            "exact_duplicate_sources_skipped":source_inventory["duplicates_skipped"],
-            "submitted_sources":len(submitted),
+            "repeated_source_entries_preserved":source_inventory["repeated_source_entries_preserved"],
+            "submitted_sources":submitted_count,
             "fetched_sources":len(source_results),
             "source_errors":fetch_errors,
             "raw_links":len(raw_links),
-            "unique_nodes":0,
+            "parsed_nodes":0,
             "core_validation_sources":source_inventory["core_validation_sources"],
             "core_bypassed_sources":source_inventory["core_bypassed_sources"],
             "accepted":0,
@@ -615,9 +610,9 @@ def run_pipeline(config_path: Path=DEFAULT_CONFIG,sources_path: Path=DEFAULT_SOU
             source_results,
             source_inventory,
             configured_manifest=configured_manifest,
-            submitted_total=len(submitted),
+            submitted_total=submitted_count,
             parsed_configs=len(raw_links),
-            unique_configs=0,
+            preserved_configs=0,
         )
         report["warnings"].append("No valid proxy nodes were extracted; the previous final subscription was left unchanged.")
         progress.emit("stop", "Остановка: не найдено ни одной валидной конфигурации", {"accepted":0})
@@ -698,12 +693,14 @@ def run_pipeline(config_path: Path=DEFAULT_CONFIG,sources_path: Path=DEFAULT_SOU
     if mode == "proxy" and core_validation_nodes:
         moshub_nodes = [
             {
-                "candidate_id": hashlib.sha256(node.identity.encode("utf-8")).hexdigest(),
+                "candidate_id": hashlib.sha256(
+                    f"{occurrence_index}\0{node.source}\0{node.uri}".encode("utf-8")
+                ).hexdigest(),
                 "uri": node.uri,
                 "source": node.source,
                 "name": node.name,
             }
-            for node in core_validation_nodes
+            for occurrence_index, node in enumerate(core_validation_nodes, 1)
         ]
         moshub_payload = {
             "schema_version": 1,
@@ -857,7 +854,9 @@ def run_pipeline(config_path: Path=DEFAULT_CONFIG,sources_path: Path=DEFAULT_SOU
     vote_negative = sum(1 for n in kept for v in n.validation_votes.values() if v is not None and v < 0)
     node_results = [
         {
-            "candidate_id": hashlib.sha256(n.identity.encode("utf-8")).hexdigest(),
+            "candidate_id": hashlib.sha256(
+                f"{occurrence_index}\0{n.source}\0{n.uri}".encode("utf-8")
+            ).hexdigest(),
             "scheme": n.scheme, "host": n.host, "port": n.port, "name": n.name,
             "status": n.check_status, "confidence": n.validation_confidence,
             "core_validation_required": n.core_validation_required,
@@ -867,7 +866,7 @@ def run_pipeline(config_path: Path=DEFAULT_CONFIG,sources_path: Path=DEFAULT_SOU
             "reason_code": ((n.check_reason or n.check_status).split(";")[0])[:120],
             "core_validation_report": n.validation_report or None,
         }
-        for n in kept
+        for occurrence_index, n in enumerate(kept, 1)
     ]
     report["validation"] = {
         "requested_mode": mode,
@@ -934,12 +933,6 @@ def run_pipeline(config_path: Path=DEFAULT_CONFIG,sources_path: Path=DEFAULT_SOU
             if node.check_status.startswith("proxy_ok")
             or node.check_status == "not_checked_core_bypassed"
         ]
-        duplicate_variants = [
-            node
-            for node in kept
-            if node.core_validation_required and node.check_status == "proxy_duplicate_core"
-        ]
-        duplicate_ids = {id(node) for node in duplicate_variants}
         candidate_ids = {id(node) for node in candidate}
         rejected.extend(
             {
@@ -949,49 +942,8 @@ def run_pipeline(config_path: Path=DEFAULT_CONFIG,sources_path: Path=DEFAULT_SOU
                 "node": node,
             }
             for node in core_validation_nodes
-            if id(node) not in candidate_ids and id(node) not in duplicate_ids
+            if id(node) not in candidate_ids
         )
-        rejected.extend(
-            {
-                "uri": node.uri,
-                "stage": "near_duplicate",
-                "reason": node.check_reason or "duplicate account variant",
-                "node": node,
-            }
-            for node in duplicate_variants
-        )
-        group_ids = {
-            (node.check_reason or "").partition("duplicate_account_variant:")[2].rsplit(": ", 1)[0]
-            for node in duplicate_variants
-            if (node.check_reason or "").startswith("duplicate_account_variant:")
-            and ":" in (node.check_reason or "")
-        }
-        report["validation"]["redundancy"] = {
-            "engine": "aeryx_core",
-            "policy": "same_protocol_endpoint_and_strong_account_credentials",
-            "groups": len(group_ids),
-            "input_accepted_variants": len(candidate) + len(duplicate_variants),
-            "published_variants": len(candidate),
-            "removed_variants": len(duplicate_variants),
-        }
-        if duplicate_variants:
-            report["stages"].append({
-                "name": "core_redundancy_collapse",
-                "input": len(candidate) + len(duplicate_variants),
-                "output": len(candidate),
-                "removed": len(duplicate_variants),
-                "groups": len(group_ids),
-            })
-            progress.emit(
-                "redundancy_collapse",
-                "Core схлопнул подтверждённые варианты одного аккаунта",
-                {
-                    "input": len(candidate) + len(duplicate_variants),
-                    "kept": len(candidate),
-                    "removed": len(duplicate_variants),
-                    "groups": len(group_ids),
-                },
-            )
     else:
         # TCP is diagnostic only. Don't destroy a valid node solely because TCP was briefly refused.
         candidate = kept
@@ -1142,10 +1094,9 @@ def run_pipeline(config_path: Path=DEFAULT_CONFIG,sources_path: Path=DEFAULT_SOU
     (out_dir/str(ocfg.get("rejected_file","rejected_proxies.txt"))).write_text("\n".join(str(x["uri"]) for x in rejected)+("\n" if rejected else ""),encoding="utf-8")
     report["counts"]={"source_entries":source_inventory["source_entries"],
                        "configured_sources":source_inventory["configured_sources"],
-                       "unique_configured_sources":configured_unique,
-                       "exact_duplicate_sources_skipped":source_inventory["duplicates_skipped"],
-                       "submitted_sources":len(submitted),"fetched_sources":len(source_results),
-                       "source_errors":fetch_errors,"raw_links":len(raw_links),"unique_nodes":len(nodes),
+                       "repeated_source_entries_preserved":source_inventory["repeated_source_entries_preserved"],
+                       "submitted_sources":submitted_count,"fetched_sources":len(source_results),
+                       "source_errors":fetch_errors,"raw_links":len(raw_links),"parsed_nodes":len(nodes),
                        "probe_rejected":sum(1 for x in rejected if x["stage"]=="probe"),
                        "location_rejected":sum(1 for x in rejected if x["stage"]=="location"),
                        "core_validation_required_nodes":len(core_validation_nodes) if mode=="proxy" else 0,
@@ -1158,9 +1109,9 @@ def run_pipeline(config_path: Path=DEFAULT_CONFIG,sources_path: Path=DEFAULT_SOU
         source_results,
         source_inventory,
         configured_manifest=configured_manifest,
-        submitted_total=len(submitted),
+        submitted_total=submitted_count,
         parsed_configs=len(raw_links),
-        unique_configs=len(nodes),
+        preserved_configs=len(nodes),
     )
     progress.emit("publication", "Решение по публикации", {"status":publish.get("status"),"candidate_count":len(candidate),"previous_count":previous_count,"confidence":confidence_counts})
     report["progress_file"]="output/progress.jsonl (runner artifact; not committed to the public subscription repository)"
