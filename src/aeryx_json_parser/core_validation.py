@@ -5,6 +5,8 @@ import time
 from collections import Counter
 from collections.abc import Callable
 
+from .models import ProxyNode
+
 from aeryx_core import (
     ProbePolicy,
     ProbeTarget,
@@ -14,7 +16,6 @@ from aeryx_core import (
     ValidationStatus,
     create_validation_engine,
 )
-from .models import ProxyNode
 
 
 def _provider_for(url: str) -> str:
@@ -128,7 +129,6 @@ def validate_nodes_with_core(
 
     async def run_validation() -> dict[str, object]:
         semaphore = asyncio.Semaphore(max(1, min(workers, 32)))
-        results: dict[str, object] = {}
         completed = 0
         counts: Counter[str] = Counter()
 
@@ -151,11 +151,11 @@ def validate_nodes_with_core(
                         )
                     except Exception as exc:
                         result = None
+                        failure_reason = f"core_validation_{type(exc).__name__.lower()}"
                         for failed_node in candidate_nodes[fingerprint]:
-                            failed_node.check_reason = f"core_validation_{type(exc).__name__.lower()}"
+                            failed_node.check_reason = failure_reason
                 occurrence_nodes = candidate_nodes[fingerprint]
                 if result is not None:
-                    results[fingerprint] = result
                     status, reason, confidence, elapsed, score = _core_status(result)
                     vote = (
                         1
@@ -209,9 +209,10 @@ def validate_nodes_with_core(
             validate_one(fingerprint, candidate)
             for fingerprint, candidate in candidates_by_fingerprint.items()
         ))
-        return results
+        return None
 
-    results_by_fingerprint = asyncio.run(run_validation()) if candidates_by_fingerprint else {}
+    if candidates_by_fingerprint:
+        asyncio.run(run_validation())
 
     # Match the strict publication policy used by the URI parser: only a fully
     # WORKING tunnel may be selected for automatic publication.
