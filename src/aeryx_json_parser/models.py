@@ -34,8 +34,8 @@ class ProxyNode:
 
     @property
     def identity(self) -> str:
-        # Deduplicate only the same share URI with a different display name.
-        # Preserve query ordering, encoding, credentials and every transport option.
+        # Stable URI key for validation/report correlation; fragments are excluded.
+        # Never use this property to discard repeated configuration occurrences.
         return self.uri.strip().partition("#")[0]
 
     def to_dict(self, include_uri: bool = True) -> dict[str, Any]:
