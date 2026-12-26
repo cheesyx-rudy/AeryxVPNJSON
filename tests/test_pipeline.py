@@ -338,19 +338,6 @@ class PipelineIntegrationTests(unittest.TestCase):
 
             with (
                 patch.object(pipeline.Fetcher, "fetch", side_effect=fake_fetch),
-                patch.object(
-                    pipeline,
-                    "evaluate_endpoint",
-                    side_effect=lambda host, *args: {
-                        "host": host,
-                        "resolved_ips": ["8.8.8.8"],
-                        "allowed_ips": ["8.8.8.8"],
-                        "resolve_status": "resolved",
-                        "blocked_matches": [],
-                        "non_global_ips": [],
-                        "blocked": False,
-                    },
-                ),
                 patch.object(pipeline, "detect_cores", return_value={"sing-box": "/mock/sing-box"}),
                 patch.object(pipeline, "validate_nodes_with_core", side_effect=mark_core_status),
             ):
@@ -770,19 +757,6 @@ if __name__=='__main__': unittest.main()
 
             with (
                 patch.object(pipeline.Fetcher, "fetch", side_effect=fake_fetch),
-                patch.object(
-                    pipeline,
-                    "evaluate_endpoint",
-                    side_effect=lambda host, *args: {
-                        "host": host,
-                        "resolved_ips": ["8.8.8.8"],
-                        "allowed_ips": ["8.8.8.8"],
-                        "resolve_status": "resolved",
-                        "blocked_matches": [],
-                        "non_global_ips": [],
-                        "blocked": False,
-                    },
-                ),
                 patch.object(pipeline, "detect_cores", return_value={"sing-box": "/mock/sing-box"}),
                 patch.object(pipeline, "validate_nodes_with_core", side_effect=mark_core_status),
             ):
