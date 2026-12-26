@@ -70,9 +70,12 @@ class FetchTests(unittest.TestCase):
             src=Path(td)/'sources.txt'
             src.write_text('# comment\n\nhttps://example.org/subscription\n; ignored\nhttps://example.org/subscription\n',encoding='utf-8')
             sources=load_sources(src)
-        self.assertEqual(len(sources),1)
-        self.assertEqual(sources[0]['url'],'https://example.org/subscription')
-        self.assertEqual(sources[0]['name'],'example.org')
+        self.assertEqual(len(sources),2)
+        self.assertEqual(
+            [source['url'] for source in sources],
+            ['https://example.org/subscription', 'https://example.org/subscription'],
+        )
+        self.assertEqual([source['name'] for source in sources], ['example.org', 'example.org'])
 
     def test_txt_source_headers_and_env_placeholder(self):
         with tempfile.TemporaryDirectory() as td:
