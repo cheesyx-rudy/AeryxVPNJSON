@@ -4450,7 +4450,16 @@
           "xhttpSettings": {
             "path": "/",
             "mode": "packet-up",
-            "host": "r8.pythonmakemigreat.wiki"
+            "host": "r8.pythonmakemigreat.wiki",
+            "extra": {
+              "xPaddingBytes": "100-500",
+              "scMaxEachPostBytes": "500000-1000000",
+              "scMinPostsIntervalMs": "20-40",
+              "scMaxBufferedPosts": 10,
+              "xmux": {
+                "maxConnections": "3"
+              }
+            }
           },
           "sockopt": {
             "domainStrategy": "UseIPv4",
@@ -4490,7 +4499,17 @@
           "xhttpSettings": {
             "path": "/api/v2/stream/by-group-id/a0672485620ba65b",
             "mode": "stream-one",
-            "host": "wrab.live"
+            "host": "wrab.live",
+            "extra": {
+              "xmux": {
+                "cMaxReuseTimes": "256-512",
+                "maxConcurrency": "16-32",
+                "maxConnections": 0,
+                "hKeepAlivePeriod": 0,
+                "hMaxReusableSecs": "900-1500"
+              },
+              "xPaddingBytes": "50-150"
+            }
           },
           "sockopt": {
             "domainStrategy": "UseIPv4",
@@ -4572,7 +4591,17 @@
           "xhttpSettings": {
             "path": "/api/v2/stream/by-group-id/a0672485620ba65b",
             "mode": "stream-one",
-            "host": "wrab.live"
+            "host": "wrab.live",
+            "extra": {
+              "xmux": {
+                "cMaxReuseTimes": "256-512",
+                "maxConcurrency": "16-32",
+                "maxConnections": 0,
+                "hKeepAlivePeriod": 0,
+                "hMaxReusableSecs": "900-1500"
+              },
+              "xPaddingBytes": "50-150"
+            }
           },
           "sockopt": {
             "domainStrategy": "UseIPv4",
@@ -5166,7 +5195,16 @@
           "xhttpSettings": {
             "path": "/",
             "mode": "packet-up",
-            "host": "r9.pythonmakemigreat.wiki"
+            "host": "r9.pythonmakemigreat.wiki",
+            "extra": {
+              "scMaxBufferedPosts": 10,
+              "scMaxEachPostBytes": "500000-1000000",
+              "scMinPostsIntervalMs": "20-40",
+              "xPaddingBytes": "100-500",
+              "xmux": {
+                "maxConnections": "3"
+              }
+            }
           },
           "sockopt": {
             "domainStrategy": "UseIPv4",
@@ -5356,7 +5394,13 @@
           "xhttpSettings": {
             "path": "/",
             "mode": "packet-up",
-            "host": "45.88.182.244"
+            "host": "45.88.182.244",
+            "extra": {
+              "xPaddingBytes": "100-500",
+              "xmux": {
+                "maxConnections": "3"
+              }
+            }
           },
           "sockopt": {
             "domainStrategy": "UseIPv4",
@@ -5776,7 +5820,16 @@
           "xhttpSettings": {
             "path": "/",
             "mode": "packet-up",
-            "host": "r7.pythonmakemigreat.wiki"
+            "host": "r7.pythonmakemigreat.wiki",
+            "extra": {
+              "xmux": {
+                "maxConnections": 3
+              },
+              "xPaddingBytes": "100-500",
+              "scMaxBufferedPosts": 10,
+              "scMaxEachPostBytes": "500000-1000000",
+              "scMinPostsIntervalMs": "20-40"
+            }
           },
           "sockopt": {
             "domainStrategy": "UseIPv4",
@@ -5966,7 +6019,16 @@
           "xhttpSettings": {
             "path": "/",
             "mode": "packet-up",
-            "host": "r8.pythonmakemigreat.wiki"
+            "host": "r8.pythonmakemigreat.wiki",
+            "extra": {
+              "xPaddingBytes": "100-500",
+              "scMaxEachPostBytes": "500000-1000000",
+              "scMinPostsIntervalMs": "20-40",
+              "scMaxBufferedPosts": 10,
+              "xmux": {
+                "maxConnections": "3"
+              }
+            }
           },
           "sockopt": {
             "domainStrategy": "UseIPv4",
@@ -6600,7 +6662,16 @@
           "xhttpSettings": {
             "path": "/",
             "mode": "packet-up",
-            "host": "kx7.pythonmakemigreat.wiki"
+            "host": "kx7.pythonmakemigreat.wiki",
+            "extra": {
+              "xmux": {
+                "maxConnections": 3
+              },
+              "xPaddingBytes": "100-500",
+              "scMaxBufferedPosts": 10,
+              "scMaxEachPostBytes": "500000-1000000",
+              "scMinPostsIntervalMs": "20-40"
+            }
           },
           "sockopt": {
             "domainStrategy": "UseIPv4",
@@ -6906,47 +6977,6 @@
         "settings": {
           "vnext": [
             {
-              "address": "cdn.weloverkn.ru",
-              "port": 443,
-              "users": [
-                {
-                  "id": "64e0e993-d662-43ee-aee2-ff1cedc2d862",
-                  "encryption": "none",
-                  "level": 8
-                }
-              ]
-            }
-          ]
-        },
-        "streamSettings": {
-          "network": "xhttp",
-          "security": "tls",
-          "tlsSettings": {
-            "serverName": "cdn.weloverkn.ru",
-            "fingerprint": "chrome",
-            "alpn": [
-              "h2"
-            ]
-          },
-          "xhttpSettings": {
-            "path": "/content/media/stream",
-            "mode": "packet-up",
-            "host": "cdn.weloverkn.ru"
-          },
-          "sockopt": {
-            "domainStrategy": "UseIPv4",
-            "tcpKeepAliveIdle": 60,
-            "tcpKeepAliveInterval": 15,
-            "tcpNoDelay": true
-          }
-        }
-      },
-      {
-        "tag": "proxy-185",
-        "protocol": "vless",
-        "settings": {
-          "vnext": [
-            {
               "address": "austria3.tofreedom.ru",
               "port": 8443,
               "users": [
@@ -6980,7 +7010,7 @@
         }
       },
       {
-        "tag": "proxy-186",
+        "tag": "proxy-185",
         "protocol": "vless",
         "settings": {
           "vnext": [
@@ -7020,7 +7050,7 @@
         }
       },
       {
-        "tag": "proxy-187",
+        "tag": "proxy-186",
         "protocol": "vless",
         "settings": {
           "vnext": [
@@ -7058,7 +7088,7 @@
         }
       },
       {
-        "tag": "proxy-188",
+        "tag": "proxy-187",
         "protocol": "vless",
         "settings": {
           "vnext": [
@@ -7094,7 +7124,7 @@
         }
       },
       {
-        "tag": "proxy-189",
+        "tag": "proxy-188",
         "protocol": "vless",
         "settings": {
           "vnext": [
@@ -7134,7 +7164,7 @@
         }
       },
       {
-        "tag": "proxy-190",
+        "tag": "proxy-189",
         "protocol": "vless",
         "settings": {
           "vnext": [
@@ -12102,7 +12132,16 @@
           "xhttpSettings": {
             "path": "/",
             "mode": "packet-up",
-            "host": "r8.pythonmakemigreat.wiki"
+            "host": "r8.pythonmakemigreat.wiki",
+            "extra": {
+              "xPaddingBytes": "100-500",
+              "scMaxEachPostBytes": "500000-1000000",
+              "scMinPostsIntervalMs": "20-40",
+              "scMaxBufferedPosts": 10,
+              "xmux": {
+                "maxConnections": "3"
+              }
+            }
           },
           "sockopt": {
             "domainStrategy": "UseIPv4",
@@ -12142,7 +12181,17 @@
           "xhttpSettings": {
             "path": "/api/v2/stream/by-group-id/a0672485620ba65b",
             "mode": "stream-one",
-            "host": "wrab.live"
+            "host": "wrab.live",
+            "extra": {
+              "xmux": {
+                "cMaxReuseTimes": "256-512",
+                "maxConcurrency": "16-32",
+                "maxConnections": 0,
+                "hKeepAlivePeriod": 0,
+                "hMaxReusableSecs": "900-1500"
+              },
+              "xPaddingBytes": "50-150"
+            }
           },
           "sockopt": {
             "domainStrategy": "UseIPv4",
@@ -12224,7 +12273,17 @@
           "xhttpSettings": {
             "path": "/api/v2/stream/by-group-id/a0672485620ba65b",
             "mode": "stream-one",
-            "host": "wrab.live"
+            "host": "wrab.live",
+            "extra": {
+              "xmux": {
+                "cMaxReuseTimes": "256-512",
+                "maxConcurrency": "16-32",
+                "maxConnections": 0,
+                "hKeepAlivePeriod": 0,
+                "hMaxReusableSecs": "900-1500"
+              },
+              "xPaddingBytes": "50-150"
+            }
           },
           "sockopt": {
             "domainStrategy": "UseIPv4",
@@ -12818,7 +12877,16 @@
           "xhttpSettings": {
             "path": "/",
             "mode": "packet-up",
-            "host": "r9.pythonmakemigreat.wiki"
+            "host": "r9.pythonmakemigreat.wiki",
+            "extra": {
+              "scMaxBufferedPosts": 10,
+              "scMaxEachPostBytes": "500000-1000000",
+              "scMinPostsIntervalMs": "20-40",
+              "xPaddingBytes": "100-500",
+              "xmux": {
+                "maxConnections": "3"
+              }
+            }
           },
           "sockopt": {
             "domainStrategy": "UseIPv4",
@@ -13008,7 +13076,13 @@
           "xhttpSettings": {
             "path": "/",
             "mode": "packet-up",
-            "host": "45.88.182.244"
+            "host": "45.88.182.244",
+            "extra": {
+              "xPaddingBytes": "100-500",
+              "xmux": {
+                "maxConnections": "3"
+              }
+            }
           },
           "sockopt": {
             "domainStrategy": "UseIPv4",
@@ -13428,7 +13502,16 @@
           "xhttpSettings": {
             "path": "/",
             "mode": "packet-up",
-            "host": "r7.pythonmakemigreat.wiki"
+            "host": "r7.pythonmakemigreat.wiki",
+            "extra": {
+              "xmux": {
+                "maxConnections": 3
+              },
+              "xPaddingBytes": "100-500",
+              "scMaxBufferedPosts": 10,
+              "scMaxEachPostBytes": "500000-1000000",
+              "scMinPostsIntervalMs": "20-40"
+            }
           },
           "sockopt": {
             "domainStrategy": "UseIPv4",
@@ -13618,7 +13701,16 @@
           "xhttpSettings": {
             "path": "/",
             "mode": "packet-up",
-            "host": "r8.pythonmakemigreat.wiki"
+            "host": "r8.pythonmakemigreat.wiki",
+            "extra": {
+              "xPaddingBytes": "100-500",
+              "scMaxEachPostBytes": "500000-1000000",
+              "scMinPostsIntervalMs": "20-40",
+              "scMaxBufferedPosts": 10,
+              "xmux": {
+                "maxConnections": "3"
+              }
+            }
           },
           "sockopt": {
             "domainStrategy": "UseIPv4",
@@ -14252,7 +14344,16 @@
           "xhttpSettings": {
             "path": "/",
             "mode": "packet-up",
-            "host": "kx7.pythonmakemigreat.wiki"
+            "host": "kx7.pythonmakemigreat.wiki",
+            "extra": {
+              "xmux": {
+                "maxConnections": 3
+              },
+              "xPaddingBytes": "100-500",
+              "scMaxBufferedPosts": 10,
+              "scMaxEachPostBytes": "500000-1000000",
+              "scMinPostsIntervalMs": "20-40"
+            }
           },
           "sockopt": {
             "domainStrategy": "UseIPv4",
@@ -16552,47 +16653,6 @@
     "outbounds": [
       {
         "tag": "proxy-1",
-        "protocol": "vless",
-        "settings": {
-          "vnext": [
-            {
-              "address": "cdn.weloverkn.ru",
-              "port": 443,
-              "users": [
-                {
-                  "id": "64e0e993-d662-43ee-aee2-ff1cedc2d862",
-                  "encryption": "none",
-                  "level": 8
-                }
-              ]
-            }
-          ]
-        },
-        "streamSettings": {
-          "network": "xhttp",
-          "security": "tls",
-          "tlsSettings": {
-            "serverName": "cdn.weloverkn.ru",
-            "fingerprint": "chrome",
-            "alpn": [
-              "h2"
-            ]
-          },
-          "xhttpSettings": {
-            "path": "/content/media/stream",
-            "mode": "packet-up",
-            "host": "cdn.weloverkn.ru"
-          },
-          "sockopt": {
-            "domainStrategy": "UseIPv4",
-            "tcpKeepAliveIdle": 60,
-            "tcpKeepAliveInterval": 15,
-            "tcpNoDelay": true
-          }
-        }
-      },
-      {
-        "tag": "proxy-2",
         "protocol": "vless",
         "settings": {
           "vnext": [
