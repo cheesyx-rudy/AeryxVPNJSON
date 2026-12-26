@@ -20,10 +20,17 @@ def main() -> int:
     except Exception as exc:
         print(f"ERROR: {type(exc).__name__}: {exc}",file=sys.stderr); return 2
     counts=report.get("counts",{})
-    print(json.dumps({"publish":report.get("publish",{}).get("status","not_published"),"unique_nodes":counts.get("unique_nodes",0),
-                      "candidate_nodes":counts.get("candidate_nodes",0),"elapsed_seconds":counts.get("total_elapsed_seconds"),
+    parsed_nodes = int(counts.get("parsed_nodes", 0) or 0)
+    candidate_nodes = int(counts.get("candidate_nodes", 0) or 0)
+    print(json.dumps({"publish":report.get("publish",{}).get("status","not_published"),
+                      "parsed_nodes":parsed_nodes,
+                      "candidate_nodes":candidate_nodes,
+                      "elapsed_seconds":counts.get("total_elapsed_seconds"),
                       "report":"output/validation_report.json"},ensure_ascii=False,indent=2))
-    if not counts.get("unique_nodes"): return 1
+    # Deduplication was removed: unique_nodes is no longer a pipeline metric.
+    # A successful parse is measured by parsed_nodes; publication safety has its
+    # own exit code below and must not be confused with an empty parse result.
+    if parsed_nodes <= 0: return 1
     if report.get("publish",{}).get("status","").startswith("safety_stop"): return 3
     return 0
 
