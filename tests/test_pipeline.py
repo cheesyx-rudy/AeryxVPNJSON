@@ -456,7 +456,7 @@ class PipelineIntegrationTests(unittest.TestCase):
             out = root / "out"
             sources = root / "sources.txt"
             source_url = "https://example.test/sub"
-            sources.write_text(f"{source_url}\\n{source_url}\\n", encoding="utf-8")
+            sources.write_text(source_url + chr(10) + source_url + chr(10), encoding="utf-8")
             config = root / "settings.yaml"
             config.write_text(yaml.safe_dump({
                 "pipeline": {"max_runtime_seconds": 20, "min_output_configs": 1, "min_output_ratio": 0.01},
