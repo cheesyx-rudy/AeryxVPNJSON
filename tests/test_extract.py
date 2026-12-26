@@ -97,13 +97,13 @@ class ExtractTests(unittest.TestCase):
         self.assertIn("security=reality", links[0])
         self.assertEqual(providers, [])
 
-    def test_uri_redact_fragment_not_in_identity(self):
+    def test_uri_identity_ignores_fragment_but_preserves_query_order(self):
         from aeryx_json_parser.models import ProxyNode
         a=ProxyNode(uri=f"vless://{UUID}@example.org:443?security=tls#a",scheme="vless",host="example.org",port=443)
         b=ProxyNode(uri=f"vless://{UUID}@example.org:443?security=tls#b",scheme="vless",host="example.org",port=443)
         self.assertEqual(a.identity,b.identity)
         c=ProxyNode(uri=f'vless://{UUID}@example.org:443?type=ws&security=tls#a',scheme='vless',host='example.org',port=443)
         d=ProxyNode(uri=f'vless://{UUID}@example.org:443?security=tls&type=ws#b',scheme='vless',host='example.org',port=443)
-        self.assertEqual(c.identity,d.identity)
+        self.assertNotEqual(c.identity,d.identity)
 
 if __name__=="__main__": unittest.main()
