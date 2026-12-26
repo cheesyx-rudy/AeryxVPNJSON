@@ -271,17 +271,6 @@ def _parse_document(content: str) -> tuple[list[str],list[dict[str,Any]]]:
     return unique, unique_providers
 
 
-def _static_networks(config: dict[str,Any]) -> list:
-    out=[]
-    for value in config.get("manual_cidrs",[]) or []: out.extend(parse_networks(str(value)))
-    value=config.get("manual_cidrs_file")
-    if value:
-        p=Path(value)
-        if not p.is_absolute(): p=ROOT/p
-        if p.exists(): out.extend(parse_networks(p.read_text(encoding="utf-8",errors="replace")))
-    return sorted(set(out),key=lambda n:(n.version,int(n.network_address),n.prefixlen))
-
-
 def _subscription_metadata(config: dict[str, Any], node_count: int, generated_at: datetime | None = None) -> list[str]:
     """Create Happ-compatible subscription metadata with a live timestamp/count."""
     settings = config.get("subscription", {}) or {}
@@ -352,6 +341,7 @@ def _write_report(out_dir: Path, report: dict[str,Any], invalid: dict[str,Any], 
 def run_pipeline(config_path: Path=DEFAULT_CONFIG,sources_path: Path=DEFAULT_SOURCES,check_mode: str|None=None,
                  workers: int|None=None,max_runtime: int|None=None,skip_blocklist: bool=False,
                  force_publish: bool=False,refresh_routing: bool=True) -> dict[str,Any]:
+    # skip_blocklist is retained as a no-op compatibility argument for older callers.
     started=time.monotonic(); cfg=_load_yaml(config_path)
     pcfg=cfg.get("pipeline",{}) or {}; fcfg=cfg.get("fetch",{}) or {}; ccfg=cfg.get("check",{}) or {}; ocfg=cfg.get("outputs",{}) or {}
     mode=check_mode or str(ccfg.get("mode","proxy"))
