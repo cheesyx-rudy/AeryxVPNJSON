@@ -14,7 +14,7 @@ def main() -> int:
     p.add_argument("--no-routing-refresh",action="store_true",help="do not update Happ routing timestamp/deeplink")
     args=p.parse_args()
     try:
-        report=run_pipeline(args.config,args.sources,args.check,args.workers,args.max_runtime,False,args.force_publish,not args.no_routing_refresh)
+        report=run_pipeline(args.config,args.sources,args.check,args.workers,args.max_runtime,args.force_publish,not args.no_routing_refresh)
     except KeyboardInterrupt:
         print("Interrupted; existing final subscription is preserved.",file=sys.stderr); return 130
     except Exception as exc:
