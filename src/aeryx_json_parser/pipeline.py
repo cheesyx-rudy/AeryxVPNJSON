@@ -13,7 +13,6 @@ from .models import ProxyNode, FetchResult, parse_endpoint, SUPPORTED_SCHEMES
 from .fetch import Fetcher, redact_url
 from .extract import extract_uri_strings, decode_layers
 from .adapters import extract_structured_nodes
-from .filtering import load_blocklists, NetworkIndex, evaluate_endpoint, parse_networks
 from .checks import (detect_cores, validate_nodes, PROBE_URLS, DEFAULT_MIN_SUCCESSFUL_PROBES, DEFAULT_REQUIRE_INDEPENDENT_PROVIDERS)
 from .core_validation import validate_nodes_with_core
 from .progress import ProgressReporter
@@ -354,7 +353,7 @@ def run_pipeline(config_path: Path=DEFAULT_CONFIG,sources_path: Path=DEFAULT_SOU
                  workers: int|None=None,max_runtime: int|None=None,skip_blocklist: bool=False,
                  force_publish: bool=False,refresh_routing: bool=True) -> dict[str,Any]:
     started=time.monotonic(); cfg=_load_yaml(config_path)
-    pcfg=cfg.get("pipeline",{}) or {}; fcfg=cfg.get("fetch",{}) or {}; ccfg=cfg.get("check",{}) or {}; bcfg=cfg.get("blocklists",{}) or {}; ocfg=cfg.get("outputs",{}) or {}
+    pcfg=cfg.get("pipeline",{}) or {}; fcfg=cfg.get("fetch",{}) or {}; ccfg=cfg.get("check",{}) or {}; ocfg=cfg.get("outputs",{}) or {}
     mode=check_mode or str(ccfg.get("mode","proxy"))
     if mode not in {"none","tcp","proxy"}: raise ValueError("check mode must be none, tcp, or proxy")
     worker_count=max(1,min(int(workers or ccfg.get("workers",32)),96)); runtime=max(20,int(max_runtime or pcfg.get("max_runtime_seconds",240)))
@@ -656,43 +655,13 @@ def run_pipeline(config_path: Path=DEFAULT_CONFIG,sources_path: Path=DEFAULT_SOU
         progress.emit("stop", "Остановка: не найдено ни одной валидной конфигурации", {"accepted":0})
         _write_report(out_dir,report,invalid,[]); return report
 
-    # Stage 2: IP/CIDR filtering. Feed failures are fail-open for external lists; private/non-global IPs stay blocked.
-    bstart=time.monotonic(); networks=[]; bdetails={"status":"skipped","network_count":0,"sources":[]}
-    if not skip_blocklist and bcfg.get("enabled",True):
-        try: networks,bdetails=load_blocklists(bcfg,cache,workers=int(bcfg.get("workers",6)),deadline=deadline)
-        except Exception as exc: bdetails={"status":"unavailable_fail_open","network_count":0,"error":f"{type(exc).__name__}: {exc}"}
-    networks.extend(_static_networks(bcfg)); index=NetworkIndex(networks)
-    hosts=sorted({n.host for n in nodes}); endpoint_info={}
-    with ThreadPoolExecutor(max_workers=min(48,max(4,worker_count))) as pool:
-        futures={pool.submit(evaluate_endpoint,host,index,bcfg,deadline):host for host in hosts}
-        for future in as_completed(futures):
-            host=futures[future]
-            try: endpoint_info[host]=future.result()
-            except Exception as exc: endpoint_info[host]={"host":host,"resolved_ips":[],"resolve_status":f"error:{type(exc).__name__}","blocked_matches":[],"non_global_ips":[],"blocked":False}
-    kept=[]; rejected=[]; unresolved=0
-    for node in nodes:
-        info=endpoint_info.get(node.host,{"resolved_ips":[],"resolve_status":"not_checked","blocked":False})
-        node.endpoint_ip=(info.get("allowed_ips") or info.get("resolved_ips") or [None])[0]
-        if info.get("resolve_status") not in {"resolved","literal"}: unresolved+=1
-        if info.get("blocked"):
-            node.check_status="blocked_ip"; reason=[]
-            if info.get("blocked_matches"): reason.append("CIDR denylist match")
-            if info.get("non_global_ips"): reason.append("non-global address")
-            rejected.append({"uri":node.uri,"stage":"blocklist","reason":", ".join(reason),"node":node})
-        else: kept.append(node)
-    report["blocklist"]={**bdetails,"network_count":len(networks),"filtered":len(nodes)-len(kept),"unresolved_hosts":unresolved}
-    report["stages"].append({"name":"ip_cidr_filter","input":len(nodes),"output":len(kept),"removed":len(nodes)-len(kept),"unresolved_hosts":unresolved,"elapsed_seconds":round(time.monotonic()-bstart,2)})
-    progress.emit_count_stage(
-        "DNS/IP-CIDR FILTER",
-        len(nodes),
-        len(kept),
-        dict(Counter(node.scheme for node in nodes)),
-        dict(Counter(node.scheme for node in kept)),
-    )
+    # Blocklist and DNS/IP-CIDR filtering have been removed entirely.
+    kept = list(nodes)
+    rejected: list[dict[str, Any]] = []
 
     # Stage 3: run AeryxVPN Core only for sources assigned to the Core section.
-    # All nodes still pass structural parsing, DNS/IP-CIDR filtering and format-specific
-    # output validation. The bypass section skips only this Core tunnel-validation step.
+    # All nodes pass structural parsing and format-specific output validation. The
+    # bypass section skips only this Core tunnel-validation step.
     check_start = time.monotonic()
     cores = detect_cores(ROOT)
     report["cores"] = {key: Path(value).name for key, value in cores.items()}
@@ -1079,11 +1048,7 @@ def run_pipeline(config_path: Path=DEFAULT_CONFIG,sources_path: Path=DEFAULT_SOU
         if require_country and not resolver.available:
             report["warnings"].append(f"Country database not found at {db_path}; candidates will need a country from the source/config label or hostname TLD.")
         for node in candidate:
-            info = endpoint_info.get(node.host, {})
-            ip_candidates = []
-            for ip in [node.endpoint_ip, *(info.get("allowed_ips") or []), *(info.get("resolved_ips") or [])]:
-                if ip and ip not in ip_candidates:
-                    ip_candidates.append(str(ip))
+            ip_candidates = [node.endpoint_ip] if node.endpoint_ip else []
             labels = [node.name, node.source]
             country = resolver.resolve(ip_candidates, labels, node.host)
             if country is None:
@@ -1213,7 +1178,7 @@ def run_pipeline(config_path: Path=DEFAULT_CONFIG,sources_path: Path=DEFAULT_SOU
                        "exact_duplicate_sources_skipped":source_inventory["duplicates_skipped"],
                        "submitted_sources":len(submitted),"fetched_sources":len(source_results),
                        "source_errors":fetch_errors,"raw_links":len(raw_links),"unique_nodes":len(nodes),
-                       "blocked":sum(1 for x in rejected if x["stage"]=="blocklist"),"probe_rejected":sum(1 for x in rejected if x["stage"]=="probe"),
+                       "probe_rejected":sum(1 for x in rejected if x["stage"]=="probe"),
                        "location_rejected":sum(1 for x in rejected if x["stage"]=="location"),
                        "core_validation_required_nodes":len(core_validation_nodes) if mode=="proxy" else 0,
                        "core_bypassed_nodes":len(bypass_core_nodes) if mode=="proxy" else 0,
