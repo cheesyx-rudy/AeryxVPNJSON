@@ -17,7 +17,8 @@ class ProxyNode:
     port: int
     name: str = ""
     source: str = ""
-    core_validation_required: bool = True
+    core_validation_required: bool = False
+    xray_outbound: dict[str, Any] | None = None
     endpoint_ip: str | None = None
     structural_ok: bool = True
     structural_reason: str = "ok"
