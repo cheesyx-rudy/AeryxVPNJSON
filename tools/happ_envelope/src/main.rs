@@ -154,6 +154,31 @@ fn headers_from_value(value: &Value) -> Vec<(String, String)> {
         .collect()
 }
 
+fn safe_metadata_value(key: &str, value: &str) -> String {
+    if !matches!(
+        key,
+        "support-url" | "profile-web-page-url" | "announce-url"
+    ) {
+        return value.to_string();
+    }
+
+    let Some((scheme, rest)) = value.trim().split_once("://") else {
+        return String::new();
+    };
+    if !matches!(scheme.to_ascii_lowercase().as_str(), "http" | "https") {
+        return String::new();
+    }
+    let authority = rest
+        .split(|c| matches!(c, '/' | '?' | '#'))
+        .next()
+        .unwrap_or("");
+    let host_port = authority.rsplit('@').next().unwrap_or("").trim();
+    if host_port.is_empty() || host_port.contains(char::is_whitespace) {
+        return String::new();
+    }
+    format!("{}://{}", scheme.to_ascii_lowercase(), host_port)
+}
+
 fn parse_response(value: &Value) -> Result<Value, String> {
     let url = string(value, "url", "");
     if url.is_empty() {
@@ -204,7 +229,10 @@ fn parse_response(value: &Value) -> Result<Value, String> {
     let mut metadata = Map::new();
     for key in SAFE_META_KEYS {
         if let Some(value) = parsed.meta.get(key) {
-            metadata.insert((*key).to_string(), Value::String(value.to_string()));
+            metadata.insert(
+                (*key).to_string(),
+                Value::String(safe_metadata_value(key, value)),
+            );
         }
     }
     if !parsed.routing.is_empty() || parsed.meta.routing().is_some() {
@@ -299,6 +327,7 @@ mod tests {
         .unwrap();
         assert!(result["content"].as_str().unwrap().starts_with("vless://"));
         assert_eq!(result["metadata"]["profile-title"], "Body title");
+        assert_eq!(result["metadata"]["support-url"], "https://example.com");
         assert!(!result["metadata"].to_string().contains("attacker.example"));
         assert!(!result["metadata"].to_string().contains("user:pass"));
     }
