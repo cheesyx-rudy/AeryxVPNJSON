@@ -29,6 +29,20 @@ class FakeResponse:
 
 
 class FetchTests(unittest.TestCase):
+    def test_transient_http_502_is_retried_and_recovers(self):
+        url = "https://panel.example/sub"
+        with patch("requests.Session.get", side_effect=[
+            FakeResponse(status_code=502, url=url),
+            FakeResponse(content=b"vless://11111111-1111-4111-8111-111111111111@node.example:443#recovered", url=url),
+        ]) as get:
+            with patch("time.sleep"):
+                result = Fetcher({"retries": 3}).fetch({"url": url})
+
+        self.assertEqual(get.call_count, 2)
+        self.assertEqual(result.status, "ok")
+        self.assertEqual(result.status_code, 200)
+        self.assertIn("recovered", result.content)
+
     def test_all_query_values_are_redacted(self):
         result=redact_url('https://example.test/sub?id=public&anything=SECRET&x=1#frag')
         self.assertNotIn('SECRET',result)
