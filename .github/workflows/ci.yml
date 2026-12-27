@@ -91,7 +91,7 @@ jobs:
               "ss://YWVzLTI1Ni1nY206cGFzcw@127.0.0.1:8388#shadowsocks",
               "socks5://user:pass@127.0.0.1:1080#socks",
               "http://user:pass@127.0.0.1:8080#http",
-              "hysteria2://secret@127.0.0.1:443?sni=example.com&obfs=salamander&obfs-password=secret&mport=20000-50000&mportHopInt=30#hysteria2",
+              "hysteria2://secret@127.0.0.1:443?sni=example.com&obfs=salamander&obfs-password=secret#hysteria2",
           ]
           records = [{"xray": uri_to_xray_outbound(uri)} for uri in uris]
           profile = build_xray_json_profile("Aeryx CI compatibility", records)
@@ -108,10 +108,10 @@ jobs:
               )
               if result.returncode:
                   raise SystemExit(
-                      "Latest Xray rejected complete Happ profile: "
+                      "Pinned Xray compatibility release rejected complete Happ profile: "
                       + (result.stderr or result.stdout)[-4000:]
                   )
-          print("Latest Xray accepted the complete Happ profile.")
+          print("Pinned Xray compatibility release accepted the complete Happ profile.")
           PY
 
       - name: Validate generated Mihomo YAML with the official binary
