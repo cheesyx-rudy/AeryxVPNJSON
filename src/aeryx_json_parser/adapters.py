@@ -770,8 +770,18 @@ def extract_xray_outbounds(text: str) -> list[dict[str, Any]]:
                         source_profile_remarks,
                         preserve_source_profile=preserve_source_profile,
                     )
+            # Xray profile sections other than the explicit outbounds array
+            # are not candidate proxy nodes. Inbounds also carry a "protocol"
+            # and "settings" pair (e.g. VLESS/SOCKS listeners), which otherwise
+            # look like proxy outbounds to the generic recursive walker.
+            ignored_sections = {
+                "outbounds", "inbounds", "routing", "settings",
+                "streamsettings", "tlssettings", "realitysettings",
+                "hysteriaSettings".lower(), "dns", "policy", "log", "api",
+                "stats", "observatory", "burstobservatory",
+            }
             for key, nested in value.items():
-                if key == "outbounds":
+                if str(key).lower() in ignored_sections:
                     continue
                 if isinstance(nested, (dict, list)):
                     walk(nested)
