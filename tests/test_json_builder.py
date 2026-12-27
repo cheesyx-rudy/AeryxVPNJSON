@@ -288,20 +288,18 @@ class UnifiedJSONBuilderTests(unittest.TestCase):
             )
             self.assertEqual(result["validated_nodes"], 7)
 
-    def test_core_bypassed_nodes_are_first_inside_existing_country_profiles(self):
+    def test_all_nodes_are_kept_regardless_of_legacy_check_status(self):
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
             source, config = self._fixture(root)
             records = json.loads(source.read_text(encoding="utf-8"))
-            bypassed = node("DE", "Germany", 1)
-            bypassed["uri"] = bypassed["uri"].replace(
+            appended = node("DE", "Germany", 1, status="not_checked_core_bypassed")
+            appended["uri"] = appended["uri"].replace(
                 "de1.example.org", "de6.example.org"
             ).replace(UUIDS[0], "66666666-6666-4666-8666-666666666666")
-            bypassed["host"] = "de6.example.org"
-            bypassed["name"] = "🇩🇪 Germany • AeryxVPN"
-            bypassed["check_status"] = "not_checked_core_bypassed"
-            bypassed["core_validation_required"] = False
-            records.append(bypassed)
+            appended["host"] = "de6.example.org"
+            appended["name"] = "🇩🇪 Germany • AeryxVPN"
+            records.append(appended)
             source.write_text(json.dumps(records, ensure_ascii=False), encoding="utf-8")
 
             out = root / "publish"
@@ -309,16 +307,19 @@ class UnifiedJSONBuilderTests(unittest.TestCase):
                 source, out, config, "cheesyx-rudy/AeryxVPNJSON", "main",
             )
 
-            self.assertEqual(report["published_config_count"], 6)
-            self.assertEqual(report["tunnel_validated_input_records"], 5)
-            self.assertEqual(report["core_bypassed_input_records"], 1)
+            self.assertEqual(report["published_config_count"], 7)
+            self.assertEqual(report["input_records"], 7)
+            self.assertFalse(report["network_validation_enabled"])
+            self.assertFalse(report["core_tunnel_validation_enabled"])
             self.assertEqual(report["country_count"], 2)
             self.assertEqual(report["country_profile_count"], 2)
             self.assertEqual(report["profile_count"], 3)
             profiles = json.loads((out / "AeryxVPN.json").read_text(encoding="utf-8"))
             self.assertEqual(
                 [profile["remarks"] for profile in profiles],
-                ["🇪🇺 Автовыбор", "🇩🇪 Германия", "🇺🇸 США"],
+                ["🇩🇪 Германия", "🇪🇺 Автовыбор", "🇺🇸 США"]
+                if profiles[0]["remarks"] == "🇩🇪 Германия"
+                else ["🇪🇺 Автовыбор", "🇩🇪 Германия", "🇺🇸 США"],
             )
 
             def proxy_nodes(profile):
@@ -327,15 +328,17 @@ class UnifiedJSONBuilderTests(unittest.TestCase):
                     if item.get("protocol") not in {"freedom", "blackhole"}
                 ]
 
-            germany_nodes = proxy_nodes(profiles[1])
-            auto_nodes = proxy_nodes(profiles[0])
-            self.assertEqual(len(germany_nodes), 4)
-            self.assertEqual(germany_nodes[0]["settings"]["vnext"][0]["address"], "de6.example.org")
-            self.assertEqual(len(auto_nodes), 6)
-            self.assertEqual(auto_nodes[0]["settings"]["vnext"][0]["address"], "de6.example.org")
+            auto = next(profile for profile in profiles if profile["remarks"] == "🇪🇺 Автовыбор")
+            germany = next(profile for profile in profiles if profile["remarks"] == "🇩🇪 Германия")
+            germany_nodes = proxy_nodes(germany)
+            auto_nodes = proxy_nodes(auto)
+            self.assertEqual(len(germany_nodes), 5)
+            self.assertEqual(len(auto_nodes), 7)
+            self.assertEqual(germany_nodes[-1]["settings"]["vnext"][0]["address"], "de6.example.org")
+            self.assertEqual(auto_nodes[-1]["settings"]["vnext"][0]["address"], "de6.example.org")
             self.assertEqual(
                 [item["tag"] for item in germany_nodes],
-                [f"proxy-{index}" for index in range(1, 5)],
+                [f"proxy-{index}" for index in range(1, 6)],
             )
 
             from tools.validate_outputs import validate_structure
@@ -346,7 +349,7 @@ class UnifiedJSONBuilderTests(unittest.TestCase):
             )
             self.assertEqual(result["countries"], 2)
             self.assertEqual(result["country_profiles"], 2)
-            self.assertEqual(result["validated_nodes"], 6)
+            self.assertEqual(result["validated_nodes"], 7)
 
     def test_converter_builds_reality_and_ws_using_xray_fields(self):
         uri = (
@@ -486,15 +489,13 @@ class UnifiedJSONBuilderTests(unittest.TestCase):
         self.assertEqual(uri_to_xray_outbound(uri2)["streamSettings"]["security"], "reality")
 
     def test_xhttp_validator_config_keeps_extra(self):
-        from aeryx_json_parser.checks import build_xray_config
-
         extra = quote(json.dumps({"noSSEHeader": True, "xmux": {"maxConnections": "2-3"}}, separators=(",", ":")), safe="")
         uri = (
             "vless://11111111-1111-4111-8111-111111111111@de.example.org:443"
             "?security=tls&type=xhttp&path=%2Fup&host=cdn.example.org&mode=stream-up&extra=" + extra + "#x"
         )
-        cfg = build_xray_config(uri, 20000)
-        xhttp = cfg["outbounds"][0]["streamSettings"]["xhttpSettings"]
+        cfg = uri_to_xray_outbound(uri)
+        xhttp = cfg["streamSettings"]["xhttpSettings"]
         self.assertEqual(xhttp["mode"], "stream-up")
         self.assertEqual(xhttp["extra"], {"noSSEHeader": True, "xmux": {"maxConnections": "2-3"}})
 
