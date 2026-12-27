@@ -423,9 +423,9 @@ def run_pipeline(config_path: Path=DEFAULT_CONFIG,sources_path: Path=DEFAULT_SOU
                     record["compatibility_note"] = fr.compatibility_note[:240]
                 if getattr(fr, "http_diagnostic", ""):
                     record["http_diagnostic"] = fr.http_diagnostic[:500]
-                if fr.error:
-                    record["error"]=fr.error[:300]
-                    fetch_errors+=1
+                if fr.error or fr.status != "ok":
+                    record["error"] = str(fr.error or fr.status)[:300]
+                    fetch_errors += 1
 
                 parse_error = ""
                 source_invalid = 0
@@ -791,7 +791,7 @@ def run_pipeline(config_path: Path=DEFAULT_CONFIG,sources_path: Path=DEFAULT_SOU
     metadata_lines = _subscription_metadata(cfg, len(candidate))
     effective_routing_link = routing_link if include_routing and routing_enabled else ""
     _write_subscription(candidate_path, candidate, effective_routing_link, metadata_lines)
-    safe = routing_ready and bool(candidate) and not invalid
+    safe = routing_ready and bool(candidate) and not invalid and fetch_errors == 0
     if safe:
         _write_subscription(final_path, candidate, effective_routing_link, metadata_lines)
         publish = {
@@ -807,6 +807,8 @@ def run_pipeline(config_path: Path=DEFAULT_CONFIG,sources_path: Path=DEFAULT_SOU
         }
         if not routing_ready:
             reason = "required Happ routing profile is missing or invalid"
+        elif fetch_errors:
+            reason = f"{fetch_errors} source(s) could not be fetched; no partial subscription was published"
         elif invalid:
             reason = f"{len(invalid)} extracted configuration(s) could not be represented; no partial subscription was published"
         else:
