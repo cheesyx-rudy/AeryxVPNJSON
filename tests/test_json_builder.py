@@ -92,7 +92,7 @@ class UnifiedJSONBuilderTests(unittest.TestCase):
             self.assertEqual(profiles[0]["remarks"], "🇪🇺 Автовыбор")
             self.assertEqual(
                 [profile["remarks"] for profile in profiles[1:]],
-                ["Германия", "США"],
+                ["🇩🇪 Германия", "🇺🇸 США"],
             )
             self.assertFalse((out / "index.json").exists())
             self.assertFalse((out / "countries").exists())
@@ -126,7 +126,7 @@ class UnifiedJSONBuilderTests(unittest.TestCase):
             self.assertEqual(profiles[0]["remarks"], "🇪🇺 Автовыбор")
             self.assertEqual(
                 [profile["remarks"] for profile in profiles[1:]],
-                ["Германия", "США"],
+                ["🇩🇪 Германия", "🇺🇸 США"],
             )
             self.assertTrue(report["balancing"]["global_auto_profile"])
 
@@ -140,14 +140,14 @@ class UnifiedJSONBuilderTests(unittest.TestCase):
             report = build_country_outputs(source, out, config, "owner/repo", "main")
             profiles = json.loads((out / "AeryxVPN.json").read_text(encoding="utf-8"))
             self.assertEqual(report["profile_count"], 2)
-            self.assertEqual([item["remarks"] for item in profiles], ["🇪🇺 Автовыбор", "Германия"])
+            self.assertEqual([item["remarks"] for item in profiles], ["🇪🇺 Автовыбор", "🇩🇪 Германия"])
 
     def test_country_profiles_are_separate_happ_list_rows(self):
         with tempfile.TemporaryDirectory() as td:
             out, _ = self._build(Path(td))
             profiles = json.loads((out / "AeryxVPN.json").read_text(encoding="utf-8"))
             by_name = {item["remarks"]: item for item in profiles}
-            self.assertEqual(set(by_name), {"Германия", "США", "🇪🇺 Автовыбор"})
+            self.assertEqual(set(by_name), {"🇩🇪 Германия", "🇺🇸 США", "🇪🇺 Автовыбор"})
             for profile in profiles:
                 self.assertIsNone(profile["meta"])
 
@@ -263,7 +263,7 @@ class UnifiedJSONBuilderTests(unittest.TestCase):
             out = root / "publish"
             report = build_country_outputs(source, out, config, "owner/repo", "main")
             profiles = json.loads((out / "AeryxVPN.json").read_text(encoding="utf-8"))
-            country_profile = next(profile for profile in profiles if profile["remarks"] == "Германия")
+            country_profile = next(profile for profile in profiles if profile["remarks"] == "🇩🇪 Германия")
             outbounds = [item for item in country_profile["outbounds"] if item.get("protocol") == "vless"]
             self.assertEqual(len(outbounds), 5)
             expanded_source_outbounds = outbounds[:3]
@@ -343,7 +343,7 @@ class UnifiedJSONBuilderTests(unittest.TestCase):
             profiles = json.loads((out / "AeryxVPN.json").read_text(encoding="utf-8"))
             self.assertEqual(
                 [profile["remarks"] for profile in profiles],
-                ["🇪🇺 Автовыбор", "Германия", "США"],
+                ["🇪🇺 Автовыбор", "🇩🇪 Германия", "🇺🇸 США"],
             )
 
             def proxy_nodes(profile):
@@ -353,7 +353,7 @@ class UnifiedJSONBuilderTests(unittest.TestCase):
                 ]
 
             auto = next(profile for profile in profiles if profile["remarks"] == "🇪🇺 Автовыбор")
-            germany = next(profile for profile in profiles if profile["remarks"] == "Германия")
+            germany = next(profile for profile in profiles if profile["remarks"] == "🇩🇪 Германия")
             germany_nodes = proxy_nodes(germany)
             auto_nodes = proxy_nodes(auto)
             self.assertEqual(len(germany_nodes), 5)
@@ -750,7 +750,7 @@ def test_complete_source_profile_is_appended_without_rewriting_outer_fields(tmp_
     report = build_country_outputs(source, out, config, "owner/repo", "main")
     profiles = json.loads((out / "AeryxVPN.json").read_text(encoding="utf-8"))
     expected_source_profile = dict(profile)
-    expected_source_profile["remarks"] = "Германия"
+    expected_source_profile["remarks"] = "🇩🇪 Германия"
     assert profiles[1] == expected_source_profile
     assert report["preserved_source_profile_count"] == 1
     assert report["preserved_source_outbound_count"] == 4
@@ -772,7 +772,7 @@ def test_complete_source_profile_is_appended_without_rewriting_outer_fields(tmp_
     assert auto_by_tag["fragment"]["settings"] == {
         "fragment": {"packets": "1-1", "length": "10-20", "interval": "10-20"}
     }
-    assert profiles[1]["remarks"] == "Германия"
+    assert profiles[1]["remarks"] == "🇩🇪 Германия"
     validate_xray_profile_outbound_dependencies(auto_profile)
     validate_xray_profile_outbound_dependencies(profiles[1])
 
@@ -807,7 +807,7 @@ def test_location_profiles_are_renamed_and_bs_labels_are_marked(tmp_path):
     assert report["profile_count"] == 2  # one global Auto + one complete source profile
     assert [profile["remarks"] for profile in profiles] == [
         "🇪🇺 Автовыбор",
-        "Германия • БС",
+        "🇩🇪 Германия • БС",
     ]
     auto_tags = [item["tag"] for item in profiles[0]["outbounds"] if item.get("protocol") == "vless"]
     assert auto_tags == ["proxy-1 • БС"]
