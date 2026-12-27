@@ -867,6 +867,42 @@ def test_uri_only_nodes_with_lte_labels_get_a_separate_lte_profile(tmp_path):
     assert lte_nodes[0]["tag"].endswith("• LTE")
 
 
+def test_source_profile_matching_uses_full_outbound_before_endpoint_identity():
+    base_settings = {
+        "address": "shared.example",
+        "port": 443,
+        "id": UUIDS[0],
+        "encryption": "none",
+    }
+    outbound_a = {
+        "tag": "same-endpoint-a",
+        "protocol": "vless",
+        "settings": dict(base_settings),
+        "streamSettings": {"sockopt": {"dialerProxy": "fragment"}},
+    }
+    outbound_b = {
+        "tag": "same-endpoint-b",
+        "protocol": "vless",
+        "settings": dict(base_settings),
+        "streamSettings": {"sockopt": {"dialerProxy": "proxy"}},
+    }
+    fragment = {"tag": "fragment", "protocol": "freedom", "settings": {}}
+    proxy = {"tag": "proxy", "protocol": "freedom", "settings": {"domainStrategy": "UseIPv4"}}
+    profile_a = {"remarks": "Repeated profile name", "outbounds": [outbound_a, fragment]}
+    profile_b = {"remarks": "Repeated profile name", "outbounds": [outbound_b, proxy]}
+
+    record = {"name": "Repeated profile name"}
+    matched = json_builder._find_source_profile_for_outbound(
+        record, outbound_b, [profile_a, profile_b]
+    )
+
+    assert matched is profile_b
+    dependencies = json_builder._source_profile_dependencies(
+        record, outbound_b, [profile_a, profile_b], {"direct", "block"}
+    )
+    assert dependencies == [proxy]
+
+
 def test_invalid_source_profile_does_not_abort_publish_and_only_dangling_node_is_omitted(tmp_path):
     case = UnifiedJSONBuilderTests()
     source, config = case._fixture(tmp_path)

@@ -89,37 +89,72 @@ def _source_outbound_identity(outbound: dict[str, Any]) -> tuple[str, ...]:
     return tuple(values)
 
 
+def _source_outbound_signature(outbound: dict[str, Any]) -> str:
+    """Compare complete expanded outbounds while ignoring their source-local tag."""
+    value = copy.deepcopy(outbound)
+    value.pop("tag", None)
+    return json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+
+
 def _find_source_profile_for_outbound(
     record: dict[str, Any],
     outbound: dict[str, Any],
     profiles: list[dict[str, Any]],
 ) -> dict[str, Any] | None:
-    """Match the parsed node back to the untouched complete source profile."""
+    """Match a parsed node to its source profile without confusing same-server endpoints."""
     identity = _source_outbound_identity(outbound)
     if not identity:
         return None
+    signature = _source_outbound_signature(outbound)
 
     source_name = str(record.get("name") or "").strip()
-    candidates = [
+    named_candidates = [
         profile for profile in profiles
         if source_name and str(profile.get("remarks") or profile.get("name") or "").strip() == source_name
     ]
-    if not candidates:
-        candidates = profiles
 
-    for profile in candidates:
-        source_outbounds = profile.get("outbounds")
-        if not isinstance(source_outbounds, list):
-            continue
-        for source_item in source_outbounds:
-            if not isinstance(source_item, dict):
+    def find_matches(candidates: list[dict[str, Any]], *, exact: bool) -> list[dict[str, Any]]:
+        matches: list[dict[str, Any]] = []
+        for profile in candidates:
+            source_outbounds = profile.get("outbounds")
+            if not isinstance(source_outbounds, list):
                 continue
-            try:
-                flattened = expand_xray_outbound_to_flat(source_item)
-            except (TypeError, ValueError, KeyError):
-                continue
-            if any(_source_outbound_identity(item) == identity for item in flattened):
-                return profile
+            matched = False
+            for source_item in source_outbounds:
+                if not isinstance(source_item, dict):
+                    continue
+                try:
+                    flattened = expand_xray_outbound_to_flat(source_item)
+                except (TypeError, ValueError, KeyError):
+                    continue
+                for item in flattened:
+                    if exact:
+                        matched = _source_outbound_signature(item) == signature
+                    else:
+                        matched = _source_outbound_identity(item) == identity
+                    if matched:
+                        break
+                if matched:
+                    break
+            if matched:
+                matches.append(profile)
+        return matches
+
+    # A full match includes stream settings and proxy-chain fields. Prefer it so
+    # identical server credentials in separate source profiles cannot cross-wire.
+    exact_matches = find_matches(named_candidates, exact=True) if named_candidates else []
+    if not exact_matches:
+        exact_matches = find_matches(profiles, exact=True)
+    if len(exact_matches) == 1:
+        return exact_matches[0]
+    if len(exact_matches) > 1:
+        return None
+
+    # Compatibility fallback for legacy transformations that alter harmless fields.
+    # Only use the weaker endpoint identity when it points to one unambiguous profile.
+    identity_candidates = find_matches(named_candidates or profiles, exact=False)
+    if len(identity_candidates) == 1:
+        return identity_candidates[0]
     return None
 
 
