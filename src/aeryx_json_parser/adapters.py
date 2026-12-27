@@ -280,186 +280,307 @@ def _singbox_outbound_to_uri(out: dict[str, Any]) -> str | None:
     return clash_proxy_to_uri(proxy)
 
 
+def _migrate_xray_stream_settings(outbound: dict[str, Any]) -> None:
+    """Apply non-lossy transport migrations required by current Xray-core."""
+    stream = outbound.get("streamSettings")
+    if not isinstance(stream, dict):
+        return
+    network = str(stream.get("network") or "").lower()
+    if network in {"ws", "websocket"}:
+        ws = stream.get("wsSettings")
+        if isinstance(ws, dict):
+            headers = ws.get("headers")
+            if isinstance(headers, dict):
+                host_key = next((key for key in headers if str(key).lower() == "host"), None)
+                if host_key is not None:
+                    if not ws.get("host"):
+                        ws["host"] = headers[host_key]
+                    headers.pop(host_key, None)
+                    if not headers:
+                        ws.pop("headers", None)
+
+
+def expand_xray_outbound_to_flat(outbound: dict[str, Any]) -> list[dict[str, Any]]:
+    """Convert legacy nested Xray outbounds to flat settings required by Xray 26.12.22+.
+
+    A legacy outbound with multiple endpoints/users becomes multiple independent
+    flat outbounds. Every endpoint/user combination is kept; unsupported or
+    incomplete structures raise instead of silently losing configurations.
+    """
+    if not isinstance(outbound, dict):
+        raise ValueError("Xray outbound must be an object")
+    protocol = str(outbound.get("protocol") or "").lower()
+    settings = outbound.get("settings")
+    if not isinstance(settings, dict):
+        raise ValueError(f"Xray {protocol or 'unknown'} outbound has no settings object")
+
+    if protocol in {"vless", "vmess"}:
+        legacy_servers = settings.get("vnext")
+        if legacy_servers is None:
+            flat = copy.deepcopy(outbound)
+            flat_settings = flat["settings"]
+            if not all(flat_settings.get(key) not in (None, "") for key in ("address", "port", "id")):
+                raise ValueError(f"Xray {protocol} flat settings require address, port and id")
+            if "vnext" in flat_settings:
+                raise ValueError(f"Xray {protocol} legacy vnext remains after migration")
+            _migrate_xray_stream_settings(flat)
+            return [flat]
+        if not isinstance(legacy_servers, list) or not legacy_servers:
+            raise ValueError(f"Xray {protocol} legacy vnext must be a non-empty array")
+        base = {key: copy.deepcopy(value) for key, value in settings.items() if key != "vnext"}
+        expanded: list[dict[str, Any]] = []
+        for server_index, server in enumerate(legacy_servers, start=1):
+            if not isinstance(server, dict):
+                raise ValueError(f"Xray {protocol} vnext entry {server_index} is not an object")
+            users = server.get("users")
+            if not isinstance(users, list) or not users:
+                raise ValueError(f"Xray {protocol} vnext entry {server_index} has no users")
+            for user_index, user in enumerate(users, start=1):
+                if not isinstance(user, dict):
+                    raise ValueError(
+                        f"Xray {protocol} vnext entry {server_index} user {user_index} is not an object"
+                    )
+                flat = copy.deepcopy(outbound)
+                new_settings = copy.deepcopy(base)
+                new_settings.update({key: copy.deepcopy(value) for key, value in server.items() if key != "users"})
+                new_settings.update(copy.deepcopy(user))
+                if not new_settings.get("address") or not new_settings.get("port") or not new_settings.get("id"):
+                    raise ValueError(
+                        f"Xray {protocol} vnext entry {server_index} user {user_index} "
+                        "is missing address, port or id"
+                    )
+                flat["settings"] = new_settings
+                _migrate_xray_stream_settings(flat)
+                expanded.append(flat)
+        return expanded
+
+    if protocol in {"trojan", "shadowsocks", "socks", "http"}:
+        legacy_servers = settings.get("servers")
+        if legacy_servers is None:
+            flat = copy.deepcopy(outbound)
+            flat_settings = flat["settings"]
+            if not all(flat_settings.get(key) not in (None, "") for key in ("address", "port")):
+                raise ValueError(f"Xray {protocol} flat settings require address and port")
+            if protocol == "trojan" and not flat_settings.get("password"):
+                raise ValueError("Xray Trojan flat settings require password")
+            if protocol == "shadowsocks" and not all(flat_settings.get(key) for key in ("method", "password")):
+                raise ValueError("Xray Shadowsocks flat settings require method and password")
+            _migrate_xray_stream_settings(flat)
+            return [flat]
+        if not isinstance(legacy_servers, list) or not legacy_servers:
+            raise ValueError(f"Xray {protocol} legacy servers must be a non-empty array")
+        base = {key: copy.deepcopy(value) for key, value in settings.items() if key != "servers"}
+        expanded: list[dict[str, Any]] = []
+        for server_index, server in enumerate(legacy_servers, start=1):
+            if not isinstance(server, dict):
+                raise ValueError(f"Xray {protocol} server entry {server_index} is not an object")
+            users = server.get("users")
+            endpoint_users = users if isinstance(users, list) and users else [None]
+            for user_index, user in enumerate(endpoint_users, start=1):
+                if user is not None and not isinstance(user, dict):
+                    raise ValueError(
+                        f"Xray {protocol} server entry {server_index} user {user_index} is not an object"
+                    )
+                flat = copy.deepcopy(outbound)
+                new_settings = copy.deepcopy(base)
+                new_settings.update({key: copy.deepcopy(value) for key, value in server.items() if key != "users"})
+                if user is not None:
+                    new_settings.update(copy.deepcopy(user))
+                if not new_settings.get("address") or not new_settings.get("port"):
+                    raise ValueError(
+                        f"Xray {protocol} server entry {server_index} user {user_index} "
+                        "is missing address or port"
+                    )
+                if protocol == "trojan" and not new_settings.get("password"):
+                    raise ValueError("Xray Trojan server has no password")
+                if protocol == "shadowsocks" and not all(new_settings.get(key) for key in ("method", "password")):
+                    raise ValueError("Xray Shadowsocks server has no method/password")
+                flat["settings"] = new_settings
+                _migrate_xray_stream_settings(flat)
+                expanded.append(flat)
+        return expanded
+
+    raise ValueError(f"Unsupported Xray outbound protocol: {protocol or 'unknown'}")
+
+
 def _xray_outbound_to_uri(out: dict[str, Any]) -> str | None:
-    """Convert common Xray JSON outbound objects to share links without panel-specific assumptions."""
-    if not isinstance(out,dict): return None
-    protocol=str(out.get("protocol") or "").lower()
-    if protocol not in {"vless","vmess","trojan","shadowsocks","socks","http"}: return None
-    settings=out.get("settings") or {}; stream=out.get("streamSettings") or {}
-    if not isinstance(settings,dict) or not isinstance(stream,dict): return None
-    name=str(out.get("tag") or protocol)
-    host=""; port=0; user={}
-    if protocol in {"vless","vmess"}:
-        vnext=settings.get("vnext") or []
-        if not vnext or not isinstance(vnext[0],dict): return None
-        host=str(vnext[0].get("address") or ""); port=int(vnext[0].get("port") or 0)
-        users=vnext[0].get("users") or []
-        if not users or not isinstance(users[0],dict): return None
-        user=users[0]
-    else:
-        servers=settings.get("servers") or []
-        if not servers or not isinstance(servers[0],dict): return None
-        server=servers[0]; host=str(server.get("address") or ""); port=int(server.get("port") or 0)
-        nested_users=server.get("users") or []
-        user=nested_users[0] if protocol in {"socks","http"} and nested_users and isinstance(nested_users[0],dict) else server
-    if not host or not (1<=port<=65535): return None
-    tls_settings=stream.get("tlsSettings") or {}; reality=stream.get("realitySettings") or {}
-    security=str(stream.get("security") or "none").lower()
-    network=str(stream.get("network") or "tcp").lower()
-    query={"type":network}
-    if security in {"tls","reality"}:
-        query["security"]=security
-        if security=="tls":
-            if tls_settings.get("serverName"): query["sni"]=tls_settings["serverName"]
-            if tls_settings.get("fingerprint"): query["fp"]=tls_settings["fingerprint"]
-            if tls_settings.get("alpn"): query["alpn"]=tls_settings["alpn"]
-            if tls_settings.get("allowInsecure"): query["allowInsecure"]="1"
-        if security=="reality":
-            if reality.get("serverName"): query["sni"]=reality["serverName"]
-            if reality.get("fingerprint"): query["fp"]=reality["fingerprint"]
-            if reality.get("publicKey"): query["pbk"]=reality["publicKey"]
-            if reality.get("shortId"): query["sid"]=reality["shortId"]
-    else: query["security"]="none"
-    if network=="ws":
-        ws=stream.get("wsSettings") or {}; headers=ws.get("headers") or {}
-        query["path"]=ws.get("path") or "/"
-        if headers.get("Host"): query["host"]=headers["Host"]
-    elif network=="grpc":
-        grpc=stream.get("grpcSettings") or {}
-        query["serviceName"]=grpc.get("serviceName") or ""
-        if grpc.get("authority"): query["authority"]=grpc["authority"]
-    elif network=="http":
-        opts=stream.get("httpSettings") or {}; query["path"]=opts.get("path") or "/"
-        hosts=opts.get("host") or []
-        if hosts: query["host"]=hosts[0] if isinstance(hosts,list) else hosts
-    elif network in {"httpupgrade","xhttp"}:
-        opts=stream.get("httpupgradeSettings" if network=="httpupgrade" else "xhttpSettings") or {}
-        query["path"]=opts.get("path") or "/"
-        if opts.get("host"): query["host"]=opts["host"]
-        if network=="xhttp" and opts.get("mode"): query["mode"]=opts["mode"]
-        if network=="xhttp":
-            # Every XHTTP tuning knob must survive the round trip, otherwise the
-            # rebuilt outbound silently diverges from the source config.
-            extra=dict(opts.get("extra") or {}) if isinstance(opts.get("extra"),dict) else {}
-            for key in LEGACY_XHTTP_EXTRA_KEYS:
-                if key in opts and key not in extra: extra[key]=opts[key]
-            if extra:
-                query["extra"]=json.dumps(extra,separators=(",",":"),ensure_ascii=False)
-    elif network not in {"tcp","http","kcp"}:
-        # A transport with no share-link mapping must not silently turn into TCP.
+    """Convert one flat or legacy Xray outbound into a share URI for indexing/conversion."""
+    if not isinstance(out, dict):
         return None
-    hp=_hostport(host,port)
-    if protocol=="vless":
-        uid=str(user.get("id") or "")
-        if not uid: return None
-        if user.get("flow"): query["flow"]=user["flow"]
-        query["encryption"]=str(user.get("encryption") or "none")
+    protocol = str(out.get("protocol") or "").lower()
+    if protocol not in {"vless", "vmess", "trojan", "shadowsocks", "socks", "http"}:
+        return None
+    try:
+        flat_items = expand_xray_outbound_to_flat(out)
+    except Exception:
+        return None
+    if len(flat_items) != 1:
+        return None
+    flat = flat_items[0]
+    settings = flat.get("settings") or {}
+    stream = flat.get("streamSettings") or {}
+    if not isinstance(settings, dict) or not isinstance(stream, dict):
+        return None
+
+    name = str(flat.get("tag") or protocol)
+    host = str(settings.get("address") or "")
+    try:
+        port = int(settings.get("port") or 0)
+    except (TypeError, ValueError):
+        return None
+    if not host or not (1 <= port <= 65535):
+        return None
+
+    tls_settings = stream.get("tlsSettings") or {}
+    reality = stream.get("realitySettings") or {}
+    security = str(stream.get("security") or "none").lower()
+    network = str(stream.get("network") or "tcp").lower()
+    query: dict[str, Any] = {"type": network}
+    if security in {"tls", "reality"}:
+        query["security"] = security
+        if security == "tls":
+            if tls_settings.get("serverName"):
+                query["sni"] = tls_settings["serverName"]
+            if tls_settings.get("fingerprint"):
+                query["fp"] = tls_settings["fingerprint"]
+            if tls_settings.get("alpn"):
+                query["alpn"] = tls_settings["alpn"]
+            if tls_settings.get("allowInsecure"):
+                query["allowInsecure"] = "1"
+        else:
+            if reality.get("serverName"):
+                query["sni"] = reality["serverName"]
+            if reality.get("fingerprint"):
+                query["fp"] = reality["fingerprint"]
+            if reality.get("publicKey"):
+                query["pbk"] = reality["publicKey"]
+            if reality.get("shortId"):
+                query["sid"] = reality["shortId"]
+            if reality.get("spiderX"):
+                query["spx"] = reality["spiderX"]
+    else:
+        query["security"] = "none"
+
+    if network == "ws":
+        ws = stream.get("wsSettings") or {}
+        headers = ws.get("headers") or {}
+        query["path"] = ws.get("path") or "/"
+        if ws.get("host"):
+            query["host"] = ws["host"]
+        elif headers.get("Host") or headers.get("host"):
+            query["host"] = headers.get("Host") or headers.get("host")
+    elif network == "grpc":
+        grpc = stream.get("grpcSettings") or {}
+        query["serviceName"] = grpc.get("serviceName") or ""
+        if grpc.get("authority"):
+            query["authority"] = grpc["authority"]
+    elif network == "http":
+        opts = stream.get("httpSettings") or {}
+        query["path"] = opts.get("path") or "/"
+        hosts = opts.get("host") or []
+        if hosts:
+            query["host"] = hosts[0] if isinstance(hosts, list) else hosts
+    elif network in {"httpupgrade", "xhttp"}:
+        opts = stream.get("httpupgradeSettings" if network == "httpupgrade" else "xhttpSettings") or {}
+        query["path"] = opts.get("path") or "/"
+        if opts.get("host"):
+            query["host"] = opts["host"]
+        if network == "xhttp" and opts.get("mode"):
+            query["mode"] = opts["mode"]
+        if network == "xhttp":
+            extra = dict(opts.get("extra") or {}) if isinstance(opts.get("extra"), dict) else {}
+            for key in LEGACY_XHTTP_EXTRA_KEYS:
+                if key in opts and key not in extra:
+                    extra[key] = opts[key]
+            if extra:
+                query["extra"] = json.dumps(extra, separators=(",", ":"), ensure_ascii=False)
+    elif network not in {"tcp", "raw", "kcp"}:
+        return None
+
+    hp = _hostport(host, port)
+    if protocol == "vless":
+        uid = str(settings.get("id") or "")
+        if not uid:
+            return None
+        if settings.get("flow"):
+            query["flow"] = settings["flow"]
+        query["encryption"] = str(settings.get("encryption") or "none")
         return f"vless://{_q(uid)}@{hp}?{_query(query)}#{_q(name)}"
-    if protocol=="vmess":
-        # VMess carries transport details inside its JSON payload under net/host/path
-        # (plus optional `mode`/`extra` for XHTTP). Read them from streamSettings
-        # explicitly, otherwise VMess+XHTTP silently degrades to path "/" with no
-        # mode/extra.
-        vmess_host=""; vmess_path="/"; vmess_mode=""; vmess_extra: dict[str, Any] = {}
-        if network=="ws":
-            vmess_host=str((stream.get("wsSettings") or {}).get("headers",{}).get("Host") or "")
-            vmess_path=str((stream.get("wsSettings") or {}).get("path") or "/")
-        elif network=="grpc":
-            vmess_path=str((stream.get("grpcSettings") or {}).get("serviceName") or "")
-        elif network in {"httpupgrade","xhttp"}:
-            opts=stream.get("httpupgradeSettings" if network=="httpupgrade" else "xhttpSettings") or {}
-            vmess_host=str(opts.get("host") or "")
-            vmess_path=str(opts.get("path") or "/")
-            if network=="xhttp":
-                vmess_mode=str(opts.get("mode") or "")
-                if isinstance(opts.get("extra"),dict): vmess_extra=dict(opts["extra"])
-                for key in LEGACY_XHTTP_EXTRA_KEYS:
-                    if key in opts and key not in vmess_extra: vmess_extra[key]=opts[key]
-        payload={"v":"2","ps":name,"add":host,"port":str(port),"id":str(user.get("id") or ""),
-                 "aid":str(user.get("alterId") or 0),"scy":str(user.get("security") or "auto"),"net":network,"type":"none",
-                 "host":vmess_host,"path":vmess_path,
-                 "tls":"tls" if security=="tls" else "","sni":str(query.get("sni") or ""),"fp":str(query.get("fp") or ""),
-                 "type":str((stream.get("kcpSettings") or {}).get("header",{}).get("type") or "none"),
-                 "seed":str((stream.get("kcpSettings") or {}).get("seed") or "")}
-        if vmess_mode: payload["mode"]=vmess_mode
-        if vmess_extra: payload["extra"]=json.dumps(vmess_extra,separators=(",",":"),ensure_ascii=False)
-        if not payload["id"]: return None
-        return "vmess://"+base64.b64encode(json.dumps(payload,separators=(",",":"),ensure_ascii=False).encode()).decode().rstrip("=")
-    if protocol=="trojan":
-        password=str(user.get("password") or "")
-        if not password: return None
-        query["security"]=security if security in {"tls","reality"} else "tls"
+
+    if protocol == "vmess":
+        vmess_host = ""
+        vmess_path = "/"
+        vmess_mode = ""
+        vmess_extra: dict[str, Any] = {}
+        if network == "ws":
+            ws = stream.get("wsSettings") or {}
+            vmess_host = str(ws.get("host") or (ws.get("headers") or {}).get("Host") or "")
+            vmess_path = str(ws.get("path") or "/")
+        elif network == "grpc":
+            vmess_path = str((stream.get("grpcSettings") or {}).get("serviceName") or "")
+        elif network in {"httpupgrade", "xhttp"}:
+            opts = stream.get("httpupgradeSettings" if network == "httpupgrade" else "xhttpSettings") or {}
+            vmess_host = str(opts.get("host") or "")
+            vmess_path = str(opts.get("path") or "/")
+            if network == "xhttp":
+                vmess_mode = str(opts.get("mode") or "")
+                if isinstance(opts.get("extra"), dict):
+                    vmess_extra = dict(opts["extra"])
+        payload = {
+            "v": "2", "ps": name, "add": host, "port": str(port),
+            "id": str(settings.get("id") or ""),
+            "aid": "0",
+            "scy": str(settings.get("security") or "auto"),
+            "net": network, "type": "none", "host": vmess_host,
+            "path": vmess_path,
+            "tls": "tls" if security == "tls" else "",
+            "sni": str(query.get("sni") or ""),
+            "fp": str(query.get("fp") or ""),
+        }
+        if vmess_mode:
+            payload["mode"] = vmess_mode
+        if vmess_extra:
+            payload["extra"] = json.dumps(vmess_extra, separators=(",", ":"), ensure_ascii=False)
+        if not payload["id"]:
+            return None
+        return "vmess://" + base64.b64encode(json.dumps(payload, separators=(",", ":"), ensure_ascii=False).encode()).decode().rstrip("=")
+
+    if protocol == "trojan":
+        password = str(settings.get("password") or "")
+        if not password:
+            return None
+        query["security"] = security if security in {"tls", "reality"} else "tls"
         return f"trojan://{_q(password)}@{hp}?{_query(query)}#{_q(name)}"
-    if protocol=="shadowsocks":
-        method=str(user.get("method") or ""); password=str(user.get("password") or "")
-        if not method or not password: return None
-        token=base64.urlsafe_b64encode(f"{method}:{password}".encode()).decode().rstrip("=")
+
+    if protocol == "shadowsocks":
+        method, password = str(settings.get("method") or ""), str(settings.get("password") or "")
+        if not method or not password:
+            return None
+        token = base64.urlsafe_b64encode(f"{method}:{password}".encode()).decode().rstrip("=")
         return f"ss://{token}@{hp}#{_q(name)}"
-    if protocol in {"socks","http"}:
-        username=str(user.get("user") or user.get("username") or ""); password=str(user.get("pass") or user.get("password") or "")
-        auth=f"{_q(username)}:{_q(password)}@" if username else ""
-        scheme="socks5" if protocol=="socks" else "https" if security=="tls" else "http"
+
+    if protocol in {"socks", "http"}:
+        username = str(settings.get("user") or "")
+        password = str(settings.get("pass") or "")
+        auth = f"{_q(username)}:{_q(password)}@" if username else ""
+        scheme = "socks5" if protocol == "socks" else "https" if security == "tls" else "http"
         return f"{scheme}://{auth}{hp}#{_q(name)}"
     return None
 
 
-def _sip008_to_uri(item: dict[str, Any]) -> str | None:
-    server=str(item.get("server") or item.get("address") or "")
-    port=item.get("server_port") or item.get("server-port") or item.get("port")
-    method=str(item.get("method") or item.get("cipher") or "")
-    password=str(item.get("password") or "")
-    name=str(item.get("remarks") or item.get("name") or item.get("tag") or f"ss-{server}:{port}")
-    if not server or not method or not password: return None
-    try: p=int(port)
-    except (TypeError,ValueError): return None
-    if not 1<=p<=65535: return None
-    return clash_proxy_to_uri({"type":"ss","server":server,"port":p,"cipher":method,"password":password,
-                               "name":name,"plugin":item.get("plugin"),"plugin-opts":item.get("plugin_opts") or item.get("plugin-opts")})
-
-
 def _xray_outbound_to_uris(out: dict[str, Any]) -> list[str]:
     """Expand every endpoint/user combination for the secondary Mihomo format."""
-    if not isinstance(out, dict):
-        raise ValueError("Xray outbound must be an object")
-    protocol = str(out.get("protocol") or "").lower()
-    settings = out.get("settings")
-    if not isinstance(settings, dict):
-        raise ValueError("Xray outbound settings must be an object")
-
-    endpoint_key = "vnext" if protocol in {"vless", "vmess"} else "servers"
-    endpoints = settings.get(endpoint_key)
-    if not isinstance(endpoints, list) or not endpoints:
-        uri = _xray_outbound_to_uri(out)
+    uris: list[str] = []
+    for flat in expand_xray_outbound_to_flat(out):
+        uri = _xray_outbound_to_uri(flat)
         if not uri:
-            raise ValueError(f"Xray {protocol} outbound cannot be converted to a share URI")
-        return [uri]
+            raise ValueError(
+                f"Xray {str(out.get('protocol') or 'unknown')} outbound cannot be represented for Mihomo"
+            )
+        uris.append(uri)
+    return uris
 
-    links: list[str] = []
-    for endpoint_index, endpoint in enumerate(endpoints, start=1):
-        if not isinstance(endpoint, dict):
-            raise ValueError(f"Xray {protocol} endpoint {endpoint_index} is not an object")
-        users = endpoint.get("users")
-        endpoint_users = users if isinstance(users, list) and users else [None]
-        for user_index, user in enumerate(endpoint_users, start=1):
-            if user is not None and not isinstance(user, dict):
-                raise ValueError(
-                    f"Xray {protocol} endpoint {endpoint_index} user {user_index} is not an object"
-                )
-            clone = copy.deepcopy(out)
-            clone_settings = copy.deepcopy(settings)
-            clone_endpoint = copy.deepcopy(endpoint)
-            if user is not None:
-                clone_endpoint["users"] = [user]
-            clone_settings[endpoint_key] = [clone_endpoint]
-            clone["settings"] = clone_settings
-            uri = _xray_outbound_to_uri(clone)
-            if not uri:
-                raise ValueError(
-                    f"Xray {protocol} endpoint {endpoint_index} user {user_index} "
-                    "cannot be converted to a Mihomo-compatible share URI"
-                )
-            links.append(uri)
-    return links
+
 
 _XRAY_NON_PROXY_PROTOCOLS = {
     "freedom", "blackhole", "dns", "loopback", "api", "observatory",
@@ -468,13 +589,7 @@ _XRAY_NON_PROXY_PROTOCOLS = {
 
 
 def extract_xray_outbounds(text: str) -> list[dict[str, Any]]:
-    """Extract original Xray proxy outbounds without normalizing their contents.
-
-    The output Happ profiles use the project's standard inbound/routing shell, but
-    each supported source outbound is carried forward as-is (except its profile tag
-    and a few template-required defaults added later). Unsupported proxy protocols
-    fail the source conversion rather than being silently dropped.
-    """
+    """Extract and migrate Xray JSON outbounds to the current flat schema."""
     try:
         import yaml
         root = yaml.safe_load(text)
@@ -492,16 +607,14 @@ def extract_xray_outbounds(text: str) -> list[dict[str, Any]]:
             return
         if protocol not in supported:
             raise ValueError(f"Unsupported Xray outbound protocol: {protocol}")
-        if not isinstance(value.get("settings"), dict):
-            raise ValueError(f"Xray {protocol} outbound has no settings object")
-        # A share URI is needed for the pipeline's existing label/report path only.
-        # The final Happ JSON uses the untouched source outbound below.
-        if not _xray_outbound_to_uri(value):
-            raise ValueError(f"Xray {protocol} outbound cannot be represented as a supported node")
-        preserved = copy.deepcopy(value)
-        if source_profile_remarks:
-            preserved["_aeryx_source_profile_remarks"] = source_profile_remarks
-        outbounds.append(preserved)
+        for flat in expand_xray_outbound_to_flat(value):
+            if not _xray_outbound_to_uri(flat):
+                raise ValueError(
+                    f"Xray {protocol} outbound cannot be represented for indexing/conversion"
+                )
+            if source_profile_remarks:
+                flat["_aeryx_source_profile_remarks"] = source_profile_remarks
+            outbounds.append(flat)
 
     def walk(value: Any) -> None:
         if isinstance(value, dict):
@@ -526,6 +639,7 @@ def extract_xray_outbounds(text: str) -> list[dict[str, Any]]:
 
     walk(root)
     return outbounds
+
 
 
 def extract_structured_nodes(text: str) -> tuple[list[str], list[dict[str, Any]], list[dict[str, Any]]]:
