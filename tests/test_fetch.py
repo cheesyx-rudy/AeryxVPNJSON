@@ -163,19 +163,27 @@ class FetchTests(unittest.TestCase):
         sent = get.call_args.kwargs["headers"]
         self.assertEqual(sent["X-HWID"], "0123456789abcdef")
         self.assertEqual(sent["X-Device-Model"], "Configured device")
-        self.assertEqual(sent["X-Device-OS"], "Android")
+        self.assertEqual(sent["X-Device-OS"], "iOS")
 
-    def test_happ_user_agent_version_and_suffix_can_be_configured(self):
-        from datetime import datetime, timezone
+    def test_happ_user_agent_matches_supplied_parser_and_supports_override(self):
         from aeryx_json_parser.happ_compat import build_happ_user_agent
 
-        odd = datetime(2026, 12, 27, tzinfo=timezone.utc)
-        even = datetime(2026, 12, 26, tzinfo=timezone.utc)
-        self.assertTrue(build_happ_user_agent({}, now=odd).endswith("3547"))
-        self.assertTrue(build_happ_user_agent({}, now=even).endswith("3647"))
         self.assertEqual(
-            build_happ_user_agent({"app_version": "4.14.0", "user_agent_suffix": "custom"}),
-            "Happ/4.14.0/Android/custom",
+            build_happ_user_agent({}),
+            "Happ/4.4.1/ios CFNetwork/3860.300.31 Darwin/24.3.0",
+        )
+        self.assertEqual(
+            build_happ_user_agent({
+                "platform": "Android",
+                "app_version": "4.4.1",
+                "os_version": "15",
+                "device_model": "Test phone",
+            }),
+            "Happ/4.4.1/android Dalvik/2.1.0 (Linux; U; Android 15; Test phone)",
+        )
+        self.assertEqual(
+            build_happ_user_agent({"user_agent": "CustomClient/9.0"}),
+            "CustomClient/9.0",
         )
 
     def test_happ_add_deeplink_is_resolved_before_http_fetch(self):
@@ -197,19 +205,20 @@ class FetchTests(unittest.TestCase):
 
         self.assertEqual(get.call_count, 1)
         self.assertEqual(result.status, "ok")
-        self.assertEqual(result.client_profile, "happ-android")
+        self.assertEqual(result.client_profile, "happ-ios")
         sent = get.call_args.kwargs["headers"]
-        self.assertRegex(
-            sent.get("User-agent", sent.get("User-Agent")),
-            r"^Happ/4\.13\.0/Android/17957588301671773[56]47$",
+        self.assertEqual(
+            sent["User-Agent"],
+            "Happ/4.4.1/ios CFNetwork/3860.300.31 Darwin/24.3.0",
         )
-        self.assertEqual(sent["Connection"], "close")
-        self.assertEqual(sent["Accept-Encoding"], "gzip")
-        self.assertEqual(sent["X-Device-Locale"], "ru")
-        self.assertEqual(sent["X-Device-OS"], "Android")
-        self.assertEqual(sent["X-Ver-OS"], "16")
-        self.assertIn("X-Device-model", sent)
-        self.assertNotIn("X-HWID", sent)
+        self.assertRegex(
+            sent["X-HWID"],
+            r"^[A-F0-9]{8}-[A-F0-9]{4}-4[A-F0-9]{3}-8[A-F0-9]{3}-[A-F0-9]{12}$",
+        )
+        self.assertEqual(sent["X-Device-OS"], "iOS")
+        self.assertEqual(sent["X-Ver-OS"], "18.3")
+        self.assertEqual(sent["X-Device-Model"], "iPhone 16 Pro Max")
+        self.assertEqual(sent["Accept"], "*/*")
 
     def test_explicit_source_headers_override_shared_happ_profile(self):
         url = "https://panel.example/subscription"
@@ -239,17 +248,20 @@ class FetchTests(unittest.TestCase):
         self.assertEqual(result.status, "ok")
         sent = get.call_args.kwargs["headers"]
         self.assertEqual(sent["X-HWID"], "0123456789abcdef")
-        self.assertEqual(sent["X-Device-OS"], "Android")
-        self.assertEqual(sent["X-Ver-OS"], "16")
+        self.assertEqual(sent["X-Device-OS"], "iOS")
+        self.assertEqual(sent["X-Ver-OS"], "18.3")
 
-    def test_invalid_hwid_is_never_sent_as_a_device_identifier(self):
+    def test_invalid_hwid_falls_back_to_generated_uuid(self):
         url = "https://panel.example/subscription"
-        with patch.dict(os.environ, {"HAPP_HWID": "not-a-real-android-id"}):
+        with patch.dict(os.environ, {"HAPP_HWID": "invalid HWID"}):
             with patch("requests.Session.get", return_value=FakeResponse(url=url)) as get:
                 Fetcher({"retries": 0}).fetch({"name": "source", "url": url})
         sent = get.call_args.kwargs["headers"]
-        self.assertNotIn("X-HWID", sent)
-        self.assertEqual(sent["X-Device-OS"], "Android")
+        self.assertRegex(
+            sent["X-HWID"],
+            r"^[A-F0-9]{8}-[A-F0-9]{4}-4[A-F0-9]{3}-8[A-F0-9]{3}-[A-F0-9]{12}$",
+        )
+        self.assertEqual(sent["X-Device-OS"], "iOS")
 
     def test_happ_profile_resolves_source_url_from_github_secret(self):
         url = "https://panel.example/subscription?token=hidden-value"
@@ -258,7 +270,7 @@ class FetchTests(unittest.TestCase):
                 result = Fetcher({"retries": 0}).fetch({"name": "source", "url": "${WEP_SOURCE_URL}"})
 
         self.assertEqual(get.call_count, 1)
-        self.assertEqual(result.client_profile, "happ-android")
+        self.assertEqual(result.client_profile, "happ-ios")
         self.assertEqual(result.status, "ok")
         self.assertNotIn("hidden-value", result.url)
         self.assertNotIn("hidden-value", result.final_url)
@@ -270,7 +282,7 @@ class FetchTests(unittest.TestCase):
 
         self.assertEqual(get.call_count, 1)
         self.assertEqual(result.status, "ok")
-        self.assertEqual(result.client_profile, "happ-android")
+        self.assertEqual(result.client_profile, "happ-ios")
 
     def test_moshub_raw_url_uses_gitlab_api_after_http_403(self):
         source_url = "https://hub.mos.ru/team/project/-/raw/main/subscriptions/list.txt"
@@ -348,7 +360,7 @@ class FetchTests(unittest.TestCase):
 
         self.assertEqual(get.call_count, 1)
         self.assertEqual(result.status_code, 403)
-        self.assertEqual(result.client_profile, "happ-android")
+        self.assertEqual(result.client_profile, "happ-ios")
 
     def test_moshub_fallback_is_only_triggered_for_http_403(self):
         source_url = "https://hub.mos.ru/team/project/-/raw/main/sub.txt"
@@ -357,7 +369,7 @@ class FetchTests(unittest.TestCase):
 
         self.assertEqual(get.call_count, 1)
         self.assertEqual(result.status_code, 404)
-        self.assertEqual(result.client_profile, "happ-android")
+        self.assertEqual(result.client_profile, "happ-ios")
 
     def test_http_403_response_diagnostic_classifies_cloudflare_without_logging_body(self):
         source_url = "https://hub.mos.ru/team/project/-/raw/main/subscription.txt"
