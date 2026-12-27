@@ -141,6 +141,24 @@ def test_xray_reality_and_xhttp_settings_remain_unchanged() -> None:
     assert raw[0]["streamSettings"]["xhttpSettings"]["extra"]["noSSEHeader"] is True
 
 
+def test_happ_profile_remarks_are_carried_as_separate_grouping_metadata() -> None:
+    remarks = "🇩🇪 Германия"
+    original = _vless_outbound(
+        "one.example.org",
+        [{"id": UUID_A, "encryption": "none"}],
+    )
+    source = [{"remarks": remarks, "outbounds": [original]}]
+
+    links, providers, raw = extract_structured_nodes(json.dumps(source))
+
+    assert links == []
+    assert providers == []
+    assert len(raw) == 1
+    assert raw[0]["_aeryx_source_profile_remarks"] == remarks
+    raw[0].pop("_aeryx_source_profile_remarks")
+    assert raw[0] == original
+
+
 def test_malformed_non_proxy_outbound_does_not_create_a_phantom_proxy() -> None:
     document = {
         "outbounds": [
