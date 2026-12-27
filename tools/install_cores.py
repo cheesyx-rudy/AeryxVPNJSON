@@ -508,9 +508,9 @@ def main() -> None:
     if missing:
         details = "; ".join(failures) if failures else "no additional download diagnostics"
         raise SystemExit(
-            "Required official core binary/binaries missing or empty: "
+            "Required official Xray/Mihomo binary/binaries missing or empty: "
             + ", ".join(missing)
-            + ". Stopping before parsing; Xray and Mihomo are required. "
+            + ". Stopping before parsing; the latest Xray and Mihomo binaries are required. "
             + details
         )
     if failures:
