@@ -194,7 +194,6 @@ def _build_country_outputs_in_place(
     repository: str = "",
     branch: str = "main",
     generated_at: datetime | None = None,
-    xray_binary: str | Path | None = None,
 ) -> dict[str, Any]:
     """Build one Xray JSON array and metadata/report sidecars in a staging directory."""
     cfg = _load_config(config_path)
@@ -370,7 +369,7 @@ def _build_country_outputs_in_place(
         "balancing": balancing,
         "note": (
             "All input records were converted; no deduplication or network reachability checks were performed. "
-            "The publishing workflow validates the complete profile array with official Xray-core."
+            "The publishing workflow validates the complete profile array with official Xray-core. The profile routing is self-contained and does not require external GeoSite/GeoIP files."
         ),
     }
     _write_json(outdir / "build-report.json", report)
@@ -399,7 +398,6 @@ def build_country_outputs(
         report = _build_country_outputs_in_place(
             input_path=input_path, output_dir=staging, config_path=config_path,
             repository=repository, branch=branch, generated_at=generated_at,
-            xray_binary=xray_binary,
         )
         if backup.exists():
             shutil.rmtree(backup) if backup.is_dir() else backup.unlink()
@@ -428,12 +426,10 @@ def main() -> int:
     parser.add_argument("--output", type=Path, default=DEFAULT_OUTPUT)
     parser.add_argument("--repository", default="", help="GitHub owner/repo for raw subscription URL metadata")
     parser.add_argument("--branch", default="main")
-    parser.add_argument("--xray", default=None, help="official Xray-core binary; prevalidates each node before publishing")
     args = parser.parse_args()
     try:
         report = build_country_outputs(
             args.input, args.output, args.config, args.repository, args.branch,
-            xray_binary=args.xray,
         )
     except Exception as exc:
         print(json.dumps({"status": "safety_stop", "error_type": type(exc).__name__, "message": str(exc)}, ensure_ascii=False), flush=True)
