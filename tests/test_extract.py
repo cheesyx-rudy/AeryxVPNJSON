@@ -109,9 +109,6 @@ class ExtractTests(unittest.TestCase):
         d=ProxyNode(uri=f'vless://{UUID}@example.org:443?security=tls&type=ws#b',scheme='vless',host='example.org',port=443)
         self.assertNotEqual(c.identity,d.identity)
 
-if __name__=="__main__": unittest.main()
-
-
     def test_complete_source_profile_survives_control_outbounds_and_mixed_nodes(self):
         import json
         from aeryx_json_parser.adapters import extract_xray_profiles
@@ -175,3 +172,7 @@ if __name__=="__main__": unittest.main()
         self.assertEqual(len(xray), 1)
         self.assertEqual(xray[0]["settings"]["address"], "socks.example")
         self.assertEqual(xray[0]["settings"]["port"], 1080)
+
+
+if __name__ == "__main__":
+    unittest.main()
