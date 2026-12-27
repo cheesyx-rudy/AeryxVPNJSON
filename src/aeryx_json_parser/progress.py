@@ -230,6 +230,9 @@ class ProgressReporter:
         providers: int = 0,
         source_index: int | None = None,
         source_total: int | None = None,
+        status_code: int | None = None,
+        content_type: str = "",
+        bytes_downloaded: int = 0,
     ) -> None:
         """Emit one compact, live result for a fetched and parsed source."""
         timestamp = datetime.now(self._timezone).strftime("%H:%M:%S")
@@ -242,25 +245,29 @@ class ProgressReporter:
         domain_label = self._paint(domain[:100] or "unknown-source", "96")
         elapsed_label = self._paint(self._elapsed_text(elapsed_ms), "90")
         total = sum(max(0, int(count)) for count in protocols.values())
+        response_type = " ".join(str(content_type or "unknown").split())[:100]
+        size_kib = max(0, int(bytes_downloaded)) / 1024
+        transfer_text = f"{size_kib:.1f} KiB"
+        http_text = f"HTTP {int(status_code)}" if status_code is not None else "HTTP —"
 
         if error_code:
             status = f"ERROR {error_code}"
             first_line = (
                 f"{timestamp} {source_label} {source_ref}{domain_label} | "
-                f"{self._paint(status, '91')} | {elapsed_label}"
+                f"{self._paint(status, '91')} | {http_text} | {response_type} | {transfer_text} | {elapsed_label}"
             )
         elif not total and providers:
             status = f"DISCOVERED {providers} provider(s)"
             first_line = (
                 f"{timestamp} {source_label} {source_ref}{domain_label} | "
-                f"{self._paint(status, '93')} | {elapsed_label}"
+                f"{self._paint(status, '93')} | {http_text} | {response_type} | {transfer_text} | {elapsed_label}"
             )
         else:
             status = f"Quantity {total}"
             extras = f" | Invalid {invalid}" if invalid else ""
             first_line = (
                 f"{timestamp} {source_label} {source_ref}{domain_label} | "
-                f"{self._paint(status, '92')}{extras} | {elapsed_label}"
+                f"{self._paint(status, '92')}{extras} | {http_text} | {response_type} | {transfer_text} | {elapsed_label}"
             )
 
         lines = [first_line]
@@ -286,6 +293,9 @@ class ProgressReporter:
             "invalid": invalid,
             "providers_discovered": providers,
             "elapsed_ms": max(0, int(elapsed_ms)),
+            "http_status": status_code,
+            "content_type": response_type,
+            "bytes_downloaded": max(0, int(bytes_downloaded)),
         }
         self.emit(
             "source",
