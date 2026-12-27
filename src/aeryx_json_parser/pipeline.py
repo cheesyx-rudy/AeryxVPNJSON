@@ -604,6 +604,14 @@ def run_pipeline(config_path: Path=DEFAULT_CONFIG,sources_path: Path=DEFAULT_SOU
             "Source collection stopped before all discovered feeds were processed; the previous subscription will be retained."
         )
     source_results.sort(key=lambda item: int(item.get("source_index", 0)))
+    source_profiles.sort(
+        key=lambda item: (int(item["source_index"]), int(item["profile_index"]))
+    )
+    structured_output_path = out_dir / str(ocfg.get("structured_file", "parsed_proxies.json"))
+    structured_output_path.with_name("source_profiles.json").write_text(
+        json.dumps(source_profiles, ensure_ascii=False, indent=2),
+        encoding="utf-8",
+    )
     processed_source_indexes = {
         int(item.get("source_index", 0))
         for item in source_results
@@ -858,13 +866,6 @@ def run_pipeline(config_path: Path=DEFAULT_CONFIG,sources_path: Path=DEFAULT_SOU
     structured_path = out_dir / str(ocfg.get("structured_file", "parsed_proxies.json"))
     structured_path.write_text(
         json.dumps([n.to_dict() for n in candidate], ensure_ascii=False, indent=2),
-        encoding="utf-8",
-    )
-    source_profiles.sort(
-        key=lambda item: (int(item["source_index"]), int(item["profile_index"]))
-    )
-    structured_path.with_name("source_profiles.json").write_text(
-        json.dumps(source_profiles, ensure_ascii=False, indent=2),
         encoding="utf-8",
     )
     (out_dir/str(ocfg.get("rejected_file","rejected_proxies.txt"))).write_text("\n".join(str(x["uri"]) for x in rejected)+("\n" if rejected else ""),encoding="utf-8")
