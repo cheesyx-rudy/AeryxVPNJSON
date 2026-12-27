@@ -184,6 +184,64 @@ class UnifiedJSONBuilderTests(unittest.TestCase):
                 tags = [item["tag"] for item in profile["outbounds"]]
                 self.assertEqual(len(tags), len(set(tags)))
 
+    def test_source_xray_outbound_is_preserved_in_happ_profile(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            source, config = self._fixture(root)
+            records = json.loads(source.read_text(encoding="utf-8"))
+            original = {
+                "protocol": "vless",
+                "tag": "original-source-tag",
+                "settings": {
+                    "vnext": [
+                        {
+                            "address": "one.example.org",
+                            "port": 443,
+                            "users": [
+                                {"id": UUIDS[0], "encryption": "none", "flow": "xtls-rprx-vision"},
+                                {"id": UUIDS[1], "encryption": "none"},
+                            ],
+                        },
+                        {
+                            "address": "two.example.org",
+                            "port": 8443,
+                            "users": [{"id": UUIDS[2], "encryption": "none"}],
+                        },
+                    ]
+                },
+                "streamSettings": {
+                    "network": "xhttp",
+                    "security": "reality",
+                    "realitySettings": {
+                        "serverName": "front.example.org",
+                        "publicKey": "source-public-key",
+                        "shortId": "1234",
+                        "spiderX": "/edge",
+                    },
+                    "xhttpSettings": {
+                        "path": "/upload",
+                        "mode": "stream-one",
+                        "extra": {"noSSEHeader": True, "scMaxEachPostBytes": "100000"},
+                    },
+                },
+                "sourceSpecificField": {"keep": ["every", "value"]},
+            }
+            records[0]["xray_outbound"] = original
+            source.write_text(json.dumps(records, ensure_ascii=False), encoding="utf-8")
+
+            out = root / "publish"
+            report = build_country_outputs(source, out, config, "owner/repo", "main")
+            profiles = json.loads((out / "AeryxVPN.json").read_text(encoding="utf-8"))
+            country_profile = next(profile for profile in profiles if profile["remarks"] == "🇩🇪 Германия")
+            outbound = next(item for item in country_profile["outbounds"] if item.get("protocol") == "vless")
+
+            self.assertEqual(outbound["tag"], "proxy-1")
+            self.assertEqual(outbound["settings"], original["settings"])
+            self.assertEqual(outbound["streamSettings"]["realitySettings"], original["streamSettings"]["realitySettings"])
+            self.assertEqual(outbound["streamSettings"]["xhttpSettings"], original["streamSettings"]["xhttpSettings"])
+            self.assertEqual(outbound["sourceSpecificField"], original["sourceSpecificField"])
+            self.assertEqual(report["published_config_count"], 6)
+
     def test_all_parsed_occurrences_are_kept_without_network_validation(self):
         with tempfile.TemporaryDirectory() as td:
             out, report = self._build(Path(td))
