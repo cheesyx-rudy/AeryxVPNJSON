@@ -218,7 +218,7 @@ def _embedded_proxy_name(uri: str, scheme: str) -> str:
 def _parse_link(
     uri: str,
     source: str,
-    check_via_core: bool = True,
+    check_via_core: bool = False,
 ) -> ProxyNode:
     host, port, scheme = parse_endpoint(uri)
     name = _embedded_proxy_name(uri, scheme)
@@ -321,7 +321,7 @@ def run_pipeline(config_path: Path=DEFAULT_CONFIG,sources_path: Path=DEFAULT_SOU
     pcfg=cfg.get("pipeline",{}) or {}; fcfg=cfg.get("fetch",{}) or {}; ccfg=cfg.get("check",{}) or {}; ocfg=cfg.get("outputs",{}) or {}
     mode=check_mode or str(ccfg.get("mode","proxy"))
     if mode not in {"none","tcp","proxy"}: raise ValueError("check mode must be none, tcp, or proxy")
-    worker_count=max(1,min(int(workers or ccfg.get("workers",32)),96)); runtime=max(20,int(max_runtime or pcfg.get("max_runtime_seconds",240)))
+    runtime=max(20,int(max_runtime or pcfg.get("max_runtime_seconds",240)))
     deadline=started+runtime; out_dir=Path(ocfg.get("directory","output")); out_dir=out_dir if out_dir.is_absolute() else ROOT/out_dir; out_dir.mkdir(parents=True,exist_ok=True)
     progress=ProgressReporter(out_dir/"progress.jsonl", str((cfg.get("subscription", {}) or {}).get("timezone", "Europe/Berlin")))
     report={"schema_version":1,"parser":"AeryxJSON-Parser","version":"1.0.0","started_at":datetime.now(timezone.utc).isoformat(timespec="seconds"),
