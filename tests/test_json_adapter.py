@@ -229,3 +229,44 @@ def test_malformed_non_proxy_outbound_does_not_create_a_phantom_proxy() -> None:
     assert links == []
     assert providers == []
     assert raw == []
+
+
+def test_inbound_vless_and_profile_sections_are_not_proxy_outbounds() -> None:
+    profile = {
+        "remarks": "complete source profile",
+        "inbounds": [
+            {
+                "tag": "vless-in",
+                "listen": "0.0.0.0",
+                "port": 443,
+                "protocol": "vless",
+                "settings": {
+                    "clients": [{"id": UUID_A, "email": "client@example.org"}],
+                    "decryption": "none",
+                },
+            },
+            {
+                "tag": "socks-in",
+                "listen": "127.0.0.1",
+                "port": 10808,
+                "protocol": "socks",
+                "settings": {"auth": "noauth", "udp": True},
+            },
+        ],
+        "outbounds": [
+            _vless_outbound("proxy.example.org", [{"id": UUID_B, "encryption": "none"}]),
+            {"protocol": "freedom", "tag": "direct", "settings": {}},
+        ],
+        "routing": {"domainStrategy": "AsIs", "rules": []},
+        "dns": {"servers": ["https://resolver.example/dns-query"]},
+        "metadata": {"source": {"url": "https://panel.example/subscription"}},
+    }
+
+    links, providers, raw = extract_structured_nodes(json.dumps([profile]))
+
+    assert links == []
+    assert providers == []
+    assert len(raw) == 1
+    assert raw[0]["protocol"] == "vless"
+    assert raw[0]["settings"]["address"] == "proxy.example.org"
+
