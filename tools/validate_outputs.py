@@ -179,6 +179,16 @@ def validate_structure(subscription_path: Path, metadata_path: Path, report_path
                 if "servers" in settings:
                     raise ValueError(f"{name}: {protocol} outbound still uses the removed servers array")
                 required = ("address", "port")
+            elif protocol == "hysteria":
+                required = ("address", "port")
+                if int(settings.get("version") or 0) != 2:
+                    raise ValueError(f"{name}: only Xray Hysteria version 2 is supported")
+                stream = item.get("streamSettings") or {}
+                hysteria = stream.get("hysteriaSettings") or {}
+                if str(stream.get("security") or "").lower() != "tls":
+                    raise ValueError(f"{name}: Xray Hysteria 2 requires TLS")
+                if int(hysteria.get("version") or 0) != 2:
+                    raise ValueError(f"{name}: Xray Hysteria stream version must be 2")
             else:
                 required = ("address", "port")
             missing = [key for key in required if settings.get(key) in (None, "")]
