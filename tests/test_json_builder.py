@@ -699,7 +699,7 @@ def test_complete_source_profile_is_appended_without_rewriting_outer_fields(tmp_
     source, config = case._fixture(tmp_path)
     records = json.loads(source.read_text(encoding="utf-8"))
     records[0]["passthrough_xray_profile"] = True
-    records[0]["name"] = "Untouched source profile"
+    records[0]["name"] = "🇩🇪 Germany • Untouched source profile"
     records[0]["xray_outbound"] = {
         "protocol": "vless",
         "tag": "source-proxy",
