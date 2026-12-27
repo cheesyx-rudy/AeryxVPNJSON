@@ -10,7 +10,6 @@ from .adapters import extract_structured_nodes
 from .models import SUPPORTED_SCHEMES
 from .happ_compat import (
     build_happ_request_headers,
-    build_happ_user_agent,
     is_valid_android_hwid,
     parse_happ_response,
     resolve_happ_url,
