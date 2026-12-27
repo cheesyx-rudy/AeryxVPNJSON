@@ -55,7 +55,7 @@ def _parse_txt_source(
     index: int,
     check_via_core: bool = False,
 ) -> dict[str, Any]:
-    """Parse one source line and preserve its Core-validation section."""
+    """Parse one source line with optional per-source HTTP headers."""
     parts = [part.strip() for part in line.split("|")]
     url = parts[0]
     # A complete URL may live in an Actions secret so a public sources.txt never exposes tokens.
