@@ -232,8 +232,13 @@ def uri_to_xray_outbound(uri: str) -> dict[str, Any]:
             user["flow"] = str(normalized["flow"])
         stream = _stream_settings(normalized, uri, "vless")
         payload: dict[str, Any] = {
-            "tag": "proxy", "protocol": "vless",
-            "settings": {"vnext": [{"address": host, "port": port, "users": [user]}]},
+            "tag": "proxy",
+            "protocol": "vless",
+            "settings": {
+                "address": host,
+                "port": port,
+                **user,
+            },
             "streamSettings": stream,
         }
         return payload
@@ -249,8 +254,15 @@ def uri_to_xray_outbound(uri: str) -> dict[str, Any]:
             raise ValueError("xray_vmess_uuid_missing")
         stream = _stream_settings(normalized, uri, "vmess")
         return {
-            "tag": "proxy", "protocol": "vmess",
-            "settings": {"vnext": [{"address": host, "port": port, "users": [user]}]},
+            "tag": "proxy",
+            "protocol": "vmess",
+            "settings": {
+                "address": host,
+                "port": port,
+                "id": user["id"],
+                "security": user["security"],
+                "level": user["level"],
+            },
             "streamSettings": stream,
         }
 
@@ -261,24 +273,34 @@ def uri_to_xray_outbound(uri: str) -> dict[str, Any]:
         stream = _stream_settings(normalized, uri, "trojan")
         return {
             "tag": "proxy", "protocol": "trojan",
-            "settings": {"servers": [{"address": host, "port": port, "password": password}]},
+            "settings": {
+                "address": host,
+                "port": port,
+                "password": password,
+                "level": 8,
+            },
             "streamSettings": stream,
         }
 
     if scheme == "ss":
         return {
             "tag": "proxy", "protocol": "shadowsocks",
-            "settings": {"servers": [{"address": host, "port": port,
-                                         "method": str(normalized.get("method") or ""),
-                                         "password": str(normalized.get("password") or "")}]},
+            "settings": {
+                "address": host,
+                "port": port,
+                "method": str(normalized.get("method") or ""),
+                "password": str(normalized.get("password") or ""),
+                "level": 8,
+            },
         }
 
     if scheme in {"socks", "socks5", "http", "https"}:
         protocol = "socks" if scheme in {"socks", "socks5"} else "http"
-        server: dict[str, Any] = {"address": host, "port": port}
+        settings: dict[str, Any] = {"address": host, "port": port, "level": 8}
         if normalized.get("username") is not None:
-            server["users"] = [{"user": str(normalized.get("username") or ""), "pass": str(normalized.get("password") or "") }]
-        result = {"tag": "proxy", "protocol": protocol, "settings": {"servers": [server]}}
+            settings["user"] = str(normalized.get("username") or "")
+            settings["pass"] = str(normalized.get("password") or "")
+        result = {"tag": "proxy", "protocol": protocol, "settings": settings}
         if scheme == "https":
             _, tls_settings = _tls_parts(normalized, host)
             result["streamSettings"] = {"security": "tls", "tlsSettings": tls_settings}
