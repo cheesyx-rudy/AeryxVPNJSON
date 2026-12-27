@@ -105,101 +105,54 @@ class FetchTests(unittest.TestCase):
                 load_sources(src)
 
 
-    def test_happ_compatibility_fallback_parses_client_only_provider_response(self):
-        url = 'https://panel.example/bypass-hwid-lock-example-token-that-is-long-enough-to-redact?payload=opaque'
-        landing = 'А вот эту ссылку надо вставлять в клиент, а не по ней переходить.'.encode('utf-8')
-        xray = {
-            'outbounds': [
-                {'protocol': 'vless', 'tag': 'node-DE',
-                 'settings': {'vnext': [{'address': 'node.example', 'port': 443,
-                                         'users': [{'id': '11111111-1111-4111-8111-111111111111', 'encryption': 'none'}]}]},
-                 'streamSettings': {'network': 'tcp', 'security': 'tls', 'tlsSettings': {'serverName': 'node.example'}}},
-                {'protocol': 'freedom', 'tag': 'direct'},
-            ]
-        }
-        responses = [
-            FakeResponse(content=landing, url=url),
-            FakeResponse(content=json.dumps(xray).encode(), content_type='application/json', url=url),
-        ]
-        with patch.dict(os.environ, {'HAPP_HWID': ''}):
-            with patch('requests.Session.get', side_effect=responses) as get:
-                result = Fetcher({'retries': 0}).fetch({'name': 'wrapped-source', 'url': url})
-        self.assertEqual(get.call_count, 2)
-        self.assertEqual(result.status, 'ok')
-        self.assertEqual(result.client_profile, 'happ-compat')
-        self.assertIn('client-only page', result.compatibility_note)
-        sent = get.call_args_list[1].kwargs['headers']
-        self.assertEqual(sent['User-Agent'], 'Happ/3.23.0')
-        self.assertEqual(sent['X-Device-OS'], 'Android')
-        self.assertEqual(sent['X-Device-Model'], 'AeryxJSON-Parser')
-        self.assertNotIn('X-HWID', sent)
-        self.assertEqual(sent['X-Device-Locale'], 'ru_RU')
-        self.assertIn('No HWID was fabricated or sent', result.compatibility_note)
-        self.assertNotIn('opaque', result.url)
-        self.assertNotIn('example-token-that-is-long-enough-to-redact', result.url)
+    def test_happ_profile_is_sent_on_the_first_source_request(self):
+        url = "https://panel.example/subscription"
+        with patch.dict(os.environ, {"HAPP_HWID": ""}):
+            with patch("requests.Session.get", return_value=FakeResponse(url=url)) as get:
+                result = Fetcher({"retries": 0}).fetch({"name": "source", "url": url})
 
-    def test_happ_compatibility_fallback_uses_only_explicit_authorized_hwid(self):
-        url = 'https://panel.example/bypass-hwid-lock-private-token-not-committed?payload=opaque'
-        landing = 'А вот эту ссылку надо вставлять в клиент, а не по ней переходить.'.encode('utf-8')
-        xray = {
-            'outbounds': [{
-                'protocol': 'vless', 'tag': 'node-DE',
-                'settings': {'vnext': [{'address': 'node.example', 'port': 443,
-                                        'users': [{'id': '11111111-1111-4111-8111-111111111111', 'encryption': 'none'}]}]},
-                'streamSettings': {'network': 'tcp', 'security': 'tls', 'tlsSettings': {'serverName': 'node.example'}},
-            }]
-        }
-        responses = [
-            FakeResponse(content=landing, url=url),
-            FakeResponse(content=json.dumps(xray).encode(), content_type='application/json', url=url),
-        ]
-        with patch.dict(os.environ, {'HAPP_HWID': 'authorized-hwid-from-secret'}):
-            with patch('requests.Session.get', side_effect=responses) as get:
-                result = Fetcher({'retries': 0}).fetch({'name': 'wrapped-source', 'url': url})
-        self.assertEqual(result.status, 'ok')
-        sent = get.call_args_list[1].kwargs['headers']
-        self.assertEqual(sent['User-Agent'], 'Happ/3.23.0')
-        self.assertEqual(sent['X-HWID'], 'authorized-hwid-from-secret')
-        self.assertIn('explicitly configured device ID was sent', result.compatibility_note)
-        self.assertNotIn('private-token-not-committed', result.url)
+        self.assertEqual(get.call_count, 1)
+        self.assertEqual(result.status, "ok")
+        self.assertEqual(result.client_profile, "happ-android")
+        sent = get.call_args.kwargs["headers"]
+        self.assertEqual(sent["User-Agent"], "Happ/4.11.2/Android/17839452147361875676")
+        self.assertEqual(sent["X-Device-OS"], "Android")
+        self.assertEqual(sent["X-Device-Model"], "Samsung SM-S948B")
+        self.assertEqual(sent["X-Ver-Os"], "16")
+        self.assertEqual(sent["X-Device-Locale"], "ru")
+        self.assertNotIn("X-HWID", sent)
 
-    def test_happ_fallback_resolves_source_url_from_github_secret(self):
-        url = 'https://panel.example/bypass-hwid-lock-url-from-secret-do-not-log?payload=opaque'
-        landing = 'А вот эту ссылку надо вставлять в клиент, а не по ней переходить.'.encode('utf-8')
-        xray = {
-            'outbounds': [{
-                'protocol': 'vless', 'tag': 'node-DE',
-                'settings': {'vnext': [{'address': 'node.example', 'port': 443,
-                                        'users': [{'id': '11111111-1111-4111-8111-111111111111', 'encryption': 'none'}]}]},
-                'streamSettings': {'network': 'tcp', 'security': 'tls', 'tlsSettings': {'serverName': 'node.example'}},
-            }]
-        }
-        with patch.dict(os.environ, {'WEP_SOURCE_URL': url, 'HAPP_HWID': ''}):
-            with patch('requests.Session.get', side_effect=[
-                FakeResponse(content=landing, url=url),
-                FakeResponse(content=json.dumps(xray).encode(), content_type='application/json', url=url),
-            ]) as get:
-                result = Fetcher({'retries': 0}).fetch({'name': 'secret-source', 'url': '${WEP_SOURCE_URL}'})
-        self.assertEqual(get.call_count, 2)
-        self.assertEqual(result.client_profile, 'happ-compat')
-        self.assertEqual(result.status, 'ok')
-        self.assertNotIn('url-from-secret-do-not-log', result.url)
-        self.assertNotIn('url-from-secret-do-not-log', result.final_url)
+    def test_happ_profile_uses_only_explicit_hwid_secret(self):
+        url = "https://panel.example/subscription"
+        with patch.dict(os.environ, {"HAPP_HWID": "authorized-hwid-from-secret"}):
+            with patch("requests.Session.get", return_value=FakeResponse(url=url)) as get:
+                result = Fetcher({"retries": 0}).fetch({"name": "source", "url": url})
 
-    def test_client_compatibility_report_sanitizes_failure_for_unrecognized_response(self):
-        url = 'https://panel.example/bypass-hwid-lock-another-long-token-value?payload=opaque'
-        landing = 'А вот эту ссылку надо вставлять в клиент, а не по ней переходить.'.encode('utf-8')
-        responses = [
-            FakeResponse(content=landing, url=url),
-            FakeResponse(content=b'No subscription payload', status_code=404, url=url),
-        ]
-        with patch.dict(os.environ, {'HAPP_HWID': ''}):
-            with patch('requests.Session.get', side_effect=responses):
-                result = Fetcher({'retries': 0}).fetch({'url': url})
-        self.assertEqual(result.status_code, 404)
-        self.assertIn('Happ-compatible retry returned no recognized proxy data', result.error)
-        self.assertNotIn('another-long-token-value', result.error)
-        self.assertNotIn('opaque', result.url)
+        self.assertEqual(get.call_count, 1)
+        self.assertEqual(result.status, "ok")
+        sent = get.call_args.kwargs["headers"]
+        self.assertEqual(sent["X-HWID"], "authorized-hwid-from-secret")
+
+    def test_happ_profile_resolves_source_url_from_github_secret(self):
+        url = "https://panel.example/subscription?token=hidden-value"
+        with patch.dict(os.environ, {"WEP_SOURCE_URL": url, "HAPP_HWID": ""}):
+            with patch("requests.Session.get", return_value=FakeResponse(url=url)) as get:
+                result = Fetcher({"retries": 0}).fetch({"name": "source", "url": "${WEP_SOURCE_URL}"})
+
+        self.assertEqual(get.call_count, 1)
+        self.assertEqual(result.client_profile, "happ-android")
+        self.assertEqual(result.status, "ok")
+        self.assertNotIn("hidden-value", result.url)
+        self.assertNotIn("hidden-value", result.final_url)
+
+    def test_happ_profile_does_not_repeat_a_failed_or_unrecognized_request(self):
+        url = "https://panel.example/subscription"
+        with patch("requests.Session.get", return_value=FakeResponse(content=b"No subscription payload", url=url)) as get:
+            result = Fetcher({"retries": 0}).fetch({"url": url})
+
+        self.assertEqual(get.call_count, 1)
+        self.assertEqual(result.status, "ok")
+        self.assertEqual(result.client_profile, "happ-android")
 
     def test_moshub_raw_url_uses_gitlab_api_after_http_403(self):
         source_url = "https://hub.mos.ru/team/project/-/raw/main/subscriptions/list.txt"
@@ -330,7 +283,7 @@ class FetchTests(unittest.TestCase):
         with patch('requests.Session.get', return_value=FakeResponse()) as get:
             result = Fetcher({'retries': 0}).fetch({'url': 'https://panel.example/sub'})
         self.assertEqual(result.status, 'ok')
-        self.assertEqual(result.client_profile, 'default')
+        self.assertEqual(result.client_profile, 'happ-android')
         self.assertEqual(get.call_count, 1)
 
     def test_local_file_source_load_and_fetch(self):
