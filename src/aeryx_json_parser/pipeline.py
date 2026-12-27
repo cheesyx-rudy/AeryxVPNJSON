@@ -11,7 +11,11 @@ import yaml
 from .models import ProxyNode, FetchResult, parse_endpoint, SUPPORTED_SCHEMES
 from .fetch import Fetcher, redact_url
 from .extract import extract_uri_strings, decode_layers
-from .adapters import extract_structured_nodes, _xray_outbound_to_uri
+from .adapters import (
+    extract_structured_nodes,
+    extract_xray_profiles,
+    _xray_outbound_to_uri,
+)
 from .progress import ProgressReporter
 from .routing import refresh_happ_routing
 from .geolocation import CountryResolver, set_node_name
@@ -369,7 +373,7 @@ def run_pipeline(config_path: Path=DEFAULT_CONFIG,sources_path: Path=DEFAULT_SOU
     max_sources=max(1,min(int(fcfg.get("max_total_sources",50)),300)); max_depth=max(0,min(int(fcfg.get("follow_depth",2)),4))
     pending=[(source,0,index,True) for index,source in enumerate(initial,1)]
     seen_source_keys={_source_key(source) for source in initial}
-    submitted_count=0; source_results=[]; raw_links=[]; invalid={}; fetch_errors=0; source_parse_errors=0
+    submitted_count=0; source_results=[]; raw_links=[]; source_profiles=[]; invalid={}; fetch_errors=0; source_parse_errors=0
     while pending and submitted_count<max_sources and time.monotonic()<deadline:
         batch=[]
         remaining=[]
@@ -432,9 +436,14 @@ def run_pipeline(config_path: Path=DEFAULT_CONFIG,sources_path: Path=DEFAULT_SOU
                 links: list[str] = []
                 providers: list[dict[str, Any]] = []
                 xray_outbounds: list[dict[str, Any]] = []
+                source_profile_documents: list[dict[str, Any]] = []
                 if fr.status == "ok" and fr.content:
                     try:
                         links, providers, xray_outbounds = _parse_document(fr.content)
+                        for layer in decode_layers(fr.content):
+                            source_profile_documents = extract_xray_profiles(layer)
+                            if source_profile_documents:
+                                break
                     except Exception as exc:
                         parse_error = type(exc).__name__
                         source_invalid += 1
@@ -442,6 +451,14 @@ def run_pipeline(config_path: Path=DEFAULT_CONFIG,sources_path: Path=DEFAULT_SOU
                             "source": fr.source_name,
                             "error": f"structured format conversion failed ({type(exc).__name__})",
                         }
+
+                for profile_index, profile_document in enumerate(source_profile_documents, start=1):
+                    source_profiles.append({
+                        "source_index": source_index,
+                        "profile_index": profile_index,
+                        "source_name": fr.source_name or source_domain,
+                        "profile": profile_document,
+                    })
 
                 source_nodes: list[ProxyNode] = []
                 for link in links:
@@ -466,6 +483,9 @@ def run_pipeline(config_path: Path=DEFAULT_CONFIG,sources_path: Path=DEFAULT_SOU
                         source_profile_remarks = str(
                             source_outbound.pop("_aeryx_source_profile_remarks", "") or ""
                         ).strip()
+                        preserve_source_profile = bool(
+                            source_outbound.pop("_aeryx_preserve_source_profile", False)
+                        )
                         link = _xray_outbound_to_uri(source_outbound)
                         if not link:
                             raise ValueError("Xray outbound cannot be represented for indexing")
@@ -473,6 +493,7 @@ def run_pipeline(config_path: Path=DEFAULT_CONFIG,sources_path: Path=DEFAULT_SOU
                         if source_profile_remarks:
                             node.name = source_profile_remarks
                         node.xray_outbound = source_outbound
+                        node.passthrough_xray_profile = preserve_source_profile
                         raw_links.append(node)
                         source_nodes.append(node)
                     except Exception as exc:
@@ -834,7 +855,18 @@ def run_pipeline(config_path: Path=DEFAULT_CONFIG,sources_path: Path=DEFAULT_SOU
         else:
             reason = "no parsed configurations"
         report["warnings"].append(f"Publication stopped: {reason}. Final subscription unchanged.")
-    (out_dir/str(ocfg.get("structured_file","parsed_proxies.json"))).write_text(json.dumps([n.to_dict() for n in candidate],ensure_ascii=False,indent=2),encoding="utf-8")
+    structured_path = out_dir / str(ocfg.get("structured_file", "parsed_proxies.json"))
+    structured_path.write_text(
+        json.dumps([n.to_dict() for n in candidate], ensure_ascii=False, indent=2),
+        encoding="utf-8",
+    )
+    source_profiles.sort(
+        key=lambda item: (int(item["source_index"]), int(item["profile_index"]))
+    )
+    structured_path.with_name("source_profiles.json").write_text(
+        json.dumps(source_profiles, ensure_ascii=False, indent=2),
+        encoding="utf-8",
+    )
     (out_dir/str(ocfg.get("rejected_file","rejected_proxies.txt"))).write_text("\n".join(str(x["uri"]) for x in rejected)+("\n" if rejected else ""),encoding="utf-8")
     report["counts"]={"source_entries":source_inventory["source_entries"],
                        "configured_sources":source_inventory["configured_sources"],
@@ -843,6 +875,7 @@ def run_pipeline(config_path: Path=DEFAULT_CONFIG,sources_path: Path=DEFAULT_SOU
                        "source_errors":fetch_errors,"source_parse_errors":source_parse_errors,
                        "source_processing_incomplete":source_processing_incomplete,
                        "raw_links":len(raw_links),"parsed_nodes":len(nodes),
+                       "source_profiles_preserved":len(source_profiles),
                        "probe_rejected":0,
                        "location_rejected":0,
                        "core_validation_required_nodes":0,
