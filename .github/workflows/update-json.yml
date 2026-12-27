@@ -51,6 +51,19 @@ jobs:
           cache: pip
           cache-dependency-path: pyproject.toml
 
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Rust dependencies
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: tools/happ_envelope -> target
+
+      - name: Test and build Happ protocol adapter
+        run: |
+          cargo test --manifest-path tools/happ_envelope/Cargo.toml
+          cargo build --release --manifest-path tools/happ_envelope/Cargo.toml
+
       - name: Install parser and test dependencies
         run: python -m pip install --disable-pip-version-check -e '.[dev]'
 
@@ -73,7 +86,7 @@ jobs:
         id: source_check
         shell: bash
         run: |
-          if grep -Eq '^[[:space:]]*(https?://|\$\{[A-Za-z_][A-Za-z0-9_]*\})' sources.txt; then
+          if grep -Eiq '^[[:space:]]*(https?://|happ://(add|crypt(2|3|4|5)?)/|\$\{[A-Za-z_][A-Za-z0-9_]*\})' sources.txt; then
             echo 'has_sources=true' >> "$GITHUB_OUTPUT"
           else
             echo 'has_sources=false' >> "$GITHUB_OUTPUT"
