@@ -185,13 +185,19 @@ fn parse_response(value: &Value) -> Result<Value, String> {
         _ => "invalid_happ_envelope".to_string(),
     })?;
 
-    let content = match parsed.payload {
+    let payload_kind = match &parsed.payload {
+        Payload::Links(_) => "links",
+        Payload::XrayJson(_) => "xray_json",
+        Payload::SingBoxJson(_) => "singbox_json",
+        Payload::JsonArray(_) => "json_array",
+    };
+    let content = match &parsed.payload {
         Payload::Links(items) => items.join("\n"),
         Payload::XrayJson(document) | Payload::SingBoxJson(document) => {
-            serde_json::to_string(&document).map_err(|_| "json_serialization_failed".to_string())?
+            serde_json::to_string(document).map_err(|_| "json_serialization_failed".to_string())?
         }
         Payload::JsonArray(items) => {
-            serde_json::to_string(&items).map_err(|_| "json_serialization_failed".to_string())?
+            serde_json::to_string(items).map_err(|_| "json_serialization_failed".to_string())?
         }
     };
 
@@ -216,12 +222,7 @@ fn parse_response(value: &Value) -> Result<Value, String> {
         "body_decrypted": body_decrypted,
         "routing_profile_provided": !parsed.routing.is_empty() || parsed.meta.routing().is_some(),
         "warnings_count": parsed.warnings.len(),
-        "payload_kind": match &parsed.payload {
-            Payload::Links(_) => "links",
-            Payload::XrayJson(_) => "xray_json",
-            Payload::SingBoxJson(_) => "singbox_json",
-            Payload::JsonArray(_) => "json_array",
-        }
+        "payload_kind": payload_kind
     }))
 }
 
