@@ -23,7 +23,9 @@ GitHub Actions builds both formats when the parser run succeeds. In FlClash, add
 
 ## Processing and compatibility
 
-The parser collects configured sources. Main input formats are VLESS share URIs, Xray JSON and Happ/Xray JSON arrays. Convertible sing-box, Clash/Mihomo and SIP008 formats are also supported. Multiple servers and users contained in one Xray outbound are expanded into separate entries. Every extracted occurrence is preserved, including exact duplicates.
+The parser collects configured sources. Main input formats are VLESS share URIs, Xray JSON and Happ/Xray JSON arrays. Convertible sing-box, Clash/Mihomo and SIP008 formats are also supported. Supported raw Xray proxy outbounds retain their fields, including additional nested parameters. Multiple servers and users contained in one Xray outbound are expanded into separate entries. Every extracted occurrence is preserved, including exact duplicates.
+
+The outer source-profile shell (inbounds, routing, DNS and presentation metadata) is replaced by Aeryx's standard template with country grouping and a global Auto profile. Legacy Xray `settings.vnext` and `settings.servers` structures are migrated to the current flat outbound schema; WebSocket `headers.Host` is moved to `wsSettings.host`. This is required for compatibility with the current Xray release, so the original JSON is not preserved byte-for-byte.
 
 The parser performs no DNS, TCP, proxy-connectivity or tunnel-availability tests. It does not filter configurations by reachability, IP address or country. Country is used only as a display/grouping label; when it cannot be resolved, the node is placed in the Europe group.
 
