@@ -127,6 +127,7 @@ def _build_profiles(
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     xcfg = settings.get("xray_json", {}) or {}
     burst_observatory = xcfg.get("burst_observatory", {}) or {}
+    socks_port = int(xcfg.get("inbound_socks_port", 10808))
     if not isinstance(burst_observatory, dict):
         raise ValueError("json_subscription.xray_json.burst_observatory must be an object")
     country_profiles: list[dict[str, Any]] = []
