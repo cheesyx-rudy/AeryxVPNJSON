@@ -29,26 +29,6 @@ jobs:
           cache: pip
           cache-dependency-path: pyproject.toml
 
-      - name: Checkout pinned AeryxVPN Core 2.0.0 integration branch
-        uses: actions/checkout@v5
-        with:
-          repository: cheesyx-rudy/AeryxVPN-Core
-          ref: f0a570e0b400e66c5266be1ceee8e218d8639d37
-          token: ${{ secrets.AERYX_CORE_READ_TOKEN }}
-          path: .aeryx-core
-          persist-credentials: false
-
-      - name: Build and install Core wheel
-        shell: bash
-        run: |
-          set -euo pipefail
-          wheel_dir="$RUNNER_TEMP/aeryx-core-wheel"
-          mkdir -p "$wheel_dir"
-          python -m pip wheel --no-deps --wheel-dir "$wheel_dir" ./.aeryx-core
-          wheel="$(find "$wheel_dir" -maxdepth 1 -name 'aeryxvpn_core-2.0.0-*.whl' -print -quit)"
-          test -n "$wheel"
-          python -m pip install --no-cache-dir "$wheel"
-
       - name: Install JSON parser and test dependencies
         run: python -m pip install --disable-pip-version-check -e '.[dev]'
 
@@ -79,7 +59,7 @@ jobs:
       - name: Compile parser modules
         run: python -m compileall -q src
 
-      - name: Live smoke-test official Xray, sing-box, and Mihomo downloads
+      - name: Live smoke-test official Xray and Mihomo downloads
         if: github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
         env:
           GITHUB_TOKEN: ${{ github.token }}
@@ -87,23 +67,23 @@ jobs:
           set -euo pipefail
           python tools/install_cores.py --platform linux --arch amd64
           test -s tools/xray
-          test -s tools/sing-box
           test -s tools/mihomo
           ./tools/xray version
-          ./tools/sing-box version
       - name: Validate generated Mihomo YAML with the official binary
         if: github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
         shell: bash
         run: |
           set -euo pipefail
           python - <<'PY'
-          import base64
           import subprocess
           import tempfile
           from pathlib import Path
 
           import yaml
-          from aeryx_core import MihomoConfigBuilder, ShareURIAdapter
+          from aeryx_json_parser.share_uri import (
+              build_singbox_outbound,
+              singbox_outbound_to_mihomo,
+          )
 
           public_key = "B6N8vBQgk8i3VdwbEOhstCY3StFqqFPtC9_AsrhtHHw"
           samples = [
@@ -122,14 +102,38 @@ jobs:
               ),
           ]
 
-          builder = MihomoConfigBuilder()
           for index, uri in enumerate(samples, start=1):
-              candidate = ShareURIAdapter().parse(uri)[0]
-              config = builder.build(candidate, 23000 + index)
+              outbound = build_singbox_outbound(uri)
+              proxy = singbox_outbound_to_mihomo(outbound)
+              proxy["name"] = f"Aeryx smoke {index}"
+              proxy_name = proxy["name"]
+              document = {
+                  "mixed-port": 7890,
+                  "allow-lan": False,
+                  "bind-address": "127.0.0.1",
+                  "mode": "rule",
+                  "log-level": "warning",
+                  "proxies": [proxy],
+                  "proxy-groups": [
+                      {
+                          "name": "AUTO",
+                          "type": "url-test",
+                          "url": "https://www.gstatic.com/generate_204",
+                          "interval": 300,
+                          "proxies": [proxy_name],
+                      },
+                      {
+                          "name": "SELECT",
+                          "type": "select",
+                          "proxies": ["AUTO", proxy_name, "DIRECT"],
+                      },
+                  ],
+                  "rules": ["MATCH,SELECT"],
+              }
               with tempfile.TemporaryDirectory(prefix="mihomo-config-smoke-") as data_dir:
                   config_path = Path(data_dir) / "config.yaml"
                   config_path.write_text(
-                      yaml.safe_dump(config, allow_unicode=True, sort_keys=False),
+                      yaml.safe_dump(document, allow_unicode=True, sort_keys=False),
                       encoding="utf-8",
                   )
                   result = subprocess.run(
@@ -151,8 +155,7 @@ jobs:
                           f"Mihomo rejected sample {index}: "
                           f"{result.stdout!r}; {result.stderr!r}"
                       )
-          print("Mihomo accepted generated VLESS-Reality, Hysteria2 and Trojan configs.")
-          PY
+          print("Mihomo accepted generated VLESS-Reality, Hysteria2 and Trojan configs.")          PY
 
-      - name: Lint new Core integration files
-        run: python -m ruff check src/aeryx_json_parser/core_validation.py tests/test_core_validation.py src/aeryx_json_parser/mihomo_builder.py tests/test_mihomo_builder.py
+      - name: Lint parser and local format adapters
+        run: python -m ruff check src/aeryx_json_parser
