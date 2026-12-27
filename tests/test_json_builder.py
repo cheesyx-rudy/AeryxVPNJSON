@@ -777,12 +777,12 @@ def test_complete_source_profile_is_appended_without_rewriting_outer_fields(tmp_
     validate_xray_profile_outbound_dependencies(profiles[1])
 
 
-def test_location_profiles_are_renamed_and_bs_labels_are_marked(tmp_path):
+def test_location_profiles_are_renamed_and_lte_labels_are_marked(tmp_path):
     case = UnifiedJSONBuilderTests()
     source, config = case._fixture(tmp_path)
     records = json.loads(source.read_text(encoding="utf-8"))[:1]
     records[0]["passthrough_xray_profile"] = True
-    records[0]["name"] = "🇩🇪 Germany • Белые списки / Обход БС"
+    records[0]["name"] = "🇩🇪 Germany • Белые списки / Обход БС / LTE"
     outbound = uri_to_xray_outbound(records[0]["uri"])
     outbound["tag"] = "stock-proxy"
     records[0]["xray_outbound"] = outbound
@@ -807,17 +807,17 @@ def test_location_profiles_are_renamed_and_bs_labels_are_marked(tmp_path):
     assert report["profile_count"] == 2  # one global Auto + one complete source profile
     assert [profile["remarks"] for profile in profiles] == [
         "🇪🇺 Автовыбор",
-        "🇩🇪 Германия • БС",
+        "🇩🇪 Германия • LTE",
     ]
     auto_tags = [item["tag"] for item in profiles[0]["outbounds"] if item.get("protocol") == "vless"]
-    assert auto_tags == ["proxy-1 • БС"]
+    assert auto_tags == ["proxy-1 • LTE"]
     assert profiles[1]["meta"] == {"keep": True}
     assert profiles[1]["routing"] == source_profile["routing"]
     assert profiles[1]["dns"] == source_profile["dns"]
     assert profiles[1]["outbounds"] == source_profile["outbounds"]
 
 
-def test_bs_name_detector_recognizes_common_variants():
+def test_lte_name_detector_recognizes_common_variants():
     for label in (
         "БС",
         "Польша • Белые списки",
@@ -826,10 +826,44 @@ def test_bs_name_detector_recognizes_common_variants():
         "Whitelist",
         "White list",
         "BС bypass",
+        "LTE",
+        "LTE DE 01",
+        "4G",
+        "5G",
+        "Mobile Internet",
+        "Cellular network",
+        "Мобильный интернет",
+        "Мобильная сеть",
+        "обход блокировок",
+        "DPI обход",
+        "Антиблок",
     ):
-        assert json_builder._has_bs_label(label), label
-    for label in ("Германия", "Польша #2", "обычная конфигурация"):
-        assert not json_builder._has_bs_label(label), label
+        assert json_builder._has_lte_label(label), label
+    for label in ("Германия", "Польша #2", "обычная конфигурация", "4 games", "mobile client"):
+        assert not json_builder._has_lte_label(label), label
+
+
+def test_uri_only_nodes_with_lte_labels_get_a_separate_lte_profile(tmp_path):
+    case = UnifiedJSONBuilderTests()
+    source, config = case._fixture(tmp_path)
+    records = json.loads(source.read_text(encoding="utf-8"))
+    records[0]["name"] = "Germany LTE"
+    source.write_text(json.dumps(records, ensure_ascii=False), encoding="utf-8")
+
+    out = tmp_path / "publish"
+    build_country_outputs(source, out, config, "owner/repo", "main")
+    profiles = json.loads((out / "AeryxVPN.json").read_text(encoding="utf-8"))
+    names = [profile["remarks"] for profile in profiles]
+
+    assert "🇩🇪 Германия • LTE" in names
+    assert "🇩🇪 Германия" in names
+    lte_profile = next(profile for profile in profiles if profile["remarks"] == "🇩🇪 Германия • LTE")
+    lte_nodes = [
+        item for item in lte_profile["outbounds"]
+        if item.get("protocol") not in {"freedom", "blackhole"}
+    ]
+    assert len(lte_nodes) == 1
+    assert lte_nodes[0]["tag"].endswith("• LTE")
 
 
 def test_xray_unsupported_nodes_are_counted_without_blocking_compatible_json(tmp_path):

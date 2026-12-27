@@ -236,20 +236,26 @@ def _country_profile_name(country: Country) -> str:
     return f"{flag_for_code(country.code)} {label}"
 
 
-_BS_NAME_PATTERN = re.compile(
+_LTE_NAME_PATTERN = re.compile(
     r"(?<!\w)(?:бс|bs)(?!\w)|"
     r"бел(?:ый|ые|ых|ого|ому|ыми|ым|ую)?[\s._-]*списк\w*|"
     r"обход[\s._/-]*(?:бс|bs|бел(?:ый|ые|ых|ого|ому|ыми|ым|ую)?[\s._-]*списк\w*)|"
     r"(?<!\w)white[\s_-]*lists?(?!\w)|(?<!\w)whitelist(?:s)?(?!\w)|"
-    r"(?<!\w)allowlist(?:s)?(?!\w)|(?<!\w)bypass(?:ing)?(?!\w)",
+    r"(?<!\w)allowlist(?:s)?(?!\w)|(?<!\w)bypass(?:ing)?(?!\w)|"
+    r"(?<!\w)(?:lte|4g|5g)(?!\w)|"
+    r"(?<!\w)(?:mobile|cellular)(?:[\s_-]*(?:internet|network))?(?!\w)|"
+    r"(?<!\w)anti[\s_-]*block(?:ing)?(?!\w)|"
+    r"анти[\s._/-]*блок(?:ировк\w*)?|"
+    r"обход[\s._/-]*(?:блокировк\w*|dpi)|"
+    r"мобильн\w*[\s._/-]+(?:интернет|сет\w*|доступ|связ\w*)",
     re.IGNORECASE,
 )
 
 
-def _has_bs_label(*values: Any) -> bool:
-    """Recognize common Russian/English names for whitelist or BС bypass configs."""
+def _has_lte_label(*values: Any) -> bool:
+    """Recognize whitelist/bypass and mobile-network labels that should be marked LTE."""
     return any(
-        _BS_NAME_PATTERN.search(str(value))
+        _LTE_NAME_PATTERN.search(str(value))
         for value in values
         if value is not None and str(value).strip()
     )
@@ -282,7 +288,7 @@ def _profile_source_records(
     ]
 
 
-def _profile_has_bs_label(
+def _profile_has_lte_label(
     profile: dict[str, Any],
     matched_records: list[dict[str, Any]],
 ) -> bool:
@@ -298,8 +304,8 @@ def _profile_has_bs_label(
             value = outbound.get(key)
             if value:
                 labels.append(str(value))
-    return _has_bs_label(*labels) or any(
-        bool(record.get("is_bs")) for record in matched_records
+    return _has_lte_label(*labels) or any(
+        bool(record.get("is_lte")) for record in matched_records
     )
 
 
@@ -331,12 +337,12 @@ def _profile_location_name(
                 break
         base_name = _country_profile_name(country) if country else "🌐 Неизвестная локация"
 
-    if _profile_has_bs_label(profile, matched_records):
-        return f"{base_name} • БС"
+    if _profile_has_lte_label(profile, matched_records):
+        return f"{base_name} • LTE"
     return base_name
 
 
-def _record_has_bs_label(
+def _record_has_lte_label(
     record: dict[str, Any],
     outbound: dict[str, Any],
     source_profiles: list[dict[str, Any]],
@@ -346,7 +352,7 @@ def _record_has_bs_label(
         value = record.get(key)
         if value:
             labels.append(str(value))
-    if _has_bs_label(*labels):
+    if _has_lte_label(*labels):
         return True
 
     if not bool(record.get("passthrough_xray_profile")):
@@ -354,7 +360,7 @@ def _record_has_bs_label(
     profile = _find_source_profile_for_outbound(record, outbound, source_profiles)
     if profile is None:
         return False
-    if _profile_has_bs_label(profile, []):
+    if _profile_has_lte_label(profile, []):
         return True
 
     identity = _source_outbound_identity(outbound)
@@ -366,7 +372,7 @@ def _record_has_bs_label(
         except (TypeError, ValueError, KeyError):
             continue
         if any(_source_outbound_identity(item) == identity for item in flattened):
-            if _has_bs_label(
+            if _has_lte_label(
                 source_item.get("tag"),
                 source_item.get("name"),
                 source_item.get("remarks"),
@@ -439,24 +445,24 @@ def _build_profiles(
         profiles.append(normalized_profile)
 
     # URI-only nodes (or parsed nodes not represented in a full source profile)
-    # still need location profiles. Split BС-marked and regular nodes so one
+    # still need location profiles. Split LTE-marked and regular nodes so one
     # marked config does not incorrectly label every config in that country.
     fallback_groups: dict[tuple[str, bool], list[dict[str, Any]]] = defaultdict(list)
     for code, country_records in ordered_groups:
         for record in country_records:
             if id(record) not in covered_record_ids:
-                fallback_groups[(code, bool(record.get("is_bs")))].append(record)
+                fallback_groups[(code, bool(record.get("is_lte")))].append(record)
 
     ordered_fallback_groups = sorted(
         fallback_groups.items(),
         key=lambda item: (-len(item[1]), _country_sort(item[0][0]), item[0][1]),
     )
-    for (code, is_bs), records in ordered_fallback_groups:
+    for (code, is_lte), records in ordered_fallback_groups:
         if not records:
             continue
         name = _country_profile_name(countries[code])
-        if is_bs:
-            name = f"{name} • БС"
+        if is_lte:
+            name = f"{name} • LTE"
         profiles.append(
             build_xray_json_profile(name, records, burst_observatory, socks_port)
         )
@@ -608,7 +614,7 @@ def _build_country_outputs_in_place(
                     "xray": copy.deepcopy(outbound),
                     "dependent_outbounds": dependencies,
                     "country": code,
-                    "is_bs": _record_has_bs_label(obj, outbound, preserved_source_profiles),
+                    "is_lte": _record_has_lte_label(obj, outbound, preserved_source_profiles),
                     "core_bypassed": True,
                     "preserve_source_fields": isinstance(source_outbound, dict),
                 })
@@ -748,7 +754,7 @@ def _build_country_outputs_in_place(
                 "Every Xray-compatible configuration is converted without tunnel, TCP, or DNS checks. "
                 "Protocols unavailable in Xray are counted separately here and remain in the Mihomo YAML output when supported by Mihomo. "
                 "No Xray-core, TCP, DNS, or tunnel-availability checks are performed before publication. "
-                "Complete source Xray profiles retain their original Xray fields, inbounds, DNS, routing and outbounds; only the visible remarks are normalized to the resolved location and receive a БС marker when their profile/configuration names indicate whitelist bypass. "
+                "Complete source Xray profiles retain their original Xray fields, inbounds, DNS, routing and outbounds; only the visible remarks are normalized to the resolved location and receive an LTE marker when their profile/configuration names indicate whitelist bypass or mobile-network use. "
                 "Their shareable outbounds are also included in the global Auto profile. URI-only configurations without a complete source profile are grouped by location. "
                 "preserved_source_outbound_count includes every raw outbound in source profiles; preserved_source_proxy_outbound_count excludes Xray control/local outbounds. "
                 "total_proxy_config_count combines the global Auto proxy occurrences with proxy outbounds in the individual source profiles; validated_config_count retains its legacy generated-input meaning. "
