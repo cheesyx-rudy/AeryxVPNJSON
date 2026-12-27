@@ -257,7 +257,7 @@ class FetchTests(unittest.TestCase):
 
         self.assertEqual(get.call_count, 1)
         self.assertEqual(result.status_code, 404)
-        self.assertEqual(result.client_profile, "default")
+        self.assertEqual(result.client_profile, "happ-android")
 
     def test_http_403_response_diagnostic_classifies_cloudflare_without_logging_body(self):
         source_url = "https://hub.mos.ru/team/project/-/raw/main/subscription.txt"
