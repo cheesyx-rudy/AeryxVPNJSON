@@ -343,12 +343,24 @@ def _safe_json_shape(content: str) -> dict[str, Any]:
     }
 
 
-def _parse_document(content: str) -> tuple[list[str], list[dict[str, Any]], list[dict[str, Any]]]:
-    """Parse URI, convertible structured formats, and original Xray outbounds separately."""
-    links = extract_uri_strings(content)
+def _parse_document(
+    content: str,
+    *,
+    include_uri_strings: bool = True,
+) -> tuple[list[str], list[dict[str, Any]], list[dict[str, Any]]]:
+    """Parse subscriptions without treating profile metadata URLs as proxy nodes.
+
+    Full Xray/Happ profiles carry DNS, API and routing URLs as ordinary strings.
+    URI extraction is therefore disabled for layers recognized as complete source
+    profiles; only explicit outbound objects are considered in those documents.
+    """
+    links: list[str] = []
     providers: list[dict[str, Any]] = []
     xray_outbounds: list[dict[str, Any]] = []
     for layer in decode_layers(content):
+        complete_profiles = extract_xray_profiles(layer)
+        if include_uri_strings and not complete_profiles:
+            links.extend(extract_uri_strings(layer))
         structured, discovered, raw_xray = extract_structured_nodes(layer)
         links.extend(structured)
         providers.extend(discovered)
