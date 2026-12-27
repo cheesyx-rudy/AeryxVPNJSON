@@ -438,7 +438,7 @@ def install_archive(
 def main() -> None:
     parser = argparse.ArgumentParser(
         description=(
-            "Install stable Xray-core, sing-box, and Mihomo binaries from official GitHub releases"
+            "Install official Xray-core and Mihomo binaries for syntax compatibility checks only"
         )
     )
     parser.add_argument("--platform", choices=("windows", "linux", "darwin"), default=None)
@@ -462,7 +462,6 @@ def main() -> None:
     failures = []
     targets = (
         ("xray", "XTLS/Xray-core"),
-        ("sing-box", "SagerNet/sing-box"),
         ("mihomo", "MetaCubeX/mihomo"),
     )
 
@@ -507,7 +506,6 @@ def main() -> None:
 
     required_binaries = {
         "xray": args.tools_dir / ("xray.exe" if os_name == "windows" else "xray"),
-        "sing-box": args.tools_dir / ("sing-box.exe" if os_name == "windows" else "sing-box"),
         "mihomo": args.tools_dir / ("mihomo.exe" if os_name == "windows" else "mihomo"),
     }
     missing = [
