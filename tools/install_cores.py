@@ -211,6 +211,46 @@ def asset_by_patterns(assets: list[dict], patterns: list[str]) -> dict | None:
     return None
 
 
+def install_xray_geodata(staging: Path, tools_dir: Path) -> dict[str, str]:
+    """Install the official Xray GeoIP/GeoSite databases beside the Xray binary.
+
+    Preserved source profiles may legitimately reference built-in tags such as
+    geoip:private and geosite:private. The syntax validator needs the official
+    release data files to resolve those tags; it must not rewrite source rules.
+    """
+    required = ("geoip.dat", "geosite.dat")
+    sources: dict[str, Path] = {}
+    for filename in required:
+        matches = [
+            path for path in staging.rglob(filename)
+            if path.is_file() and path.stat().st_size > 0
+        ]
+        if not matches:
+            raise RuntimeError(
+                f"Official Xray release archive does not contain a non-empty {filename}"
+            )
+        sources[filename] = matches[0]
+
+    tools_dir.mkdir(parents=True, exist_ok=True)
+    temporary: dict[str, Path] = {}
+    try:
+        for filename, source in sources.items():
+            destination = tools_dir / filename
+            temp_path = destination.with_name(destination.name + ".part")
+            shutil.copy2(source, temp_path)
+            if temp_path.stat().st_size != source.stat().st_size:
+                raise RuntimeError(f"Incomplete copy of Xray geodata asset {filename}")
+            temporary[filename] = temp_path
+
+        for filename, temp_path in temporary.items():
+            os.replace(temp_path, tools_dir / filename)
+    finally:
+        for temp_path in temporary.values():
+            temp_path.unlink(missing_ok=True)
+
+    return {filename: filename for filename in required}
+
+
 def install_archive(
     owner_repo: str,
     tool: str,
@@ -414,6 +454,11 @@ def install_archive(
         }[tool]
         destination = tools_dir / destination_name
         shutil.copy2(binary, destination)
+        geodata_assets = (
+            install_xray_geodata(staging, tools_dir)
+            if tool == "xray"
+            else {}
+        )
         if os_name != "windows":
             destination.chmod(
                 destination.stat().st_mode
@@ -427,6 +472,7 @@ def install_archive(
             "version": tag,
             "asset": name,
             "binary": destination.name,
+            "geodata_assets": geodata_assets,
             "digest": digest,
             "downloaded_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
         }
