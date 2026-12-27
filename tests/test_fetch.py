@@ -216,7 +216,7 @@ class FetchTests(unittest.TestCase):
         self.assertEqual(sent["user-agent"], "CustomClient/9.0")
         self.assertEqual(sent["Accept"], "application/yaml")
         self.assertNotIn("X-Device-Model", sent)
-        self.assertEqual(result.client_profile, "happ-android")
+        self.assertEqual(result.client_profile, "custom-user-agent")
 
     def test_happ_profile_uses_only_explicit_hwid_secret(self):
         url = "https://panel.example/subscription"

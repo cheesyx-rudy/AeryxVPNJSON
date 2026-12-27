@@ -259,7 +259,7 @@ class UnifiedJSONBuilderTests(unittest.TestCase):
             out = root / "publish"
             report = build_country_outputs(source, out, config, "owner/repo", "main")
             profiles = json.loads((out / "AeryxVPN.json").read_text(encoding="utf-8"))
-            country_profile = next(profile for profile in profiles if profile["remarks"] == "🇩🇪 Германия")
+            country_profile = next(profile for profile in profiles if profile["remarks"] == "Германия")
             outbounds = [item for item in country_profile["outbounds"] if item.get("protocol") == "vless"]
             self.assertEqual(len(outbounds), 5)
             expanded_source_outbounds = outbounds[:3]
