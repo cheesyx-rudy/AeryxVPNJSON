@@ -64,18 +64,42 @@ def validate_structure(subscription_path: Path, metadata_path: Path, report_path
     if int(meta.get("profile_count", -1)) != len(profiles):
         raise ValueError("metadata profile_count does not match JSON array length")
 
-    remarks = [str(profile.get("remarks") or "") for profile in profiles if isinstance(profile, dict)]
-    if len(remarks) != len(profiles) or any(not name for name in remarks):
-        raise ValueError("every array item must be an object with a non-empty remarks field")
+    raw_preserved_indices = meta.get("preserved_source_profile_indices", [])
+    if not isinstance(raw_preserved_indices, list):
+        raise ValueError("metadata preserved_source_profile_indices must be a list")
+    try:
+        preserved_profile_indices = {int(value) for value in raw_preserved_indices}
+    except (TypeError, ValueError) as exc:
+        raise ValueError("metadata preserved source profile indices must be integers") from exc
+    if (
+        len(preserved_profile_indices) != len(raw_preserved_indices)
+        or any(index < 1 or index > len(profiles) for index in preserved_profile_indices)
+    ):
+        raise ValueError("metadata preserved source profile indices are duplicated or out of range")
+    if int(meta.get("preserved_source_profile_count", len(preserved_profile_indices))) != len(preserved_profile_indices):
+        raise ValueError("metadata preserved_source_profile_count does not match preserved indices")
+    generated_profiles = [
+        profile for index, profile in enumerate(profiles, start=1)
+        if index not in preserved_profile_indices
+    ]
+    remarks = [
+        str(profile.get("remarks") or "")
+        for profile in generated_profiles
+        if isinstance(profile, dict)
+    ]
+    if len(remarks) != len(generated_profiles) or any(not name for name in remarks):
+        raise ValueError("every generated array item must be an object with a non-empty remarks field")
     if len(remarks) != len(set(remarks)):
-        raise ValueError("profile remarks must be unique")
+        raise ValueError("generated profile remarks must be unique")
 
     country_rows = meta.get("countries")
     country_profile_rows = meta.get("country_profiles", country_rows)
-    if not isinstance(country_rows, list) or not country_rows:
-        raise ValueError("metadata must contain country rows")
-    if not isinstance(country_profile_rows, list) or not country_profile_rows:
-        raise ValueError("metadata must contain country profile rows")
+    if not isinstance(country_rows, list) or not isinstance(country_profile_rows, list):
+        raise ValueError("metadata country rows must be lists")
+    if not country_rows and not preserved_profile_indices:
+        raise ValueError("metadata must contain country rows unless source profiles are preserved")
+    if not country_profile_rows and not preserved_profile_indices:
+        raise ValueError("metadata must contain country profile rows unless source profiles are preserved")
     country_codes = {
         str(row.get("code") or "")
         for row in country_rows
@@ -134,9 +158,36 @@ def validate_structure(subscription_path: Path, metadata_path: Path, report_path
     country_total = 0
     profile_totals_by_code: dict[str, int] = {code: 0 for code in country_codes}
     core_profiles: list[dict[str, Any]] = []
-    for profile in profiles:
+    core_profile_names: list[str] = []
+    for profile_index, profile in enumerate(profiles, start=1):
         if not isinstance(profile, dict):
             raise ValueError("each JSON array item must be an object")
+        if profile_index in preserved_profile_indices:
+            if not isinstance(profile.get("inbounds"), list) or not isinstance(profile.get("outbounds"), list):
+                raise ValueError(
+                    f"preserved source profile #{profile_index} is missing Xray inbounds/outbounds arrays"
+                )
+            xray_cfg = copy.deepcopy(profile)
+            legacy_tls_fields = _find_removed_allow_insecure(xray_cfg)
+            if legacy_tls_fields:
+                raise ValueError(
+                    f"preserved source profile #{profile_index}: current Xray-core rejects legacy allowInsecure=true; "
+                    + ", ".join(legacy_tls_fields[:5])
+                )
+            xray_cfg.pop("remarks", None)
+            xray_cfg.pop("meta", None)
+            custom_geo_references = _find_unavailable_custom_geodata(xray_cfg)
+            if custom_geo_references:
+                raise ValueError(
+                    f"preserved source profile #{profile_index} references unavailable custom geo data: "
+                    + ", ".join(custom_geo_references[:5])
+                )
+            core_profiles.append(xray_cfg)
+            core_profile_names.append(
+                str(profile.get("remarks") or profile.get("name") or f"Source profile {profile_index}")
+            )
+            continue
+
         name = str(profile.get("remarks") or "(unnamed)")
         # The supplied working examples use meta: null; the visible title is remarks.
         if "meta" not in profile:
@@ -270,6 +321,7 @@ def validate_structure(subscription_path: Path, metadata_path: Path, report_path
         # Validate the actual published profile. Only Happ presentation fields
         # (`remarks` and `meta`) are removed; no routing or DNS matcher is rewritten.
         core_profiles.append(xray_cfg)
+        core_profile_names.append(name)
 
     for row in country_rows:
         code = str(row["code"])
@@ -303,7 +355,7 @@ def validate_structure(subscription_path: Path, metadata_path: Path, report_path
 
     return {
         "profiles": core_profiles,
-        "profile_names": remarks,
+        "profile_names": core_profile_names,
         "countries": len(country_rows),
         "country_profiles": len(country_profile_rows),
         "validated_nodes": country_total,
