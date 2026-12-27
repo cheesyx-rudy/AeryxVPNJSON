@@ -85,6 +85,7 @@ jobs:
         if: steps.source_check.outputs.has_sources == 'true'
         env:
           GITHUB_TOKEN: ${{ github.token }}
+          AERYX_XRAY_VERSION: v26.11.9
         run: python tools/install_cores.py --platform linux --arch amd64
 
       - name: Validate generated Mihomo YAML with the official binary
