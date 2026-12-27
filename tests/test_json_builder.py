@@ -1114,7 +1114,7 @@ def test_source_profile_country_name_wins_over_mixed_endpoint_geography():
         matched,
         {"DE": json_builder.Country("DE", "Germany", "test")},
     )
-    self.assertEqual(result, "🇩🇪 Германия • LTE")
+    assert result == "🇩🇪 Германия • LTE"
 
 def test_source_outbound_country_name_and_lte_are_preserved():
     profile = {
@@ -1126,4 +1126,4 @@ def test_source_outbound_country_name_and_lte_are_preserved():
         [{"country": "DE"}, {"country": "US"}],
         {"FI": json_builder.Country("FI", "Finland", "test")},
     )
-    self.assertEqual(result, "🇫🇮 Финляндия • LTE")
+    assert result == "🇫🇮 Финляндия • LTE"
