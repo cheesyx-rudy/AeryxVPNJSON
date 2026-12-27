@@ -436,7 +436,12 @@ def run_pipeline(config_path: Path=DEFAULT_CONFIG,sources_path: Path=DEFAULT_SOU
                     try:
                         links, providers, xray_outbounds = _parse_document(fr.content)
                     except Exception as exc:
-                        parse_error = f"{type(exc).__name__}: {str(exc)[:180]}"
+                        parse_error = type(exc).__name__
+                        source_invalid += 1
+                        invalid[f"{fr.source_name}:structured"] = {
+                            "source": fr.source_name,
+                            "error": f"structured format conversion failed ({type(exc).__name__})",
+                        }
 
                 source_nodes: list[ProxyNode] = []
                 source_invalid = 0
@@ -451,7 +456,10 @@ def run_pipeline(config_path: Path=DEFAULT_CONFIG,sources_path: Path=DEFAULT_SOU
                         source_nodes.append(node)
                     except Exception as exc:
                         source_invalid += 1
-                        invalid.setdefault(link, {"source": fr.source_name, "error": str(exc)[:180]})
+                        invalid.setdefault(link, {
+                            "source": fr.source_name,
+                            "error": f"URI conversion failed ({type(exc).__name__})",
+                        })
 
                 for outbound in xray_outbounds:
                     try:
@@ -466,7 +474,7 @@ def run_pipeline(config_path: Path=DEFAULT_CONFIG,sources_path: Path=DEFAULT_SOU
                         source_invalid += 1
                         invalid.setdefault(
                             f"xray-outbound-{source_invalid}",
-                            {"source": fr.source_name, "error": str(exc)[:180]},
+                            {"source": fr.source_name, "error": f"Xray outbound conversion failed ({type(exc).__name__})"},
                         )
 
                 protocol_counts = dict(sorted(Counter(node.scheme for node in source_nodes).items()))
@@ -778,7 +786,7 @@ def run_pipeline(config_path: Path=DEFAULT_CONFIG,sources_path: Path=DEFAULT_SOU
     metadata_lines = _subscription_metadata(cfg, len(candidate))
     effective_routing_link = routing_link if include_routing and routing_enabled else ""
     _write_subscription(candidate_path, candidate, effective_routing_link, metadata_lines)
-    safe = routing_ready and bool(candidate)
+    safe = routing_ready and bool(candidate) and not invalid
     if safe:
         _write_subscription(final_path, candidate, effective_routing_link, metadata_lines)
         publish = {
@@ -792,7 +800,12 @@ def run_pipeline(config_path: Path=DEFAULT_CONFIG,sources_path: Path=DEFAULT_SOU
             "subscription_file": str(final_path),
             "candidate_file": str(candidate_path),
         }
-        reason = "required Happ routing profile is missing or invalid" if not routing_ready else "no parsed configurations"
+        if not routing_ready:
+            reason = "required Happ routing profile is missing or invalid"
+        elif invalid:
+            reason = f"{len(invalid)} extracted configuration(s) could not be represented; no partial subscription was published"
+        else:
+            reason = "no parsed configurations"
         report["warnings"].append(f"Publication stopped: {reason}. Final subscription unchanged.")
     (out_dir/str(ocfg.get("structured_file","parsed_proxies.json"))).write_text(json.dumps([n.to_dict() for n in candidate],ensure_ascii=False,indent=2),encoding="utf-8")
     (out_dir/str(ocfg.get("rejected_file","rejected_proxies.txt"))).write_text("\n".join(str(x["uri"]) for x in rejected)+("\n" if rejected else ""),encoding="utf-8")
