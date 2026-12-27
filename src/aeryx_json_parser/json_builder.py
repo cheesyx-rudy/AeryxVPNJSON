@@ -18,7 +18,7 @@ from collections import defaultdict
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
-from urllib.parse import unquote, urlsplit
+from urllib.parse import parse_qs, unquote, urlsplit
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import yaml
@@ -625,9 +625,49 @@ def _build_country_outputs_in_place(
                     continue
                 conversion_failures += 1
                 reason = f"{type(exc).__name__}: {reason_text[:180]}"
+                context: list[str] = []
+                try:
+                    parsed_uri = urlsplit(uri)
+                    if parsed_uri.scheme:
+                        context.append(f"scheme={parsed_uri.scheme.lower()}")
+                    if parsed_uri.hostname:
+                        context.append(f"host={parsed_uri.hostname}")
+                    extra_values = parse_qs(parsed_uri.query, keep_blank_values=True).get("extra", [])
+                    if extra_values:
+                        candidate = extra_values[0]
+                        decoded_depth = None
+                        for depth in range(5):
+                            try:
+                                parsed_extra = json.loads(candidate)
+                            except (TypeError, ValueError):
+                                parsed_extra = None
+                            if isinstance(parsed_extra, dict):
+                                decoded_depth = depth
+                                break
+                            decoded = unquote(candidate)
+                            if decoded == candidate:
+                                break
+                            candidate = decoded
+                        context.append(
+                            f"xhttp_extra_length={len(extra_values[0])},"
+                            f"json_decode_depth={decoded_depth if decoded_depth is not None else 'invalid'}"
+                        )
+                except (TypeError, ValueError):
+                    pass
+                source_value = str(obj.get("source") or obj.get("source_url") or "")
+                try:
+                    source_domain = urlsplit(source_value).hostname
+                except ValueError:
+                    source_domain = None
+                if source_domain:
+                    context.append(f"source={source_domain}")
+                label = str(obj.get("name") or obj.get("source_name") or "").replace("\\n", " ").strip()
+                if label:
+                    context.append(f"label={label[:80]}")
+                context_suffix = f" [{'; '.join(context)}]" if context else ""
                 raise ValueError(
-                    f"Input record {index} cannot be represented as an Xray outbound ({reason}); "
-                    "the previous subscription remains untouched."
+                    f"Input record {index} cannot be represented as an Xray outbound ({reason})"
+                    f"{context_suffix}; the previous subscription remains untouched."
                 ) from exc
             except Exception as exc:
                 conversion_failures += 1
