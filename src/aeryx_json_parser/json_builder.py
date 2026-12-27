@@ -133,24 +133,20 @@ def _build_profiles(
     country_profiles: list[dict[str, Any]] = []
     country_profile_rows: list[dict[str, Any]] = []
 
-    # Keep one profile per country. Only the node order changes: Core-bypassed
-    # nodes are placed first inside each profile so Happ/Xray observes them first.
+    # Keep one profile per country and preserve the original input order.
+    # No Core-based prioritization or node reordering is performed.
     ordered_groups = sorted(
         grouped.items(),
         key=lambda item: (-len(item[1]), _country_sort(item[0])),
     )
-    all_records = sorted(
-        (record for records in grouped.values() for record in records),
-        key=lambda record: not bool(record.get("core_bypassed")),
-    )
+    all_records = [
+        record for country_records in grouped.values() for record in country_records
+    ]
     for code, country_records in ordered_groups:
         country = countries[code]
         if not country_records:
             continue
-        records = sorted(
-            country_records,
-            key=lambda record: not bool(record.get("core_bypassed")),
-        )
+        records = list(country_records)
         name = _country_profile_name(country)
         profile = build_xray_json_profile(name, records, burst_observatory, socks_port)
         country_profiles.append(profile)
@@ -179,7 +175,7 @@ def _build_profiles(
         raise ValueError("No country contains an Xray-compatible node")
 
     # Preserve the original profile layout: global Auto first, then one profile
-    # per country. The same Core-bypassed-first node order is used in Auto.
+    # per country. Auto keeps the same configuration occurrence order as input.
     profiles: list[dict[str, Any]] = []
     if bool(xcfg.get("include_auto_profile", True)) and len(all_records) > 1:
         auto_name = str(xcfg.get("auto_profile_name", "🇪🇺 Автовыбор"))
