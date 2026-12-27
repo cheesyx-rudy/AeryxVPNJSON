@@ -879,8 +879,17 @@ def extract_structured_nodes(text: str) -> tuple[list[str], list[dict[str, Any]]
             sip_uri = None if ("type" in value or "protocol" in value or "outbounds" in value) else _sip008_to_uri(value)
             if sip_uri:
                 links.append(sip_uri)
+            # Never recursively inspect Xray profile internals as Clash,
+            # sing-box or SIP008 input. Those sections may contain listener
+            # settings and DNS URLs, not proxy definitions.
+            ignored_sections = {
+                "outbounds", "proxies", "inbounds", "routing", "settings",
+                "streamsettings", "tlssettings", "realitysettings", "dns",
+                "policy", "log", "api", "stats", "observatory",
+                "burstobservatory",
+            }
             for key, nested in value.items():
-                if key in {"outbounds", "proxies"}:
+                if str(key).lower() in ignored_sections:
                     continue
                 if isinstance(nested, (dict, list)):
                     walk(nested)
