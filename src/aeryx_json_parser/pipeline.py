@@ -242,7 +242,7 @@ def _safe_parse_failure_category(exc: Exception) -> str:
     if "Xray outbound entry is not an object" in message:
         return "XRAY_OUTBOUND_ENTRY_NOT_OBJECT"
     match = re.search(
-        r"Unsupported Xray outbound protocol:\\s*([A-Za-z0-9_-]{1,32})",
+        r"Unsupported Xray outbound protocol:\s*([A-Za-z0-9_-]{1,32})",
         message,
         re.IGNORECASE,
     )
