@@ -203,6 +203,19 @@ def _build_country_outputs_in_place(
     raw = json.loads(input_path.read_text(encoding="utf-8-sig"))
     if not isinstance(raw, list):
         raise ValueError("parsed_proxies.json must contain a list")
+    source_profiles_path = input_path.with_name("source_profiles.json")
+    source_profile_records = (
+        json.loads(source_profiles_path.read_text(encoding="utf-8-sig"))
+        if source_profiles_path.exists()
+        else []
+    )
+    if not isinstance(source_profile_records, list):
+        raise ValueError("source_profiles.json must contain a list")
+    preserved_source_profiles: list[dict[str, Any]] = []
+    for profile_record in source_profile_records:
+        if not isinstance(profile_record, dict) or not isinstance(profile_record.get("profile"), dict):
+            raise ValueError("source_profiles.json contains an invalid profile record")
+        preserved_source_profiles.append(copy.deepcopy(profile_record["profile"]))
 
     location_cfg = cfg.get("location", {}) or {}
     db_path_raw = str(location_cfg.get("database_path", "output/dbip-country-lite.mmdb"))
@@ -222,6 +235,12 @@ def _build_country_outputs_in_place(
                 raise ValueError(f"Input record {index} is not an object; refusing to publish a partial subscription")
             uri = str(obj.get("uri") or "").strip()
             source_outbound = obj.get("xray_outbound")
+            if obj.get("passthrough_xray_profile"):
+                if not preserved_source_profiles:
+                    raise ValueError(
+                        "parsed record belongs to a source Xray profile, but source_profiles.json is missing"
+                    )
+                continue
 
             try:
                 if isinstance(source_outbound, dict):
@@ -293,10 +312,21 @@ def _build_country_outputs_in_place(
     finally:
         resolver.close()
 
-    if not grouped:
-        raise ValueError("No Xray-compatible configurations were extracted; previous files were not touched.")
+    if grouped:
+        profiles, country_profile_rows = _build_profiles(grouped, resolved, jcfg)
+    elif preserved_source_profiles:
+        profiles, country_profile_rows = [], []
+    else:
+        raise ValueError(
+            "No Xray-compatible configurations or complete source Xray profiles were extracted; "
+            "previous files were not touched."
+        )
 
-    profiles, country_profile_rows = _build_profiles(grouped, resolved, jcfg)
+    generated_profile_count = len(profiles)
+    preserved_source_profile_indices = list(
+        range(generated_profile_count + 1, generated_profile_count + len(preserved_source_profiles) + 1)
+    )
+    profiles.extend(preserved_source_profiles)
     country_summaries = [
         {
             "code": row["code"],
@@ -336,10 +366,11 @@ def _build_country_outputs_in_place(
     raw_url = f"https://raw.githubusercontent.com/{repository}/{branch or 'main'}/{subscription_name}" if repository else subscription_name
     total_nodes = sum(row["node_count"] for row in country_profile_rows)
     burst_cfg = xcfg.get("burst_observatory", {}) or {}
+    auto_profile_included = bool(xcfg.get("include_auto_profile", True)) and bool(country_profile_rows) and generated_profile_count > len(country_profile_rows)
     balancing = {
         "engine": "Xray-core",
         "per_country": "burstObservatory+leastPing",
-        "global_auto_profile": bool(xcfg.get("include_auto_profile", True)),
+        "global_auto_profile": auto_profile_included,
         "connectivity": str(burst_cfg.get("connectivity", "https://browser.yandex.ru/generate_204")),
         "destination": str(burst_cfg.get("destination", "https://www.google.com")),
         "interval": str(burst_cfg.get("interval", "15s")),
@@ -371,8 +402,10 @@ def _build_country_outputs_in_place(
             "aeryx_core_bypassed_input_count": total_nodes,
             "core_validation_policy": "disabled",
             "profile_count": len(profiles),
-            "auto_profile_included": bool(xcfg.get("include_auto_profile", True)) and len(profiles) > len(country_profile_rows),
+            "auto_profile_included": auto_profile_included,
             "auto_profile_name": str(xcfg.get("auto_profile_name", "🇪🇺 Автовыбор")),
+            "preserved_source_profile_count": len(preserved_source_profiles),
+            "preserved_source_profile_indices": preserved_source_profile_indices,
             "balancing": balancing,
             "profile_sha256": profile_hash,
             "countries": country_summaries,
@@ -384,7 +417,8 @@ def _build_country_outputs_in_place(
                 "Every Xray-compatible configuration is converted without tunnel, TCP, or DNS checks. "
                 "Protocols unavailable in Xray are counted separately here and remain in the Mihomo YAML output when supported by Mihomo. "
                 "The full output profiles are checked with the official Xray-core binary in the publishing workflow before files are published. "
-                "The shared profile shell follows config/xray-profile-template.json. Routing is self-contained and does not require external GeoSite/GeoIP files."
+                "Generated country profiles use config/xray-profile-template.json. Complete source Xray profiles are appended without rewriting their fields, inbounds, DNS or routing. "
+                "JSON serialization normalizes whitespace, but the parsed profile objects are retained. Routing is self-contained for generated profiles and does not require external GeoSite/GeoIP files."
             ),
         },
     }
@@ -399,6 +433,8 @@ def _build_country_outputs_in_place(
         "country_count": len(country_summaries),
         "country_profile_count": len(country_profile_rows),
         "profile_count": len(profiles),
+        "preserved_source_profile_count": len(preserved_source_profiles),
+        "preserved_source_profile_indices": preserved_source_profile_indices,
         "countries": country_summaries,
         "country_profiles": country_profile_rows,
         "core_bypassed_nodes_first": False,
@@ -412,7 +448,8 @@ def _build_country_outputs_in_place(
         "note": (
             "All Xray-compatible records were converted; no deduplication or network reachability checks were performed. "
             "Non-Xray protocols are counted in xray_omitted_protocol_counts and are retained in the separate Mihomo YAML when supported. "
-            "The publishing workflow validates the complete profile array with official Xray-core. The profile routing is self-contained and does not require external GeoSite/GeoIP files."
+            "Complete source Xray profiles are appended without changing their parsed fields, DNS, inbounds or routing. "
+            "The publishing workflow validates the complete profile array with official Xray-core."
         ),
     }
     _write_json(outdir / "build-report.json", report)
