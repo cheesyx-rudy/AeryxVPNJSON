@@ -155,8 +155,12 @@ def _happ_headers(url: str, existing: dict[str, Any], settings: dict[str, Any]) 
         hwid = ""
 
     headers: dict[str, Any] = build_happ_request_headers(profile, hwid=hwid)
-    for name, value in existing.items():
+    for name, raw_value in existing.items():
         name_text = str(name)
+        if isinstance(raw_value, (list, tuple)):
+            value = raw_value[0] if raw_value else ""
+        else:
+            value = raw_value
         if name_text.lower() == "x-hwid" and not is_valid_android_hwid(str(value)):
             continue
         _safe_set_header(headers, name_text, str(value))

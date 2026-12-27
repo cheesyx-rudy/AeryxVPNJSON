@@ -94,9 +94,12 @@ def build_happ_user_agent(
 
     version = str(profile.get("app_version") or "4.13.0").strip()
     platform = str(profile.get("platform") or profile.get("device_os") or "Android").strip()
-    day = (now or datetime.now(timezone.utc)).astimezone(timezone.utc).day
-    parity = "6" if day % 2 == 0 else "5"
-    return f"Happ/{version}/{platform}/17957588301671773{parity}47"
+    suffix = str(profile.get("user_agent_suffix") or "").strip()
+    if not suffix:
+        day = (now or datetime.now(timezone.utc)).astimezone(timezone.utc).day
+        parity = "6" if day % 2 == 0 else "5"
+        suffix = f"17957588301671773{parity}47"
+    return f"Happ/{version}/{platform}/{suffix}"
 
 
 def build_happ_request_headers(

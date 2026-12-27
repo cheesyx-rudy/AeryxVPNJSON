@@ -200,7 +200,7 @@ class FetchTests(unittest.TestCase):
         self.assertEqual(result.client_profile, "happ-android")
         sent = get.call_args.kwargs["headers"]
         self.assertRegex(
-            sent["User-Agent"],
+            sent.get("User-agent", sent.get("User-Agent")),
             r"^Happ/4\.13\.0/Android/17957588301671773[56]47$",
         )
         self.assertEqual(sent["Connection"], "close")
