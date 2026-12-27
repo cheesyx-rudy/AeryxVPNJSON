@@ -85,7 +85,7 @@ jobs:
         if: steps.source_check.outputs.has_sources == 'true'
         env:
           GITHUB_TOKEN: ${{ github.token }}
-          # Preserve legacy source profiles; CI validates generated configs on latest Xray separately.
+          # Production validates unchanged legacy source profiles; CI validates generated profiles on latest Xray.
           AERYX_XRAY_VERSION: v26.6.27
         run: python tools/install_cores.py --platform linux --arch amd64
 
