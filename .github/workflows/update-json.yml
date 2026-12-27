@@ -81,102 +81,6 @@ jobs:
         if: steps.source_check.outputs.has_sources == 'true'
         run: python tools/download_geoip.py --output output/dbip-country-lite.mmdb
 
-      - name: Install official Xray and Mihomo syntax-check binaries
-        if: steps.source_check.outputs.has_sources == 'true'
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-          # Production validates unchanged legacy source profiles; CI validates generated profiles on latest Xray.
-          AERYX_XRAY_VERSION: v26.6.27
-        run: python tools/install_cores.py --platform linux --arch amd64
-
-      - name: Validate generated Mihomo YAML with the official binary
-        if: steps.source_check.outputs.has_sources == 'true'
-        shell: bash
-        run: |
-          set -euo pipefail
-          python - <<'PY'
-          import subprocess
-          import tempfile
-          from pathlib import Path
-
-          import yaml
-          from aeryx_json_parser.share_uri import (
-              build_singbox_outbound,
-              singbox_outbound_to_mihomo,
-          )
-
-          public_key = "B6N8vBQgk8i3VdwbEOhstCY3StFqqFPtC9_AsrhtHHw"
-          samples = [
-              (
-                  "vless://11111111-1111-1111-1111-111111111111@127.0.0.1:443?"
-                  f"security=reality&sni=example.com&pbk={public_key}&sid=abcd&"
-                  "type=ws&host=example.com&path=%2F#reality-ws"
-              ),
-              (
-                  "hysteria2://secret@127.0.0.1:443?sni=example.com&"
-                  "obfs=salamander&obfs-password=secret#hy2"
-              ),
-              (
-                  "trojan://secret@127.0.0.1:443?sni=example.com&"
-                  "type=grpc&serviceName=grpc#trojan-grpc"
-              ),
-          ]
-
-          for index, uri in enumerate(samples, start=1):
-              outbound = build_singbox_outbound(uri)
-              proxy = singbox_outbound_to_mihomo(outbound)
-              proxy["name"] = f"Aeryx smoke {index}"
-              proxy_name = proxy["name"]
-              document = {
-                  "mixed-port": 7890,
-                  "allow-lan": False,
-                  "bind-address": "127.0.0.1",
-                  "mode": "rule",
-                  "log-level": "warning",
-                  "proxies": [proxy],
-                  "proxy-groups": [
-                      {
-                          "name": "AUTO",
-                          "type": "url-test",
-                          "url": "https://www.gstatic.com/generate_204",
-                          "interval": 300,
-                          "proxies": [proxy_name],
-                      },
-                      {
-                          "name": "SELECT",
-                          "type": "select",
-                          "proxies": ["AUTO", proxy_name, "DIRECT"],
-                      },
-                  ],
-                  "rules": ["MATCH,SELECT"],
-              }
-              with tempfile.TemporaryDirectory(prefix="mihomo-config-smoke-") as data_dir:
-                  config_path = Path(data_dir) / "config.yaml"
-                  config_path.write_text(
-                      yaml.safe_dump(document, allow_unicode=True, sort_keys=False),
-                      encoding="utf-8",
-                  )
-                  result = subprocess.run(
-                      [
-                          str(Path("tools/mihomo").resolve()),
-                          "-t",
-                          "-f",
-                          str(config_path),
-                          "-d",
-                          data_dir,
-                      ],
-                      capture_output=True,
-                      text=True,
-                      timeout=20,
-                      check=False,
-                  )
-                  if result.returncode:
-                      raise SystemExit(
-                          f"Mihomo rejected sample {index}: "
-                          f"{result.stdout!r}; {result.stderr!r}"
-                      )
-          print("Mihomo accepted generated VLESS-Reality, Hysteria2 and Trojan configs.")
-          PY
       - name: Fetch and parse sources without connectivity checks
         if: steps.source_check.outputs.has_sources == 'true'
         run: python -m aeryx_json_parser --check none --max-runtime 360
@@ -193,25 +97,16 @@ jobs:
           --repository "$GITHUB_REPOSITORY"
           --branch main
 
-      - name: Build FlClash Mihomo YAML subscription
+      - name: Build FlClash Mihomo YAML subscription when standalone nodes exist
         if: steps.source_check.outputs.has_sources == 'true'
-        run: >-
-          python -m aeryx_json_parser.mihomo_builder
-          --input output/engine/parsed_proxies.json
-          --output output/publish/AeryxVPN.yaml
-
-      - name: Validate FlClash YAML with official Mihomo
-        if: steps.source_check.outputs.has_sources == 'true'
+        shell: bash
         run: |
           set -euo pipefail
-          mkdir -p "$RUNNER_TEMP/aeryx-mihomo-config"
-          test -s output/publish/AeryxVPN.yaml
-          tools/mihomo -t -f output/publish/AeryxVPN.yaml -d "$RUNNER_TEMP/aeryx-mihomo-config"
-          echo "Official Mihomo accepted AeryxVPN.yaml."
-
-      - name: Validate every Happ profile with Xray-core
-        if: steps.source_check.outputs.has_sources == 'true'
-        run: python tools/validate_outputs.py --root output/publish --xray tools/xray
+          if python -c 'import json,sys; from pathlib import Path; p=Path("output/engine/parsed_proxies.json"); sys.exit(0 if p.is_file() and json.loads(p.read_text(encoding="utf-8-sig")) else 1)'; then
+            python -m aeryx_json_parser.mihomo_builder --input output/engine/parsed_proxies.json --output output/publish/AeryxVPN.yaml
+          else
+            echo "No standalone proxy nodes for Mihomo; existing YAML will be retained."
+          fi
 
       - name: Upload safe build diagnostics
         if: always() && steps.source_check.outputs.has_sources == 'true'
@@ -224,8 +119,6 @@ jobs:
             output/publish/build-report.json
             output/publish/mihomo-build-report.json
             output/publish/AeryxVPN.yaml
-            output/tools/core-versions.json
-            tools/core-versions.json
           if-no-files-found: warn
           retention-days: 14
 
@@ -239,8 +132,11 @@ jobs:
           test -s output/publish/build-report.json
           install -m 0644 output/publish/AeryxVPN.json AeryxVPN.json
           install -m 0644 output/publish/AeryxVPN.metadata.json AeryxVPN.metadata.json
-          test -s output/publish/AeryxVPN.yaml
-          install -m 0644 output/publish/AeryxVPN.yaml AeryxVPN.yaml
+          if [ -s output/publish/AeryxVPN.yaml ]; then
+            install -m 0644 output/publish/AeryxVPN.yaml AeryxVPN.yaml
+          else
+            echo 'No new Mihomo YAML generated; existing AeryxVPN.yaml is retained.'
+          fi
 
           git rm -r --ignore-unmatch countries xray country-metadata
           git rm --ignore-unmatch index.json

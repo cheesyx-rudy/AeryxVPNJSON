@@ -333,6 +333,27 @@ class PipelineFormatOnlyTests(unittest.TestCase):
             self.assertEqual(report["locations"]["country_counts"], {"EU": 1})
             self.assertIn("unknown.example", (root / "out" / "AeryxVPN.txt").read_text(encoding="utf-8"))
 
+    def test_unindexable_outbound_keeps_complete_source_json_profile(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            sources = root / "sources.txt"
+            sources.write_text("https://source.example/sub\n", encoding="utf-8")
+            config = _settings(root)
+            profile = {
+                "remarks": "Original provider profile",
+                "inbounds": [{"tag": "in", "protocol": "socks", "listen": "127.0.0.1", "port": 1080}],
+                "outbounds": [{"tag": "wireguard-node", "protocol": "wireguard", "settings": {"secretKey": "kept"}}],
+                "routing": {"rules": [{"type": "field", "domain": ["domain:keep.example"]}]},
+                "dns": {"servers": ["9.9.9.9"]},
+            }
+            fake = _fetch_result("https://source.example/sub", json.dumps(profile))
+            with patch.object(pipeline.Fetcher, "fetch", return_value=fake):
+                pipeline.run_pipeline(config, sources, check_mode="none", refresh_routing=False)
+            parsed = json.loads((root / "out" / "parsed.json").read_text(encoding="utf-8"))
+            preserved = json.loads((root / "out" / "source_profiles.json").read_text(encoding="utf-8"))
+            self.assertEqual(parsed, [])
+            self.assertEqual(preserved[0]["profile"], profile)
+
     def test_legacy_core_headings_are_comments_and_do_not_create_validation_policies(self):
         with tempfile.TemporaryDirectory() as td:
             sources = Path(td) / "sources.txt"

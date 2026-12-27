@@ -804,7 +804,7 @@ def run_pipeline(config_path: Path=DEFAULT_CONFIG,sources_path: Path=DEFAULT_SOU
         parsed_protocols,
         dict(Counter(node.scheme for node in nodes)),
     )
-    if not nodes:
+    if not nodes and not source_profiles:
         report["counts"]={
             "source_entries":source_inventory["source_entries"],
             "configured_sources":source_inventory["configured_sources"],

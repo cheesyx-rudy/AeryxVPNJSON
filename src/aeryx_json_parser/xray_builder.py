@@ -1,7 +1,7 @@
 """Happ-compatible Xray JSON-array subscription builder.
 
 Each JSON array item is one importable Happ entry. Country entries contain all
-validated Xray-compatible nodes in that country and use Xray's burstObservatory +
+supported Xray-compatible nodes in that country and use Xray's burstObservatory +
 leastPing balancer. A global auto entry includes every supported node.
 """
 from __future__ import annotations

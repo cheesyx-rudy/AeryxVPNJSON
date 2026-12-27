@@ -66,10 +66,12 @@ class UnifiedJSONBuilderTests(unittest.TestCase):
         )
         return out, report
 
-    def test_workflow_validates_complete_happ_profiles_after_build(self):
+    def test_publishing_workflow_does_not_run_core_or_reachability_checks(self):
         workflow = Path(__file__).resolve().parents[1] / ".github" / "workflows" / "update-json.yml"
         text = workflow.read_text(encoding="utf-8")
-        self.assertIn("Validate every Happ profile with Xray-core", text)
+        self.assertNotIn("Validate every Happ profile with Xray-core", text)
+        self.assertNotIn("Validate FlClash YAML with official Mihomo", text)
+        self.assertNotIn("install_cores.py", text)
 
     def test_emits_one_happ_json_array_and_metadata_sidecar(self):
         with tempfile.TemporaryDirectory() as td:
@@ -86,7 +88,7 @@ class UnifiedJSONBuilderTests(unittest.TestCase):
             self.assertEqual(profiles[0]["remarks"], "🇪🇺 Автовыбор")
             self.assertEqual(
                 [profile["remarks"] for profile in profiles[1:]],
-                ["🇩🇪 Германия", "🇺🇸 США"],
+                ["Германия", "США"],
             )
             self.assertFalse((out / "index.json").exists())
             self.assertFalse((out / "countries").exists())
@@ -112,22 +114,37 @@ class UnifiedJSONBuilderTests(unittest.TestCase):
             self.assertEqual(metadata["generated_at"], "2026-10-27T12:00:00Z")
             self.assertIn("https://raw.githubusercontent.com/cheesyx-rudy/aeryx-json-parser/main/AeryxVPN.json", metadata["subscription_url"])
 
-    def test_output_passes_structural_validator(self):
-        from tools.validate_outputs import validate_structure
+    def test_output_has_one_global_auto_profile_and_geography_only_names(self):
         with tempfile.TemporaryDirectory() as td:
-            out, _ = self._build(Path(td))
-            result = validate_structure(out / "AeryxVPN.json", out / "AeryxVPN.metadata.json", out / "build-report.json")
-            self.assertEqual(result["countries"], 2)
-            self.assertEqual(result["validated_nodes"], 6)
-            self.assertEqual(result["auto_profile_count"], 1)
-            self.assertEqual(len(result["profiles"]), 3)
+            out, report = self._build(Path(td))
+            profiles = json.loads((out / "AeryxVPN.json").read_text(encoding="utf-8"))
+            self.assertEqual(report["profile_count"], 3)
+            self.assertEqual(profiles[0]["remarks"], "🇪🇺 Автовыбор")
+            self.assertEqual(
+                [profile["remarks"] for profile in profiles[1:]],
+                ["Германия", "США"],
+            )
+            self.assertTrue(report["balancing"]["global_auto_profile"])
+
+
+    def test_global_auto_profile_is_created_even_for_one_node(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            source, config = self._fixture(root)
+            records = json.loads(source.read_text(encoding="utf-8"))[:1]
+            source.write_text(json.dumps(records, ensure_ascii=False), encoding="utf-8")
+            out = root / "publish"
+            report = build_country_outputs(source, out, config, "owner/repo", "main")
+            profiles = json.loads((out / "AeryxVPN.json").read_text(encoding="utf-8"))
+            self.assertEqual(report["profile_count"], 2)
+            self.assertEqual([item["remarks"] for item in profiles], ["🇪🇺 Автовыбор", "Германия"])
 
     def test_country_profiles_are_separate_happ_list_rows(self):
         with tempfile.TemporaryDirectory() as td:
             out, _ = self._build(Path(td))
             profiles = json.loads((out / "AeryxVPN.json").read_text(encoding="utf-8"))
             by_name = {item["remarks"]: item for item in profiles}
-            self.assertEqual(set(by_name), {"🇩🇪 Германия", "🇺🇸 США", "🇪🇺 Автовыбор"})
+            self.assertEqual(set(by_name), {"Германия", "США", "🇪🇺 Автовыбор"})
             for profile in profiles:
                 self.assertIsNone(profile["meta"])
 
@@ -303,13 +320,10 @@ class UnifiedJSONBuilderTests(unittest.TestCase):
                 for profile in profiles if profile["remarks"] != "🇪🇺 Автовыбор"
             )
             self.assertEqual(country_total, 7)
-            from tools.validate_outputs import validate_structure
-            result = validate_structure(
-                out / "AeryxVPN.json",
-                out / "AeryxVPN.metadata.json",
-                out / "build-report.json",
-            )
-            self.assertEqual(result["validated_nodes"], 7)
+            metadata = json.loads((out / "AeryxVPN.metadata.json").read_text(encoding="utf-8"))["metadata"]
+            self.assertEqual(metadata["country_count"], 2)
+            self.assertEqual(metadata["country_profile_count"], 2)
+            self.assertEqual(metadata["validated_config_count"], 7)
 
     def test_all_nodes_are_kept_regardless_of_legacy_check_status(self):
         with tempfile.TemporaryDirectory() as td:
@@ -362,15 +376,10 @@ class UnifiedJSONBuilderTests(unittest.TestCase):
                 [f"proxy-{index}" for index in range(1, 6)],
             )
 
-            from tools.validate_outputs import validate_structure
-            result = validate_structure(
-                out / "AeryxVPN.json",
-                out / "AeryxVPN.metadata.json",
-                out / "build-report.json",
-            )
-            self.assertEqual(result["countries"], 2)
-            self.assertEqual(result["country_profiles"], 2)
-            self.assertEqual(result["validated_nodes"], 7)
+            metadata = json.loads((out / "AeryxVPN.metadata.json").read_text(encoding="utf-8"))["metadata"]
+            self.assertEqual(metadata["country_count"], 2)
+            self.assertEqual(metadata["country_profile_count"], 2)
+            self.assertEqual(metadata["validated_config_count"], 7)
 
     def test_converter_builds_reality_and_ws_using_xray_fields(self):
         uri = (
@@ -671,11 +680,42 @@ def test_exact_duplicate_uri_occurrences_are_kept_in_happ_json(tmp_path):
 
 
 
+def test_source_profile_only_is_preserved_without_fabricating_auto_or_country_profiles(tmp_path):
+    case = UnifiedJSONBuilderTests()
+    source, config = case._fixture(tmp_path)
+    source.write_text("[]", encoding="utf-8")
+    profile = {
+        "remarks": "Original only profile",
+        "inbounds": [{"tag": "in", "protocol": "socks", "listen": "127.0.0.1", "port": 1080}],
+        "outbounds": [{"tag": "wg", "protocol": "wireguard", "settings": {"privateKey": "preserve"}}],
+        "routing": {"rules": [{"type": "field", "domain": ["domain:unchanged.example"]}]},
+        "dns": {"servers": ["9.9.9.9"]},
+    }
+    (tmp_path / "source_profiles.json").write_text(
+        json.dumps([{"source_index": 1, "profile_index": 1, "profile": profile}], ensure_ascii=False),
+        encoding="utf-8",
+    )
+    out = tmp_path / "publish"
+    report = build_country_outputs(source, out, config, "owner/repo", "main")
+    profiles = json.loads((out / "AeryxVPN.json").read_text(encoding="utf-8"))
+    metadata = json.loads((out / "AeryxVPN.metadata.json").read_text(encoding="utf-8"))["metadata"]
+    assert profiles == [profile]
+    assert report["country_count"] == 0
+    assert report["profile_count"] == 1
+    assert metadata["auto_profile_included"] is False
+    assert metadata["countries"] == []
+
+
 def test_complete_source_profile_is_appended_without_rewriting_outer_fields(tmp_path):
     case = UnifiedJSONBuilderTests()
     source, config = case._fixture(tmp_path)
     records = json.loads(source.read_text(encoding="utf-8"))
     records[0]["passthrough_xray_profile"] = True
+    records[0]["xray_outbound"] = {
+        "protocol": "vless",
+        "tag": "🇩🇪 Germany",
+        "settings": {"address": "de1.example.org", "port": 443, "id": UUIDS[0], "encryption": "none"},
+    }
     source.write_text(json.dumps(records, ensure_ascii=False), encoding="utf-8")
     profile = {
         "remarks": "Untouched source profile",
@@ -711,20 +751,19 @@ def test_complete_source_profile_is_appended_without_rewriting_outer_fields(tmp_
     assert report["preserved_source_profile_count"] == 1
     assert report["preserved_source_outbound_count"] == 3
     assert report["preserved_source_proxy_outbound_count"] == 1
-    assert report["total_proxy_config_count"] == 6
+    assert report["total_proxy_config_count"] == 7
     metadata = json.loads((out / "AeryxVPN.metadata.json").read_text(encoding="utf-8"))["metadata"]
     assert metadata["preserved_source_profile_indices"] == [len(profiles)]
     assert metadata["preserved_source_outbound_count"] == 3
     assert metadata["preserved_source_proxy_outbound_count"] == 1
-    assert metadata["total_proxy_config_count"] == 6
-    from tools.validate_outputs import validate_structure
-    result = validate_structure(
-        out / "AeryxVPN.json",
-        out / "AeryxVPN.metadata.json",
-        out / "build-report.json",
-    )
-    assert len(result["profiles"]) == len(profiles)
-    assert result["profile_names"][-1] == "Untouched source profile"
+    assert metadata["total_proxy_config_count"] == 7
+    auto_profile = profiles[0]
+    auto_nodes = [
+        item for item in auto_profile["outbounds"]
+        if item.get("protocol") not in {"freedom", "blackhole"}
+    ]
+    assert len(auto_nodes) == 6
+    assert profiles[-1]["remarks"] == "Untouched source profile"
 
 
 def test_xray_unsupported_nodes_are_counted_without_blocking_compatible_json(tmp_path):

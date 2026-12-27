@@ -738,12 +738,20 @@ def extract_xray_outbounds(text: str) -> list[dict[str, Any]]:
             if not has_remote_server:
                 return
         if protocol not in supported:
-            raise ValueError(f"Unsupported Xray outbound protocol: {protocol}")
-        for flat in expand_xray_outbound_to_flat(value):
-            if not _xray_outbound_to_uri(flat):
-                raise ValueError(
-                    f"Xray {protocol} outbound cannot be represented for indexing/conversion"
-                )
+            # The complete source profile is preserved verbatim by the caller.
+            # Only outbounds that can be represented as standalone nodes are indexed.
+            return
+        try:
+            flat_outbounds = expand_xray_outbound_to_flat(value)
+        except (TypeError, ValueError, KeyError):
+            return
+        for flat in flat_outbounds:
+            try:
+                standalone_uri = _xray_outbound_to_uri(flat)
+            except Exception:
+                continue
+            if not standalone_uri:
+                continue
             if source_profile_remarks:
                 flat["_aeryx_source_profile_remarks"] = source_profile_remarks
             if preserve_source_profile:

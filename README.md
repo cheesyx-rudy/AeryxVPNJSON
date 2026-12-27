@@ -10,7 +10,7 @@ Automatically generated AeryxVPN subscriptions: a Happ-compatible Xray JSON arra
 - **Metadata:** [AeryxVPN.metadata.json](https://raw.githubusercontent.com/cheesyx-rudy/AeryxVPNJSON/main/AeryxVPN.metadata.json)
 - **Mihomo / Clash YAML (FlClash):** [AeryxVPN.yaml](https://raw.githubusercontent.com/cheesyx-rudy/AeryxVPNJSON/main/AeryxVPN.yaml)
 
-The JSON subscription is a Happ-compatible array of Xray profiles. It contains a global Auto profile and separate country profiles. The YAML output is a Mihomo / Clash Meta configuration for FlClash, with both manual selection and automatic URL-test groups.
+The JSON subscription is a Happ-compatible array of Xray profiles. It contains one global Auto profile when shareable nodes are available, plus separate country profiles. The YAML output is a Mihomo / Clash Meta configuration for FlClash, with both manual selection and automatic URL-test groups.
 
 ## JSON subscription features
 
@@ -27,7 +27,7 @@ The parser collects configured sources. Main input formats are VLESS share URIs,
 
 Complete source Xray profiles containing `inbounds`, `outbounds` and `routing` are carried into the Happ JSON array with their original profile fields, DNS, inbounds and routing intact. JSON whitespace is normalized during serialization, but profile values and object structure are retained. Standalone Xray proxy-outbounds are grouped into Aeryx country/Auto profiles. Legacy standalone Xray `settings.vnext` and `settings.servers` outbounds are migrated to the current flat schema; WebSocket `headers.Host` is moved to `wsSettings.host`.
 
-The source profiles deliberately remain unchanged, including legacy nested Xray outbounds. The configured feeds also contain public-IP VLESS entries without TLS/REALITY. Newer Xray releases reject both forms: nested `settings.vnext` / `settings.servers` was removed in `v26.12.22`, and public-IP VLESS without transport encryption is rejected by newer cores. The production workflow therefore pins the official Xray-core compatibility release `v26.6.27` to validate these unchanged source profiles while keeping every configured occurrence. Separately, CI validates generated Aeryx profiles against the latest official Xray release, including current Hysteria2 UDP port hopping. The source profiles themselves are **not verified as compatible with current Xray releases**. The production pin is a compatibility measure, **not a recommendation to use an old or insecure core**: preserved plaintext VLESS entries may not work in modern Xray clients. Moving those sources to current Xray requires providers to enable TLS/REALITY and the legacy JSON format to be migrated. The parser does not silently apply those changes.
+Complete source Xray profiles are preserved as supplied, including their original outbounds, DNS, inbounds and routing. Shareable outbounds are additionally exposed through the generated country profiles and the single global Auto profile. No Xray-core, Mihomo, TCP, DNS or tunnel-availability checks are performed; compatibility and actual server availability depend on the client and the source configuration.
 
 Hysteria2 share URIs support Salamander obfuscation, `mport` and `mportHopInt`. Port hopping is emitted using the current Xray `udphop` UDP mask and mapped to Mihomo's native `ports` and `hop-interval` fields.
 
@@ -35,7 +35,7 @@ The Happ subscription uses Xray's outbound format. Hysteria v1, TUIC, AnyTLS and
 
 The parser performs no DNS, TCP, proxy-connectivity or tunnel-availability tests. It does not filter configurations by reachability, IP address or country. Country is used only as a display/grouping label; when it cannot be resolved, the node is placed in the Europe group.
 
-Before publication, the complete Happ profile array is checked with the official Xray-core binary using `run -test`. The complete YAML configuration is checked separately with the official Mihomo binary. These checks verify configuration syntax and compatibility, but **do not connect to servers or establish that a node is online**. If conversion fails or the final configuration does not pass validation, the workflow does not publish a partial result and retains the previous file.
+The publishing workflow does not run Xray-core or Mihomo validation and does not test TCP, DNS, proxy connectivity or tunnel availability. The parser performs format conversion only. If a configuration cannot be represented in the target format, that conversion may be omitted from that particular format; complete source Xray profiles are still carried through unchanged.
 
 The parser no longer depends on the private AeryxVPN-Core repository.
 
@@ -67,7 +67,7 @@ The Cloudflare panel, D1 database, GitHub backup branch, subscription mirrors an
 | `src/aeryx_json_parser/` | JSON parser and subscription-generation code |
 | `config/` | Parser and output settings |
 | `schemas/` | JSON schemas for generated data |
-| `tools/` | Source decryption and validation utilities |
+| `tools/` | Source decryption and helper utilities |
 | `.github/workflows/` | Automation and CI workflows |
 | `LICENSE`, `LICENSE-SCOPE.md` | Software license and its scope |
 

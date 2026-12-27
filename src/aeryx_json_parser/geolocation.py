@@ -1,4 +1,4 @@
-"""Country detection and stable, URI-safe proxy names for AeryxVPN."""
+"""Country detection and geography-only, URI-safe proxy names for AeryxVPN."""
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -53,7 +53,7 @@ ALIASES = {
     "taiwan": "TW", "тайвань": "TW", "india": "IN", "индия": "IN", "indonesia": "ID", "индонезия": "ID",
     "thailand": "TH", "таиланд": "TH", "vietnam": "VN", "вьетнам": "VN", "philippines": "PH", "филиппины": "PH",
     "malaysia": "MY", "малайзия": "MY", "brazil": "BR", "бразилия": "BR", "canada": "CA", "канада": "CA",
-    "australia": "AU", "австралия": "AU", "new zealand": "NZ", "новая зеландия": "NZ", "south africa": "ZA", "юар": "ZA",
+    "australia": "AU", "австралия": "AU", "new zealand": "NZ", "новая зеландия": "NZ", "south africa": "ZA", "юар": "ZA", "венгрия": "HU", "оаэ": "AE",
     "kazakhstan": "KZ", "казахстан": "KZ", "armenia": "AM", "армения": "AM", "azerbaijan": "AZ", "азербайджан": "AZ",
     "georgia": "GE", "грузия": "GE", "uzbekistan": "UZ", "узбекистан": "UZ", "belarus": "BY", "беларусь": "BY",
     "moldova": "MD", "молдова": "MD", "mexico": "MX", "мексика": "MX", "argentina": "AR", "аргентина": "AR",
@@ -65,6 +65,34 @@ ALIASES = {
 FALLBACK_NAMES = {
     "EU": "Europe", "XK": "Kosovo", "GB": "United Kingdom", "US": "United States",
     "KR": "South Korea", "RU": "Russia", "CZ": "Czechia", "TW": "Taiwan",
+}
+
+
+RUSSIAN_COUNTRY_NAMES = {
+    "Australia": "Австралия", "Austria": "Австрия", "Azerbaijan": "Азербайджан",
+    "Belarus": "Беларусь", "Belgium": "Бельгия", "Brazil": "Бразилия",
+    "Bulgaria": "Болгария", "Canada": "Канада", "Chile": "Чили",
+    "China": "Китай", "Croatia": "Хорватия", "Cyprus": "Кипр",
+    "Czechia": "Чехия", "Czech Republic": "Чехия", "Denmark": "Дания",
+    "Estonia": "Эстония", "Finland": "Финляндия", "France": "Франция",
+    "Georgia": "Грузия", "Germany": "Германия", "Greece": "Греция",
+    "Hong Kong": "Гонконг", "Hungary": "Венгрия", "Iceland": "Исландия",
+    "India": "Индия", "Indonesia": "Индонезия", "Ireland": "Ирландия",
+    "Israel": "Израиль", "Italy": "Италия", "Japan": "Япония",
+    "Kazakhstan": "Казахстан", "Latvia": "Латвия", "Lithuania": "Литва",
+    "Luxembourg": "Люксембург", "Malaysia": "Малайзия", "Mexico": "Мексика",
+    "Moldova": "Молдова", "Moldova, Republic of": "Молдова", "Netherlands": "Нидерланды",
+    "New Zealand": "Новая Зеландия", "Norway": "Норвегия", "Poland": "Польша",
+    "Portugal": "Португалия", "Romania": "Румыния", "Russia": "Россия",
+    "Russian Federation": "Россия", "Serbia": "Сербия", "Singapore": "Сингапур",
+    "Slovakia": "Словакия", "Sri Lanka": "Шри-Ланка", "Slovenia": "Словения", "South Africa": "ЮАР",
+    "South Korea": "Южная Корея", "Korea, Republic of": "Южная Корея",
+    "Spain": "Испания", "Sweden": "Швеция", "Switzerland": "Швейцария",
+    "Taiwan": "Тайвань", "Thailand": "Таиланд", "Turkey": "Турция",
+    "Türkiye": "Турция", "Ukraine": "Украина", "United Arab Emirates": "ОАЭ",
+    "United Kingdom": "Великобритания", "United States": "США", "United States of America": "США",
+    "Vietnam": "Вьетнам", "Armenia": "Армения", "Argentina": "Аргентина",
+    "UAE": "ОАЭ", "The Netherlands": "Нидерланды", "Republic of Korea": "Южная Корея",
 }
 
 # TLD inference is a last-resort hint only, used when IP geolocation and source labels fail.
@@ -216,7 +244,7 @@ class CountryResolver:
 
 def country_label(country: Country) -> str:
     """Return the client-visible country label used by AeryxVPN profiles."""
-    return f"{flag_for_code(country.code)} {country.name} • AeryxVPN"
+    return RUSSIAN_COUNTRY_NAMES.get(country.name, country.name)
 
 
 def set_node_name(node: Any, country: Country) -> str:

@@ -47,8 +47,14 @@ def test_country_tld_is_last_fallback() -> None:
     assert (country.code, country.name, country.method) == ("DE", "Germany", "hostname_tld")
 
 
+def test_localized_country_labels_resolve_without_flags() -> None:
+    assert country_from_label("Венгрия") is not None
+    assert country_from_label("Венгрия").code == "HU"
+    assert country_from_label("ОАЭ") is not None
+    assert country_from_label("ОАЭ").code == "AE"
+
 def test_country_label_and_eu_flag() -> None:
     country = Country("LK", "Sri Lanka", "ip", "8.8.8.8")
 
-    assert country_label(country) == "🇱🇰 Sri Lanka • AeryxVPN"
+    assert country_label(country) == "Шри-Ланка"
     assert flag_for_code("EU") == "🇪🇺"

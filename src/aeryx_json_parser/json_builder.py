@@ -23,7 +23,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 import yaml
 
 from .adapters import _xray_outbound_to_uri, expand_xray_outbound_to_flat
-from .geolocation import Country, CountryResolver, country_from_label, flag_for_code
+from .geolocation import Country, CountryResolver, RUSSIAN_COUNTRY_NAMES, country_from_label, flag_for_code
 from .xray_builder import build_xray_json_profile, uri_to_xray_outbound
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -120,38 +120,10 @@ def _country_sort(code: str) -> tuple[bool, str]:
     return (code != "EU", code)
 
 
-_RUSSIAN_COUNTRY_NAMES = {
-    "Australia": "Австралия", "Austria": "Австрия", "Azerbaijan": "Азербайджан",
-    "Belarus": "Беларусь", "Belgium": "Бельгия", "Brazil": "Бразилия",
-    "Bulgaria": "Болгария", "Canada": "Канада", "Chile": "Чили",
-    "China": "Китай", "Croatia": "Хорватия", "Cyprus": "Кипр",
-    "Czechia": "Чехия", "Czech Republic": "Чехия", "Denmark": "Дания",
-    "Estonia": "Эстония", "Finland": "Финляндия", "France": "Франция",
-    "Georgia": "Грузия", "Germany": "Германия", "Greece": "Греция",
-    "Hong Kong": "Гонконг", "Hungary": "Венгрия", "Iceland": "Исландия",
-    "India": "Индия", "Indonesia": "Индонезия", "Ireland": "Ирландия",
-    "Israel": "Израиль", "Italy": "Италия", "Japan": "Япония",
-    "Kazakhstan": "Казахстан", "Latvia": "Латвия", "Lithuania": "Литва",
-    "Luxembourg": "Люксембург", "Malaysia": "Малайзия", "Mexico": "Мексика",
-    "Moldova": "Молдова", "Moldova, Republic of": "Молдова", "Netherlands": "Нидерланды",
-    "New Zealand": "Новая Зеландия", "Norway": "Норвегия", "Poland": "Польша",
-    "Portugal": "Португалия", "Romania": "Румыния", "Russia": "Россия",
-    "Russian Federation": "Россия", "Serbia": "Сербия", "Singapore": "Сингапур",
-    "Slovakia": "Словакия", "Slovenia": "Словения", "South Africa": "ЮАР",
-    "South Korea": "Южная Корея", "Korea, Republic of": "Южная Корея",
-    "Spain": "Испания", "Sweden": "Швеция", "Switzerland": "Швейцария",
-    "Taiwan": "Тайвань", "Thailand": "Таиланд", "Turkey": "Турция",
-    "Türkiye": "Турция", "Ukraine": "Украина", "United Arab Emirates": "ОАЭ",
-    "United Kingdom": "Великобритания", "United States": "США", "United States of America": "США",
-    "Vietnam": "Вьетнам", "Armenia": "Армения", "Argentina": "Аргентина",
-    "UAE": "ОАЭ", "The Netherlands": "Нидерланды", "Republic of Korea": "Южная Корея",
-}
-
 
 def _country_profile_name(country: Country) -> str:
     # The provided working Happ profiles use Russian labels; unknown names keep their source label.
-    name = _RUSSIAN_COUNTRY_NAMES.get(country.name, country.name)
-    return f"{flag_for_code(country.code)} {name}"
+    return RUSSIAN_COUNTRY_NAMES.get(country.name, country.name)
 
 
 def _build_profiles(
@@ -211,7 +183,7 @@ def _build_profiles(
     # Preserve the original profile layout: global Auto first, then one profile
     # per country. Auto keeps the same configuration occurrence order as input.
     profiles: list[dict[str, Any]] = []
-    if bool(xcfg.get("include_auto_profile", True)) and len(all_records) > 1:
+    if all_records:
         auto_name = str(xcfg.get("auto_profile_name", "🇪🇺 Автовыбор"))
         profiles.append(build_xray_json_profile(auto_name, all_records, burst_observatory, socks_port))
     profiles.extend(country_profiles)
@@ -269,13 +241,9 @@ def _build_country_outputs_in_place(
                 raise ValueError(f"Input record {index} is not an object; refusing to publish a partial subscription")
             uri = str(obj.get("uri") or "").strip()
             source_outbound = obj.get("xray_outbound")
-            if obj.get("passthrough_xray_profile"):
-                if not preserved_source_profiles:
-                    raise ValueError(
-                        "parsed record belongs to a source Xray profile, but source_profiles.json is missing"
-                    )
-                continue
-
+            # Index shareable outbounds from complete source profiles too. The
+            # original profile is appended below unchanged; these generated entries
+            # make its proxy nodes available in the global Auto and country profiles.
             try:
                 if isinstance(source_outbound, dict):
                     outbound_items = expand_xray_outbound_to_flat(source_outbound)
@@ -404,7 +372,7 @@ def _build_country_outputs_in_place(
     updated_local = moment.astimezone(tz).strftime("%d.%m.%Y %H:%M")
     raw_url = f"https://raw.githubusercontent.com/{repository}/{branch or 'main'}/{subscription_name}" if repository else subscription_name
     burst_cfg = xcfg.get("burst_observatory", {}) or {}
-    auto_profile_included = bool(xcfg.get("include_auto_profile", True)) and bool(country_profile_rows) and generated_profile_count > len(country_profile_rows)
+    auto_profile_included = bool(country_profile_rows) and generated_profile_count > len(country_profile_rows)
     balancing = {
         "engine": "Xray-core",
         "per_country": "burstObservatory+leastPing",
@@ -421,7 +389,7 @@ def _build_country_outputs_in_place(
         "metadata": {
             "title": str(jcfg.get("title", "AeryxVPN")),
             "project": "AeryxVPN",
-            "description": "Happ-совместимая JSON-подписка. Все поддерживаемые источники объединяются без туннельной проверки; совместимость итоговых Happ-профилей проверяется официальным Xray-core.",
+            "description": "Happ-совместимая JSON-подписка. Поддерживаемые конфигурации группируются по географии; общий профиль «Автовыбор» создаётся при наличии совместимых серверов. Проверки доступности туннелей не выполняются.",
             "format": "happ-xray-json-array",
             "subscription_file": subscription_name,
             "subscription_url": raw_url,
@@ -454,11 +422,11 @@ def _build_country_outputs_in_place(
             "core_bypassed_nodes_first": False,
             "profile_template_revision": "1.5.2",
             "note": (
-                "Metadata sidecar only. Import AeryxVPN.json; it is a JSON array of complete Xray profiles, one profile per country, plus optional global Auto. "
+                "Metadata sidecar only. Import AeryxVPN.json; it is a JSON array of complete Xray profiles, one profile per country and, when shareable nodes exist, one global Auto profile. "
                 "Every Xray-compatible configuration is converted without tunnel, TCP, or DNS checks. "
                 "Protocols unavailable in Xray are counted separately here and remain in the Mihomo YAML output when supported by Mihomo. "
-                "The full output profiles are checked with the official Xray-core binary in the publishing workflow before files are published. "
-                "Generated country profiles use config/xray-profile-template.json. Complete source Xray profiles are appended without rewriting their fields, inbounds, DNS or routing. "
+                "No Xray-core, TCP, DNS, or tunnel-availability checks are performed before publication. "
+                "Generated country profiles use config/xray-profile-template.json. Complete source Xray profiles are appended without rewriting their fields, inbounds, DNS or routing; shareable outbounds are also included in generated country and global Auto profiles. "
                 "JSON serialization normalizes whitespace, but the parsed profile objects are retained. "
                 "preserved_source_outbound_count includes every raw outbound in those profiles; preserved_source_proxy_outbound_count excludes Xray control/local outbounds. "
                 "total_proxy_config_count combines those preserved proxy outbounds with standalone generated proxy occurrences; validated_config_count retains its legacy generated-input meaning. "
@@ -488,7 +456,7 @@ def _build_country_outputs_in_place(
         "conversion_failures": conversion_failures,
         "xray_omitted_config_count": sum(xray_omitted_protocols.values()),
         "xray_omitted_protocol_counts": dict(sorted(xray_omitted_protocols.items())),
-        "xray_validation_required_after_build": True,
+        "xray_validation_required_after_build": False,
         "files_written": [subscription_name, metadata_name, "build-report.json"],
         "subscription_sha256": profile_hash,
         "balancing": balancing,
@@ -496,7 +464,7 @@ def _build_country_outputs_in_place(
             "All Xray-compatible records were converted; no deduplication or network reachability checks were performed. "
             "Non-Xray protocols are counted in xray_omitted_protocol_counts and are retained in the separate Mihomo YAML when supported. "
             "Complete source Xray profiles are appended without changing their parsed fields, DNS, inbounds or routing. "
-            "The publishing workflow validates the complete profile array with official Xray-core."
+            "No configuration reachability or core validation is performed."
         ),
     }
     _write_json(outdir / "build-report.json", report)
