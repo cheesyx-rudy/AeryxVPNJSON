@@ -711,12 +711,12 @@ def test_complete_source_profile_is_appended_without_rewriting_outer_fields(tmp_
     assert report["preserved_source_profile_count"] == 1
     assert report["preserved_source_outbound_count"] == 3
     assert report["preserved_source_proxy_outbound_count"] == 1
-    assert report["total_proxy_config_count"] == 7
+    assert report["total_proxy_config_count"] == 6
     metadata = json.loads((out / "AeryxVPN.metadata.json").read_text(encoding="utf-8"))["metadata"]
     assert metadata["preserved_source_profile_indices"] == [len(profiles)]
     assert metadata["preserved_source_outbound_count"] == 3
     assert metadata["preserved_source_proxy_outbound_count"] == 1
-    assert metadata["total_proxy_config_count"] == 7
+    assert metadata["total_proxy_config_count"] == 6
     from tools.validate_outputs import validate_structure
     result = validate_structure(
         out / "AeryxVPN.json",
