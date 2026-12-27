@@ -31,6 +31,40 @@ DEFAULT_INPUT = ROOT / "output" / "engine" / "parsed_proxies.json"
 DEFAULT_CONFIG = ROOT / "config" / "settings.yaml"
 DEFAULT_OUTPUT = ROOT / "output" / "publish"
 
+_XRAY_CONTROL_PROTOCOLS = {
+    "freedom", "blackhole", "dns", "loopback", "api", "observatory",
+    "balancer", "selector", "direct", "mixed", "fragment", "leastload",
+    "leastping",
+}
+
+
+def _source_profile_outbound_counts(
+    profiles: list[dict[str, Any]],
+) -> tuple[int, int]:
+    """Count all preserved outbounds and the remote proxy outbounds among them."""
+    outbound_count = 0
+    proxy_outbound_count = 0
+    for profile in profiles:
+        outbounds = profile.get("outbounds", [])
+        if not isinstance(outbounds, list):
+            continue
+        for outbound in outbounds:
+            if not isinstance(outbound, dict):
+                continue
+            outbound_count += 1
+            protocol = str(outbound.get("protocol") or "").lower()
+            if not protocol or protocol in _XRAY_CONTROL_PROTOCOLS:
+                continue
+            if protocol == "socks":
+                settings = outbound.get("settings")
+                if isinstance(settings, dict) and not (
+                    settings.get("servers")
+                    or (settings.get("address") and settings.get("port"))
+                ):
+                    continue
+            proxy_outbound_count += 1
+    return outbound_count, proxy_outbound_count
+
 
 def _load_config(path: Path) -> dict[str, Any]:
     obj = yaml.safe_load(path.read_text(encoding="utf-8-sig"))
@@ -327,6 +361,10 @@ def _build_country_outputs_in_place(
         range(generated_profile_count + 1, generated_profile_count + len(preserved_source_profiles) + 1)
     )
     profiles.extend(preserved_source_profiles)
+    preserved_source_outbound_count, preserved_source_proxy_outbound_count = (
+        _source_profile_outbound_counts(preserved_source_profiles)
+    )
+    total_proxy_config_count = total_nodes + preserved_source_proxy_outbound_count
     country_summaries = [
         {
             "code": row["code"],
@@ -406,6 +444,9 @@ def _build_country_outputs_in_place(
             "auto_profile_name": str(xcfg.get("auto_profile_name", "🇪🇺 Автовыбор")),
             "preserved_source_profile_count": len(preserved_source_profiles),
             "preserved_source_profile_indices": preserved_source_profile_indices,
+            "preserved_source_outbound_count": preserved_source_outbound_count,
+            "preserved_source_proxy_outbound_count": preserved_source_proxy_outbound_count,
+            "total_proxy_config_count": total_proxy_config_count,
             "balancing": balancing,
             "profile_sha256": profile_hash,
             "countries": country_summaries,
@@ -435,6 +476,9 @@ def _build_country_outputs_in_place(
         "profile_count": len(profiles),
         "preserved_source_profile_count": len(preserved_source_profiles),
         "preserved_source_profile_indices": preserved_source_profile_indices,
+        "preserved_source_outbound_count": preserved_source_outbound_count,
+        "preserved_source_proxy_outbound_count": preserved_source_proxy_outbound_count,
+        "total_proxy_config_count": total_proxy_config_count,
         "countries": country_summaries,
         "country_profiles": country_profile_rows,
         "core_bypassed_nodes_first": False,
