@@ -218,7 +218,6 @@ def _build_country_outputs_in_place(
     resolved: dict[str, Country] = {}
     grouped: dict[str, list[dict[str, Any]]] = defaultdict(list)
     conversion_failures = 0
-    core_bypassed_input_records = len(raw)
 
     try:
         for index, obj in enumerate(raw, start=1):
@@ -358,7 +357,7 @@ def _build_country_outputs_in_place(
             "country_profile_count": len(country_profile_rows),
             "validated_config_count": total_nodes,
             "aeryx_core_validated_input_count": 0,
-            "aeryx_core_bypassed_input_count": core_bypassed_input_records,
+            "aeryx_core_bypassed_input_count": total_nodes,
             "core_validation_policy": "disabled",
             "profile_count": len(profiles),
             "auto_profile_included": bool(xcfg.get("include_auto_profile", True)) and len(profiles) > len(country_profile_rows),
