@@ -417,6 +417,54 @@ def _sip008_to_uri(item: dict[str, Any]) -> str | None:
                                "name":name,"plugin":item.get("plugin"),"plugin-opts":item.get("plugin_opts") or item.get("plugin-opts")})
 
 
+def _xray_outbound_to_uris(out: dict[str, Any]) -> list[str]:
+    """Expand every Xray endpoint/user tuple into its own share URI.
+
+    Xray allows a single outbound to contain multiple vnext/servers entries and
+    multiple users. Exporting only index zero silently loses those configurations.
+    """
+    if not isinstance(out, dict):
+        return []
+    protocol = str(out.get("protocol") or "").lower()
+    settings = out.get("settings")
+    if not isinstance(settings, dict):
+        return []
+
+    endpoint_key = "vnext" if protocol in {"vless", "vmess"} else "servers"
+    endpoints = settings.get(endpoint_key)
+    if not isinstance(endpoints, list) or not endpoints:
+        uri = _xray_outbound_to_uri(out)
+        return [uri] if uri else []
+
+    links: list[str] = []
+    for endpoint in endpoints:
+        if not isinstance(endpoint, dict):
+            continue
+        users = endpoint.get("users")
+        if isinstance(users, list) and users:
+            for user in users:
+                if not isinstance(user, dict):
+                    continue
+                clone = dict(out)
+                clone_settings = dict(settings)
+                clone_endpoint = dict(endpoint)
+                clone_endpoint["users"] = [user]
+                clone_settings[endpoint_key] = [clone_endpoint]
+                clone["settings"] = clone_settings
+                uri = _xray_outbound_to_uri(clone)
+                if uri:
+                    links.append(uri)
+        else:
+            clone = dict(out)
+            clone_settings = dict(settings)
+            clone_settings[endpoint_key] = [endpoint]
+            clone["settings"] = clone_settings
+            uri = _xray_outbound_to_uri(clone)
+            if uri:
+                links.append(uri)
+    return links
+
+
 def extract_structured_nodes(text: str) -> tuple[list[str], list[dict[str, Any]]]:
     """Parse supported structured formats. Returns (share-links, discovered provider URLs)."""
     try:
@@ -437,10 +485,13 @@ def extract_structured_nodes(text: str) -> tuple[list[str], list[dict[str, Any]]
                     if isinstance(spec,dict) and str(spec.get("type","http")).lower()=="http" and spec.get("url"):
                         discovered.append({"url":str(spec["url"]),"name":f"provider:{name}","headers":spec.get("header") or spec.get("headers") or {}})
             outs=value.get("outbounds")
-            if isinstance(outs,list):
+            if isinstance(outs, list):
                 for out in outs:
-                    uri=_singbox_outbound_to_uri(out) or _xray_outbound_to_uri(out)
-                    if uri: links.append(uri)
+                    singbox_uri = _singbox_outbound_to_uri(out)
+                    if singbox_uri:
+                        links.append(singbox_uri)
+                    elif isinstance(out, dict):
+                        links.extend(_xray_outbound_to_uris(out))
             # SIP008/ShadowsocksD exports commonly store an array of server records.
             sip_uri=None if ("type" in value or "protocol" in value or "outbounds" in value) else _sip008_to_uri(value)
             if sip_uri: links.append(sip_uri)
