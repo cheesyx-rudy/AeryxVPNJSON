@@ -637,6 +637,11 @@ def run_pipeline(config_path: Path=DEFAULT_CONFIG,sources_path: Path=DEFAULT_SOU
 
                 protocol_counts = dict(sorted(Counter(node.scheme for node in source_nodes).items()))
                 record["source_profiles_preserved"] = len(source_profile_documents)
+                record["parse_strategy"] = (
+                    "complete_xray_profile_plus_structured_outbounds"
+                    if source_profile_documents
+                    else "share_uris_and_structured_outbounds"
+                )
                 record["links_extracted"] = len(links) + len(xray_outbounds)
                 record["parsed_nodes"] = len(source_nodes)
                 record["protocol_counts"] = protocol_counts
