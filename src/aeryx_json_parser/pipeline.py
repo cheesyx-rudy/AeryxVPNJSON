@@ -369,7 +369,7 @@ def run_pipeline(config_path: Path=DEFAULT_CONFIG,sources_path: Path=DEFAULT_SOU
     max_sources=max(1,min(int(fcfg.get("max_total_sources",50)),300)); max_depth=max(0,min(int(fcfg.get("follow_depth",2)),4))
     pending=[(source,0,index,True) for index,source in enumerate(initial,1)]
     seen_source_keys={_source_key(source) for source in initial}
-    submitted_count=0; source_results=[]; raw_links=[]; invalid={}; fetch_errors=0
+    submitted_count=0; source_results=[]; raw_links=[]; invalid={}; fetch_errors=0; source_parse_errors=0
     while pending and submitted_count<max_sources and time.monotonic()<deadline:
         batch=[]
         remaining=[]
@@ -532,6 +532,8 @@ def run_pipeline(config_path: Path=DEFAULT_CONFIG,sources_path: Path=DEFAULT_SOU
                 )
                 if source_error_code:
                     record["parse_error_code"] = source_error_code
+                    if fr.status == "ok":
+                        source_parse_errors += 1
                 source_results.append(record)
 
                 source_elapsed_ms = fr.elapsed_ms + round((time.monotonic() - source_parse_started) * 1000)
@@ -803,6 +805,7 @@ def run_pipeline(config_path: Path=DEFAULT_CONFIG,sources_path: Path=DEFAULT_SOU
         and bool(candidate)
         and not invalid
         and fetch_errors == 0
+        and source_parse_errors == 0
         and not source_processing_incomplete
     )
     if safe:
@@ -822,6 +825,8 @@ def run_pipeline(config_path: Path=DEFAULT_CONFIG,sources_path: Path=DEFAULT_SOU
             reason = "required Happ routing profile is missing or invalid"
         elif fetch_errors:
             reason = f"{fetch_errors} source(s) could not be fetched; no partial subscription was published"
+        elif source_parse_errors:
+            reason = f"{source_parse_errors} source(s) returned data without a usable supported configuration"
         elif source_processing_incomplete:
             reason = "source/time budget ended before all configured or discovered feeds were processed"
         elif invalid:
@@ -835,7 +840,8 @@ def run_pipeline(config_path: Path=DEFAULT_CONFIG,sources_path: Path=DEFAULT_SOU
                        "configured_sources":source_inventory["configured_sources"],
                        "repeated_source_entries_preserved":source_inventory["repeated_source_entries_preserved"],
                        "submitted_sources":submitted_count,"fetched_sources":len(source_results),
-                       "source_errors":fetch_errors,"source_processing_incomplete":source_processing_incomplete,
+                       "source_errors":fetch_errors,"source_parse_errors":source_parse_errors,
+                       "source_processing_incomplete":source_processing_incomplete,
                        "raw_links":len(raw_links),"parsed_nodes":len(nodes),
                        "probe_rejected":0,
                        "location_rejected":0,
