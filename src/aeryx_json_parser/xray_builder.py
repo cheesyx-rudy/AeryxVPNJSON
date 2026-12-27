@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, urlsplit, unquote
 
-from .checks import build_singbox_outbound
+from .share_uri import build_singbox_outbound
 from .adapters import LEGACY_XHTTP_EXTRA_KEYS
 
 ROOT = Path(__file__).resolve().parents[2]
