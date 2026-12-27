@@ -429,6 +429,19 @@ class UnifiedJSONBuilderTests(unittest.TestCase):
         outbound = uri_to_xray_outbound(uri)
         self.assertEqual(outbound["streamSettings"]["xhttpSettings"]["extra"], extra)
 
+    def test_xhttp_extra_double_encoded_json_is_decoded_safely(self):
+        extra = {"path": "/percent%2Fkept", "header": "X-Test"}
+        encoded_extra = quote(
+            quote(json.dumps(extra, separators=(",", ":")), safe=""),
+            safe="",
+        )
+        uri = (
+            "vless://11111111-1111-4111-8111-111111111111@de.example.org:443"
+            "?security=tls&type=xhttp&extra=" + encoded_extra + "#x"
+        )
+        outbound = uri_to_xray_outbound(uri)
+        self.assertEqual(outbound["streamSettings"]["xhttpSettings"]["extra"], extra)
+
     def test_xhttp_extra_survives_xray_json_uri_round_trip(self):
         from aeryx_json_parser.adapters import _xray_outbound_to_uri
 

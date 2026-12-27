@@ -210,11 +210,27 @@ def _stream_settings(normalized: dict[str, Any], uri: str, protocol: str) -> dic
                     merged_extra.update(parsed_vmess_extra)
         extra = _first(query, "extra", "")
         if extra:
-            try:
-                parsed_extra = json.loads(extra)
-            except Exception as exc:
-                raise ValueError("xray_invalid_xhttp_extra") from exc
-            if not isinstance(parsed_extra, dict):
+            parsed_extra = None
+            # parse_qs decodes query parameters once. Some providers encode the
+            # JSON payload twice, so retry one additional URL decode only when
+            # the original value is not a JSON object. Valid JSON strings that
+            # contain literal percent sequences remain untouched.
+            for candidate in (extra, unquote(extra)):
+                try:
+                    parsed_candidate = json.loads(candidate)
+                except (TypeError, ValueError):
+                    continue
+                if isinstance(parsed_candidate, str):
+                    try:
+                        nested_candidate = json.loads(parsed_candidate)
+                    except (TypeError, ValueError):
+                        pass
+                    else:
+                        parsed_candidate = nested_candidate
+                if isinstance(parsed_candidate, dict):
+                    parsed_extra = parsed_candidate
+                    break
+            if parsed_extra is None:
                 raise ValueError("xray_invalid_xhttp_extra")
             merged_extra.update(parsed_extra)
         # Older panels put the same tuning knobs directly in the share link
