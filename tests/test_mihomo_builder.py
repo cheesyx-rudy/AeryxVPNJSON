@@ -109,6 +109,28 @@ def test_build_subscription_writes_valid_yaml_and_safe_report(tmp_path: Path) ->
 
 
 
+def test_hysteria2_mport_and_hop_interval_are_preserved_for_mihomo() -> None:
+    from aeryx_json_parser.mihomo_builder import build_document
+
+    uri = (
+        "hysteria2://secret@hy2.example.org:443?sni=front.example.org"
+        "&obfs=salamander&obfs-password=mask-secret"
+        "&mport=20000-50000&mportHopInt=15-30#hy2"
+    )
+    document, report = build_document(
+        [{"uri": uri, "name": "Hysteria2 with port hopping"}],
+        _settings(),
+    )
+
+    proxy = document["proxies"][0]
+    assert proxy["type"] == "hysteria2"
+    assert proxy["ports"] == "20000-50000"
+    assert proxy["hop-interval"] == "15-30"
+    assert proxy["obfs"] == "salamander"
+    assert proxy["obfs-password"] == "mask-secret"
+    assert report["published_config_count"] == 1
+
+
 def test_raw_xray_outbound_expands_all_endpoints_and_users_for_mihomo() -> None:
     from aeryx_json_parser.adapters import _xray_outbound_to_uri
     from aeryx_json_parser.mihomo_builder import build_document
