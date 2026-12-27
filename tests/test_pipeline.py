@@ -1,345 +1,79 @@
-import tempfile,unittest,json
+from __future__ import annotations
+
+import io
+import json
+import tempfile
+import time
+import unittest
+from contextlib import redirect_stdout
 from pathlib import Path
 from unittest.mock import patch
+
 import yaml
+
 from aeryx_json_parser import pipeline
 from aeryx_json_parser.models import FetchResult
 
-UUID='11111111-1111-4111-8111-111111111111'
-class PipelineIntegrationTests(unittest.TestCase):
-    def test_safe_publish_on_local_mocked_source(self):
-        with tempfile.TemporaryDirectory() as td:
-            root=Path(td); out=root/'out'; cache=root/'cache.json'
-            sources=root/'sources.yaml'; sources.write_text(yaml.safe_dump({'sources':[{'name':'fake-source','url':'https://example.test/sub'}]}),encoding='utf-8')
-            config=root/'settings.yaml'; config.write_text(yaml.safe_dump({
-              'pipeline':{'max_runtime_seconds':20,'min_output_configs':1,'min_output_ratio':0.01},
-              'fetch':{'max_total_sources':10,'follow_depth':0,'workers':2},
-              'check':{'mode':'none','workers':2},
-              'blocklists':{'enabled':False,'manual_cidrs':[],'cache_path':str(cache),'reject_non_global_addresses':True},
-              'routing':{'happ_enabled':False},
-              'outputs':{'directory':str(out),'subscription_file':'proxies.txt','candidate_file':'candidate.txt','structured_file':'parsed.json','rejected_file':'rejected.txt'}
-            }),encoding='utf-8')
-            content=(f'vless://{UUID}@node.example:443?security=tls&sni=node.example#node-a\n'
-                     f'vless://{UUID}@node.example:443?security=tls&sni=node.example#node-b\n'
-                     f'vless://{UUID}@node.example:443?sni=node.example&security=tls#node-c')
-            fake=FetchResult(url='https://example.test/sub',final_url='https://example.test/sub',status='ok',status_code=200,content_type='text/plain',bytes_downloaded=len(content),content=content,source_name='fake-source')
-            with patch.object(pipeline.Fetcher,'fetch',return_value=fake), \
-                 patch.object(pipeline,'detect_cores',return_value={}):
-                report=pipeline.run_pipeline(config,sources,check_mode='none',force_publish=False,refresh_routing=False)
-            self.assertEqual(report['publish']['status'],'published')
-            output=(out/'proxies.txt').read_text(encoding='utf-8').strip().splitlines()
-            proxy_lines=[line for line in output if line.startswith(('vless://','vmess://','trojan://','ss://','ssr://','hysteria://','hysteria2://','hy2://','tuic://','anytls://','socks://','socks5://','http://','https://'))]
-            self.assertEqual(len(proxy_lines),3)
-            self.assertTrue(proxy_lines[0].startswith('vless://'))
-            self.assertEqual(output[0], '#profile-title: AeryxVPN')
-            self.assertTrue(any(line.startswith('#support-url: https://t.me/cheesyx') for line in output))
-            announce=next(line for line in output if line.startswith('#announce:'))
-            self.assertRegex(announce, r'обновлено: \d{2}\.\d{2}\.\d{4} \d{2}:\d{2} \| конфигов: 3$')
-            on_disk=json.loads((out/'parsed.json').read_text(encoding='utf-8'))
-            self.assertEqual(len(on_disk),3)
-            # JSON report has no raw subscription URI in invalid/rejected diagnostics.
-            report_disk=json.loads((out/'validation_report.json').read_text(encoding='utf-8'))
-            self.assertEqual(report_disk['counts']['parsed_nodes'],3)
-            self.assertEqual(report_disk['version'],'1.0.0')
-
-    def test_proxy_mode_publishes_only_tunnel_verified_nodes(self):
-        with tempfile.TemporaryDirectory() as td:
-            root=Path(td); out=root/'out'; cache=root/'cache.json'
-            sources=root/'sources.txt'; sources.write_text('https://example.test/sub\n',encoding='utf-8')
-            config=root/'settings.yaml'; config.write_text(yaml.safe_dump({
-              'pipeline':{'max_runtime_seconds':20,'min_output_configs':1,'min_output_ratio':0.01},
-              'fetch':{'max_total_sources':10,'follow_depth':0,'workers':2},
-              'check':{'mode':'proxy','workers':2,'test_urls':['https://www.gstatic.com/generate_204'],'retry_single_success':False},
-              'blocklists':{'enabled':False,'manual_cidrs':[],'cache_path':str(cache),'reject_non_global_addresses':True},
-              'routing':{'happ_enabled':False},
-              'outputs':{'directory':str(out),'subscription_file':'AeryxVPN','candidate_file':'candidate.txt','structured_file':'parsed.json','rejected_file':'rejected.txt'}
-            }),encoding='utf-8')
-            content=(f'vless://{UUID}@good.example:443?security=tls\n'
-                     f'vless://{UUID}@unknown.example:443?security=tls')
-            fake=FetchResult(url='https://example.test/sub',final_url='https://example.test/sub',status='ok',status_code=200,content_type='text/plain',bytes_downloaded=len(content),content=content,source_name='example.test')
-            captured_validation_kwargs={}
-            def mark_status(nodes, *args, **kwargs):
-                captured_validation_kwargs.update(kwargs)
-                for node in nodes:
-                    node.check_status='proxy_ok' if node.host=='good.example' else 'not_checked'
-                    node.check_reason='test result'
-                return {'proxy_ok':1,'not_checked':1}
-            with patch.object(pipeline.Fetcher,'fetch',return_value=fake), \
-                 patch.object(pipeline,'detect_cores',return_value={'sing-box':'/mock/sing-box'}), \
-                 patch.object(pipeline,'validate_nodes_with_core',side_effect=lambda nodes, *args, **kwargs: mark_status(nodes, *args, **kwargs)):
-                report=pipeline.run_pipeline(config,sources,check_mode='proxy',refresh_routing=False)
-            self.assertEqual(report['publish']['status'],'published')
-            self.assertIs(captured_validation_kwargs.get('retry_single_success'), False)
-            self.assertFalse(report['endpoint_diagnostics']['separate_tcp_precheck'])
-            self.assertEqual(report['validation']['core_version'], '2.0.0')
-            published=(out/'AeryxVPN').read_text(encoding='utf-8')
-            self.assertIn('good.example',published)
-            self.assertNotIn('unknown.example',published)
-
-    def test_low_result_ratio_preserves_existing_subscription(self):
-        with tempfile.TemporaryDirectory() as td:
-            root=Path(td); out=root/'out'; out.mkdir(); final=out/'proxies.txt'
-            previous='vless://old@old.example:443\n'*10; final.write_text(previous,encoding='utf-8')
-            sources=root/'sources.yaml'; sources.write_text(yaml.safe_dump({'sources':[{'name':'source','url':'https://example.test/sub'}]}),encoding='utf-8')
-            config=root/'settings.yaml'; config.write_text(yaml.safe_dump({
-              'pipeline':{'max_runtime_seconds':20,'min_output_configs':5,'min_output_ratio':0.5},
-              'fetch':{'max_total_sources':10,'follow_depth':0,'workers':2},
-              'check':{'mode':'none','workers':2},
-              'blocklists':{'enabled':False,'manual_cidrs':[]},
-              'routing':{'happ_enabled':False},
-              'outputs':{'directory':str(out),'subscription_file':'proxies.txt','candidate_file':'candidate.txt','structured_file':'parsed.json','rejected_file':'rejected.txt'}
-            }),encoding='utf-8')
-            content=f'vless://{UUID}@node-a.example:443?security=tls\nvless://{UUID}@node-b.example:443?security=tls'
-            fake=FetchResult(url='https://example.test/sub',final_url='https://example.test/sub',status='ok',status_code=200,content_type='text/plain',bytes_downloaded=len(content),content=content,source_name='source')
-            with patch.object(pipeline.Fetcher,'fetch',return_value=fake), \
-                 patch.object(pipeline,'detect_cores',return_value={}):
-                report=pipeline.run_pipeline(config,sources,check_mode='none',refresh_routing=False)
-            self.assertEqual(report['publish']['status'],'safety_stop_existing_kept')
-            self.assertEqual(final.read_text(encoding='utf-8'),previous)
-            self.assertTrue((out/'candidate.txt').exists())
+UUID = "11111111-1111-4111-8111-111111111111"
 
 
-    def test_subscription_includes_happ_routing_before_nodes(self):
-        import base64, json
-        with tempfile.TemporaryDirectory() as td:
-            root=Path(td); out=root/'out'; cache=root/'cache.json'
-            sources=root/'sources.txt'; sources.write_text('https://example.test/sub\n',encoding='utf-8')
-            route_profile={"Name":"AeryxVPN test routing","GlobalProxy":"true","RouteOrder":"block-direct-proxy"}
-            route_link='happ://routing/onadd/'+base64.b64encode(json.dumps(route_profile).encode()).decode()
-            config=root/'settings.yaml'; config.write_text(yaml.safe_dump({
-              'pipeline':{'max_runtime_seconds':20,'min_output_configs':1,'min_output_ratio':0.01},
-              'fetch':{'max_total_sources':10,'follow_depth':0,'workers':2},
-              'check':{'mode':'none','workers':2},
-              'blocklists':{'enabled':False,'manual_cidrs':[],'cache_path':str(cache),'reject_non_global_addresses':True},
-              'routing':{'happ_enabled':True,'include_in_subscription':True,'profile_path':str(root/'missing-profile.json'),'deeplink_path':str(root/'missing-profile.deeplink')},
-              'outputs':{'directory':str(out),'subscription_file':'AeryxVPN','candidate_file':'candidate.txt','structured_file':'parsed.json','rejected_file':'rejected.txt'}
-            }),encoding='utf-8')
-            content=f'vless://{UUID}@node.example:443?security=tls#test'
-            fake=FetchResult(url='https://example.test/sub',final_url='https://example.test/sub',status='ok',status_code=200,content_type='text/plain',bytes_downloaded=len(content),content=content,source_name='source')
-            with patch.object(pipeline.Fetcher,'fetch',return_value=fake), \
-                 patch.object(pipeline,'detect_cores',return_value={}), \
-                 patch.object(pipeline,'refresh_happ_routing',return_value=route_link):
-                report=pipeline.run_pipeline(config,sources,check_mode='none')
-            self.assertEqual(report['publish']['status'],'published')
-            lines=(out/'AeryxVPN').read_text(encoding='utf-8').splitlines()
-            route_i=next(i for i,x in enumerate(lines) if x.startswith('happ://routing/onadd/'))
-            node_i=next(i for i,x in enumerate(lines) if x.startswith('vless://'))
-            self.assertLess(lines.index('#profile-title: AeryxVPN'),route_i)
-            self.assertLess(route_i,node_i)
-            self.assertEqual(report['routing']['ready'],True)
-
-
-
-    def test_missing_required_happ_profile_blocks_publication(self):
-        with tempfile.TemporaryDirectory() as td:
-            root=Path(td); out=root/'out'; out.mkdir(); cache=root/'cache.json'
-            final=out/'AeryxVPN'; previous='#profile-title: AeryxVPN\nvless://old@old.example:443#old\n'; final.write_text(previous,encoding='utf-8')
-            sources=root/'sources.txt'; sources.write_text('https://example.test/sub\n',encoding='utf-8')
-            config=root/'settings.yaml'; config.write_text(yaml.safe_dump({
-              'pipeline':{'max_runtime_seconds':20,'min_output_configs':1,'min_output_ratio':0.01},
-              'fetch':{'max_total_sources':10,'follow_depth':0,'workers':2},
-              'check':{'mode':'none','workers':2},
-              'blocklists':{'enabled':False,'manual_cidrs':[],'cache_path':str(cache),'reject_non_global_addresses':True},
-              'routing':{'happ_enabled':True,'include_in_subscription':True,'profile_path':str(root/'missing-profile.json'),'deeplink_path':str(root/'missing-profile.deeplink')},
-              'outputs':{'directory':str(out),'subscription_file':'AeryxVPN','candidate_file':'candidate.txt','structured_file':'parsed.json','rejected_file':'rejected.txt'}
-            }),encoding='utf-8')
-            content=f'vless://{UUID}@node.example:443?security=tls#node'
-            fake=FetchResult(url='https://example.test/sub',final_url='https://example.test/sub',status='ok',status_code=200,content_type='text/plain',bytes_downloaded=len(content),content=content,source_name='source')
-            with patch.object(pipeline.Fetcher,'fetch',return_value=fake), \
-                 patch.object(pipeline,'detect_cores',return_value={}), \
-                 patch.object(pipeline,'refresh_happ_routing',side_effect=OSError('test failure')):
-                report=pipeline.run_pipeline(config,sources,check_mode='none')
-            self.assertEqual(report['publish']['status'],'safety_stop_existing_kept')
-            self.assertEqual(final.read_text(encoding='utf-8'),previous)
-            self.assertFalse(report['routing']['ready'])
-
-    def test_unknown_country_is_not_published_in_production_mode(self):
-        with tempfile.TemporaryDirectory() as td:
-            root=Path(td); out=root/'out'; out.mkdir(); cache=root/'cache.json'
-            final=out/'AeryxVPN'; previous='#profile-title: AeryxVPN\nvless://old@old.example:443#old\n'; final.write_text(previous,encoding='utf-8')
-            sources=root/'sources.txt'; sources.write_text('https://example.test/sub\n',encoding='utf-8')
-            config=root/'settings.yaml'; config.write_text(yaml.safe_dump({
-              'pipeline':{'max_runtime_seconds':20,'min_output_configs':1,'min_output_ratio':0.01},
-              'fetch':{'max_total_sources':10,'follow_depth':0,'workers':2},
-              'check':{'mode':'none','workers':2},
-              'blocklists':{'enabled':False,'manual_cidrs':[],'cache_path':str(cache),'reject_non_global_addresses':True},
-              'location':{'database_path':str(root/'missing.mmdb'),'require_country':True},
-              'routing':{'happ_enabled':False},
-              'outputs':{'directory':str(out),'subscription_file':'AeryxVPN','candidate_file':'candidate.txt','structured_file':'parsed.json','rejected_file':'rejected.txt'}
-            }),encoding='utf-8')
-            content=f'vless://{UUID}@node.example:443?security=tls#node'
-            fake=FetchResult(url='https://example.test/sub',final_url='https://example.test/sub',status='ok',status_code=200,content_type='text/plain',bytes_downloaded=len(content),content=content,source_name='source')
-            with patch.object(pipeline.Fetcher,'fetch',return_value=fake), \
-                 patch.object(pipeline,'detect_cores',return_value={}):
-                report=pipeline.run_pipeline(config,sources,check_mode='none',refresh_routing=False)
-            self.assertEqual(report['publish']['status'],'safety_stop_existing_kept')
-            self.assertEqual(final.read_text(encoding='utf-8'),previous)
-            self.assertEqual(report['counts']['location_rejected'],1)
-
-    def test_safety_stop_does_not_overwrite_final_output(self):
-        # The circuit breaker behavior is covered at the policy level: a low candidate set
-        # never overwrites an existing subscription unless force_publish is requested.
-        with tempfile.TemporaryDirectory() as td:
-            root=Path(td); out=root/'out'; out.mkdir(); final=out/'proxies.txt'; final.write_text('vless://old@old.example:443\n')
-            # Existing value has to stay intact when a run yields no nodes; this path is
-            # deliberately tested as a deterministic early-return condition.
-            sources=root/'sources.yaml'; sources.write_text('sources: []\n')
-            config=root/'settings.yaml'; config.write_text(yaml.safe_dump({'pipeline':{'max_runtime_seconds':20},'fetch':{},'check':{},'blocklists':{'enabled':False},'routing':{'happ_enabled':False},'outputs':{'directory':str(out)}}))
-            report=pipeline.run_pipeline(config,sources,check_mode='none',refresh_routing=False)
-            self.assertEqual(report['counts']['parsed_nodes'],0)
-            self.assertEqual(final.read_text(encoding='utf-8'),'vless://old@old.example:443\n')
-
-    def test_source_inventory_keeps_distinct_urls_on_same_domain(self):
-        with tempfile.TemporaryDirectory() as temporary:
-            sources = Path(temporary) / "sources.txt"
-            sources.write_text(
-                "\n".join(
-                    [
-                        "https://same.example/subscription-a",
-                        "https://same.example/subscription-b",
-                        "https://same.example/subscription-a",
-                    ]
-                ) + "\n",
-                encoding="utf-8",
-            )
-            loaded, stats = pipeline._load_sources_with_stats(sources)
-            self.assertEqual(len(loaded), 3)
-            self.assertEqual(stats["source_entries"], 3)
-            self.assertEqual(stats["configured_sources"], 3)
-            self.assertEqual(stats["unique_sources"], 2)
-            self.assertEqual(stats["repeated_source_entries_preserved"], 1)
-            self.assertEqual(
-                {item["url"] for item in loaded},
-                {
-                    "https://same.example/subscription-a",
-                    "https://same.example/subscription-b",
+def _settings(root: Path, *, routing_enabled: bool = False) -> Path:
+    config = root / "settings.yaml"
+    config.write_text(
+        yaml.safe_dump(
+            {
+                "pipeline": {"max_runtime_seconds": 20},
+                "fetch": {"max_total_sources": 20, "follow_depth": 0, "workers": 3},
+                "check": {"mode": "proxy", "workers": 2},
+                "location": {"database_path": str(root / "missing-country.mmdb"), "require_country": True},
+                "routing": {
+                    "happ_enabled": routing_enabled,
+                    "include_in_subscription": True,
+                    "profile_path": str(root / "missing-routing.json"),
+                    "deeplink_path": str(root / "missing-routing.deeplink"),
                 },
-            )
-
-    def test_txt_source_sections_assign_core_validation_policy(self):
-        with tempfile.TemporaryDirectory() as temporary:
-            sources = Path(temporary) / "sources.txt"
-            sources.write_text(
-                "#Проверять через ядро\n"
-                "https://core.example/sub\n"
-                "\n"
-                "#Не проверять через ядро\n"
-                "https://bypass.example/sub\n",
-                encoding="utf-8",
-            )
-
-            loaded, stats = pipeline._load_sources_with_stats(sources)
-
-            self.assertEqual([item["check_via_core"] for item in loaded], [True, False])
-            self.assertEqual(stats["source_entries"], 2)
-            self.assertEqual(stats["core_validation_sources"], 1)
-            self.assertEqual(stats["core_bypassed_sources"], 1)
-
-    def test_legacy_flat_txt_sources_default_to_core_validation(self):
-        with tempfile.TemporaryDirectory() as temporary:
-            sources = Path(temporary) / "sources.txt"
-            sources.write_text(
-                "https://one.example/sub\nhttps://two.example/sub\n",
-                encoding="utf-8",
-            )
-
-            loaded = pipeline.load_sources(sources)
-
-            self.assertEqual(len(loaded), 2)
-            self.assertTrue(all(item["check_via_core"] is True for item in loaded))
-
-    def test_same_txt_source_can_appear_in_both_policy_sections(self):
-        with tempfile.TemporaryDirectory() as temporary:
-            sources = Path(temporary) / "sources.txt"
-            sources.write_text(
-                "#Проверять через ядро\n"
-                "https://same.example/sub\n"
-                "#Не проверять через ядро\n"
-                "https://same.example/sub\n",
-                encoding="utf-8",
-            )
-            loaded = pipeline.load_sources(sources)
-            self.assertEqual(len(loaded), 2)
-            self.assertEqual([item["check_via_core"] for item in loaded], [True, False])
-
-
-    def test_core_bypass_sources_are_published_without_calling_core(self):
-        with tempfile.TemporaryDirectory() as td:
-            root = Path(td)
-            out = root / "out"
-            cache = root / "cache.json"
-            sources = root / "sources.txt"
-            sources.write_text(
-                "#Проверять через ядро\n"
-                "https://core.example/sub\n"
-                "#Не проверять через ядро\n"
-                "https://bypass.example/sub\n",
-                encoding="utf-8",
-            )
-            config = root / "settings.yaml"
-            config.write_text(yaml.safe_dump({
-                "pipeline": {"max_runtime_seconds": 20, "min_output_configs": 2, "min_output_ratio": 0.5},
-                "fetch": {"max_total_sources": 10, "follow_depth": 0, "workers": 2},
-                "check": {
-                    "mode": "proxy",
-                    "workers": 2,
-                    "test_urls": ["https://www.gstatic.com/generate_204"],
-                    "retry_single_success": False,
-                },
-                "blocklists": {
-                    "enabled": False,
-                    "manual_cidrs": [],
-                    "cache_path": str(cache),
-                    "reject_non_global_addresses": True,
-                },
-                "routing": {"happ_enabled": False},
                 "outputs": {
-                    "directory": str(out),
-                    "subscription_file": "AeryxVPN",
+                    "directory": str(root / "out"),
+                    "subscription_file": "AeryxVPN.txt",
                     "candidate_file": "candidate.txt",
                     "structured_file": "parsed.json",
                     "rejected_file": "rejected.txt",
                 },
-            }), encoding="utf-8")
+            },
+            allow_unicode=True,
+        ),
+        encoding="utf-8",
+    )
+    return config
 
-            contents = {
-                "https://core.example/sub": (
-                    f"vless://{UUID}@core-good.example:443?security=tls#core-node"
-                ),
-                "https://bypass.example/sub": (
-                    "vless://22222222-2222-4222-8222-222222222222@raw-good.example:443"
-                    "?security=tls#bypass-node"
-                ),
-            }
-            core_received = []
 
-            def fake_fetch(source, deadline=None):
-                url = source["url"]
-                content = contents[url]
-                return FetchResult(
-                    url=url,
-                    final_url=url,
-                    status="ok",
-                    status_code=200,
-                    content_type="text/plain",
-                    bytes_downloaded=len(content),
-                    content=content,
-                    source_name=source["name"],
-                )
+def _fetch_result(url: str, content: str, name: str = "source") -> FetchResult:
+    return FetchResult(
+        url=url,
+        final_url=url,
+        status="ok",
+        status_code=200,
+        content_type="text/plain",
+        bytes_downloaded=len(content.encode("utf-8")),
+        content=content,
+        source_name=name,
+    )
 
-            def mark_core_status(nodes, *args, **kwargs):
-                core_received.extend(node.host for node in nodes)
-                for node in nodes:
-                    node.check_status = "proxy_ok_high"
-                    node.check_reason = "test_core_passed"
-                    node.validation_confidence = "high"
-                return {"proxy_ok_high": len(nodes)}
 
-            with (
-                patch.object(pipeline.Fetcher, "fetch", side_effect=fake_fetch),
-                patch.object(pipeline, "detect_cores", return_value={"sing-box": "/mock/sing-box"}),
-                patch.object(pipeline, "validate_nodes_with_core", side_effect=mark_core_status),
-            ):
+class PipelineFormatOnlyTests(unittest.TestCase):
+    def test_proxy_mode_does_not_run_network_checks_and_keeps_all_nodes(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            sources = root / "sources.txt"
+            sources.write_text("https://source.example/sub\n", encoding="utf-8")
+            config = _settings(root)
+            content = (
+                f"vless://{UUID}@one.example:443?security=tls#one\n"
+                f"vless://{UUID}@two.example:443?security=tls#two\n"
+                f"vless://{UUID}@two.example:443?security=tls#two\n"
+            )
+            fake = _fetch_result("https://source.example/sub", content)
+            with patch.object(pipeline.Fetcher, "fetch", return_value=fake):
                 report = pipeline.run_pipeline(
                     config,
                     sources,
@@ -348,81 +82,326 @@ class PipelineIntegrationTests(unittest.TestCase):
                 )
 
             self.assertEqual(report["publish"]["status"], "published")
-            self.assertEqual(core_received, ["core-good.example"])
-            self.assertEqual(report["counts"]["core_validation_required_nodes"], 1)
-            self.assertEqual(report["counts"]["core_bypassed_nodes"], 1)
-            self.assertEqual(report["counts"]["core_bypassed_candidates"], 1)
+            self.assertEqual(report["counts"]["parsed_nodes"], 3)
+            self.assertEqual(report["counts"]["candidate_nodes"], 3)
+            self.assertEqual(report["counts"]["probe_rejected"], 0)
+            self.assertEqual(report["counts"]["location_rejected"], 0)
+            self.assertFalse(report["validation"]["network_checks_enabled"])
+            self.assertEqual(report["validation"]["effective_mode"], "none")
 
-            published = (out / "AeryxVPN").read_text(encoding="utf-8")
-            self.assertIn("core-good.example", published)
-            self.assertIn("raw-good.example", published)
+            published = (root / "out" / "AeryxVPN.txt").read_text(encoding="utf-8")
+            self.assertEqual(sum(line.startswith("vless://") for line in published.splitlines()), 3)
+            records = json.loads((root / "out" / "parsed.json").read_text(encoding="utf-8"))
+            self.assertEqual(len(records), 3)
+            self.assertTrue(all(item["check_status"] == "not_checked_core_bypassed" for item in records))
 
-            records = json.loads((out / "parsed.json").read_text(encoding="utf-8"))
-            by_host = {record["host"]: record for record in records}
-            self.assertEqual(by_host["core-good.example"]["check_status"], "proxy_ok_high")
-            self.assertEqual(by_host["core-good.example"]["core_validation_required"], True)
-            self.assertEqual(
-                by_host["raw-good.example"]["check_status"],
-                "not_checked_core_bypassed",
-            )
-            self.assertEqual(by_host["raw-good.example"]["core_validation_required"], False)
-
-            exported = json.loads((out / "moshub-request.json").read_text(encoding="utf-8"))
-            self.assertEqual(len(exported["nodes"]), 1)
-            self.assertIn("core-good.example", exported["nodes"][0]["uri"])
-            self.assertNotIn("raw-good.example", json.dumps(exported))
-
-    def test_parallel_source_results_are_logged_in_source_order(self):
-        import io
-        import time
-        from contextlib import redirect_stdout
-
+    def test_xray_json_response_reaches_pipeline_without_losing_outbound_fields(self):
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
             sources = root / "sources.txt"
+            sources.write_text("https://source.example/sub\n", encoding="utf-8")
+            config = _settings(root)
+            outbound = {
+                "protocol": "vless",
+                "tag": "source-tag",
+                "settings": {
+                    "vnext": [{
+                        "address": "node.example.org",
+                        "port": 443,
+                        "users": [{"id": UUID, "encryption": "none"}],
+                    }]
+                },
+                "streamSettings": {
+                    "network": "xhttp",
+                    "security": "reality",
+                    "realitySettings": {
+                        "serverName": "front.example.org",
+                        "publicKey": "public-key",
+                        "shortId": "1234",
+                        "spiderX": "/edge",
+                    },
+                    "xhttpSettings": {
+                        "path": "/upload",
+                        "mode": "stream-one",
+                        "extra": {"noSSEHeader": True, "scMaxEachPostBytes": "100000"},
+                    },
+                },
+                "unknownFutureField": {"must": "be retained"},
+            }
+            content = json.dumps({"outbounds": [outbound, {"protocol": "freedom", "tag": "direct"}]})
+            fake = _fetch_result("https://source.example/sub", content)
+
+            with patch.object(pipeline.Fetcher, "fetch", return_value=fake):
+                report = pipeline.run_pipeline(
+                    config,
+                    sources,
+                    check_mode="proxy",
+                    refresh_routing=False,
+                )
+
+            self.assertEqual(report["publish"]["status"], "published")
+            self.assertEqual(report["counts"]["parsed_nodes"], 1)
+            parsed = json.loads((root / "out" / "parsed.json").read_text(encoding="utf-8"))
+            self.assertEqual(len(parsed), 1)
+            preserved = parsed[0]["xray_outbound"]
+            self.assertEqual(
+                preserved["settings"],
+                {
+                    "address": "node.example.org",
+                    "port": 443,
+                    "id": UUID,
+                    "encryption": "none",
+                },
+            )
+            self.assertEqual(
+                preserved["streamSettings"]["xhttpSettings"]["extra"]["noSSEHeader"],
+                True,
+            )
+            self.assertEqual(preserved["unknownFutureField"], {"must": "be retained"})
+
+    def test_source_cap_prevents_publication_with_unprocessed_feeds(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            sources = root / "sources.txt"
+            first_url = "https://first.example/sub"
+            second_url = "https://second.example/sub"
+            sources.write_text(first_url + "\n" + second_url + "\n", encoding="utf-8")
+            config = _settings(root)
+            values = yaml.safe_load(config.read_text(encoding="utf-8"))
+            values["fetch"]["max_total_sources"] = 1
+            config.write_text(yaml.safe_dump(values), encoding="utf-8")
+
+            output_dir = root / "out"
+            output_dir.mkdir()
+            published = output_dir / "AeryxVPN.txt"
+            previous = "vless://old@old.example:443#previous\n"
+            published.write_text(previous, encoding="utf-8")
+            good = _fetch_result(
+                first_url,
+                f"vless://{UUID}@first.example:443?security=tls#first",
+                "first.example",
+            )
+
+            with patch.object(pipeline.Fetcher, "fetch", return_value=good) as fetch:
+                report = pipeline.run_pipeline(
+                    config,
+                    sources,
+                    check_mode="none",
+                    refresh_routing=False,
+                )
+
+            self.assertEqual(fetch.call_count, 1)
+            self.assertTrue(report["source_processing_incomplete"])
+            self.assertEqual(report["publish"]["status"], "safety_stop_existing_kept")
+            self.assertEqual(published.read_text(encoding="utf-8"), previous)
+            self.assertTrue(any("source/time budget" in item for item in report["warnings"]))
+
+    def test_successful_empty_or_unrecognized_source_prevents_partial_publication(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            sources = root / "sources.txt"
+            good_url = "https://good.example/sub"
+            empty_url = "https://empty.example/sub"
+            sources.write_text(good_url + "\n" + empty_url + "\n", encoding="utf-8")
+            config = _settings(root)
+            output_dir = root / "out"
+            output_dir.mkdir()
+            published = output_dir / "AeryxVPN.txt"
+            previous = "vless://old@old.example:443#previous\n"
+            published.write_text(previous, encoding="utf-8")
+
+            good = _fetch_result(
+                good_url,
+                f"vless://{UUID}@good.example:443?security=tls#good",
+                "good.example",
+            )
+            empty = _fetch_result(
+                empty_url,
+                "This HTTP 200 response contains no supported proxy configuration.",
+                "empty.example",
+            )
+
+            def fake_fetch(source, deadline=None):
+                return good if source["url"] == good_url else empty
+
+            with patch.object(pipeline.Fetcher, "fetch", side_effect=fake_fetch):
+                report = pipeline.run_pipeline(
+                    config,
+                    sources,
+                    check_mode="none",
+                    refresh_routing=False,
+                )
+
+            self.assertEqual(report["publish"]["status"], "safety_stop_existing_kept")
+            self.assertEqual(report["counts"]["source_parse_errors"], 1)
+            self.assertEqual(published.read_text(encoding="utf-8"), previous)
+            self.assertTrue(any("usable supported configuration" in item for item in report["warnings"]))
+
+    def test_fetch_error_prevents_partial_publication(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            sources = root / "sources.txt"
+            good_url = "https://good.example/sub"
+            bad_url = "https://unavailable.example/sub"
+            sources.write_text(good_url + "\n" + bad_url + "\n", encoding="utf-8")
+            config = _settings(root)
+            output_dir = root / "out"
+            output_dir.mkdir()
+            published = output_dir / "AeryxVPN.txt"
+            previous = "vless://old@old.example:443#previous\n"
+            published.write_text(previous, encoding="utf-8")
+
+            good = _fetch_result(
+                good_url,
+                f"vless://{UUID}@good.example:443?security=tls#good",
+                "good.example",
+            )
+            bad = FetchResult(
+                url=bad_url,
+                final_url=bad_url,
+                status="error",
+                status_code=503,
+                error="HTTP 503",
+                source_name="unavailable.example",
+            )
+
+            def fake_fetch(source, deadline=None):
+                return good if source["url"] == good_url else bad
+
+            with patch.object(pipeline.Fetcher, "fetch", side_effect=fake_fetch):
+                report = pipeline.run_pipeline(
+                    config,
+                    sources,
+                    check_mode="none",
+                    refresh_routing=False,
+                )
+
+            self.assertEqual(report["publish"]["status"], "safety_stop_existing_kept")
+            self.assertEqual(report["counts"]["source_errors"], 1)
+            self.assertEqual(published.read_text(encoding="utf-8"), previous)
+            self.assertTrue(any("source(s) could not be fetched" in item for item in report["warnings"]))
+
+    def test_unconvertible_entry_prevents_partial_publication(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            sources = root / "sources.txt"
+            sources.write_text("https://source.example/sub\n", encoding="utf-8")
+            config = _settings(root)
+            output_dir = root / "out"
+            output_dir.mkdir()
+            published = output_dir / "AeryxVPN.txt"
+            previous = "vless://old@old.example:443#previous\n"
+            published.write_text(previous, encoding="utf-8")
+
+            content = (
+                f"vless://{UUID}@valid.example:443?security=tls#valid\n"
+                f"vless://{UUID}@invalid.example:70000?security=tls#invalid\n"
+            )
+            fake = _fetch_result("https://source.example/sub", content)
+            with patch.object(pipeline.Fetcher, "fetch", return_value=fake):
+                report = pipeline.run_pipeline(
+                    config,
+                    sources,
+                    check_mode="none",
+                    refresh_routing=False,
+                )
+
+            self.assertEqual(report["publish"]["status"], "safety_stop_existing_kept")
+            self.assertEqual(published.read_text(encoding="utf-8"), previous)
+            self.assertEqual(report["counts"]["candidate_nodes"], 1)
+            self.assertEqual(len(report["invalid_links"]), 1)
+            self.assertIn("URI conversion failed", report["invalid_links"][0]["reason"])
+
+    def test_unknown_country_never_blocks_publication(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            sources = root / "sources.txt"
+            sources.write_text("https://source.example/sub\n", encoding="utf-8")
+            config = _settings(root)
+            content = f"vless://{UUID}@unknown.example:443?security=tls#unknown\n"
+            fake = _fetch_result("https://source.example/sub", content)
+            with patch.object(pipeline.Fetcher, "fetch", return_value=fake):
+                report = pipeline.run_pipeline(
+                    config,
+                    sources,
+                    check_mode="none",
+                    refresh_routing=False,
+                )
+
+            self.assertEqual(report["publish"]["status"], "published")
+            self.assertEqual(report["counts"]["location_rejected"], 0)
+            self.assertEqual(report["locations"]["country_counts"], {"EU": 1})
+            self.assertIn("unknown.example", (root / "out" / "AeryxVPN.txt").read_text(encoding="utf-8"))
+
+    def test_legacy_core_headings_are_comments_and_do_not_create_validation_policies(self):
+        with tempfile.TemporaryDirectory() as td:
+            sources = Path(td) / "sources.txt"
             sources.write_text(
-                "\n".join(
-                    [
-                        "https://one.example/sub",
-                        "https://two.example/sub",
-                        "https://three.example/sub",
-                    ]
-                ) + "\n",
+                "#Проверять через ядро\n"
+                "https://one.example/sub\n"
+                "#Не проверять через ядро\n"
+                "https://two.example/sub\n",
                 encoding="utf-8",
             )
-            config = root / "settings.yaml"
-            config.write_text(yaml.safe_dump({
-                "pipeline": {"max_runtime_seconds": 20},
-                "fetch": {"max_total_sources": 10, "follow_depth": 0, "workers": 3},
-                "check": {"mode": "none", "workers": 2},
-                "blocklists": {"enabled": False},
-                "routing": {"happ_enabled": False},
-                "outputs": {
-                    "directory": str(root / "out"),
-                    "subscription_file": "sub.txt",
-                    "candidate_file": "candidate.txt",
-                    "structured_file": "parsed.json",
-                    "rejected_file": "rejected.txt",
-                },
-            }), encoding="utf-8")
 
-            delays = {
-                "https://one.example/sub": 0.15,
-                "https://two.example/sub": 0.08,
-                "https://three.example/sub": 0.01,
-            }
+            loaded, stats = pipeline._load_sources_with_stats(sources)
+
+            self.assertEqual(len(loaded), 2)
+            self.assertTrue(all(item["check_via_core"] is False for item in loaded))
+            self.assertEqual(stats["core_validation_sources"], 0)
+            self.assertEqual(stats["core_bypassed_sources"], 2)
+
+    def test_flat_sources_default_to_format_only(self):
+        with tempfile.TemporaryDirectory() as td:
+            sources = Path(td) / "sources.txt"
+            sources.write_text(
+                "https://one.example/sub\nhttps://two.example/sub\n",
+                encoding="utf-8",
+            )
+            loaded = pipeline.load_sources(sources)
+            self.assertEqual(len(loaded), 2)
+            self.assertTrue(all(item["check_via_core"] is False for item in loaded))
+
+    def test_duplicate_configured_sources_are_both_fetched_and_published(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            sources = root / "sources.txt"
+            source_url = "https://source.example/sub"
+            sources.write_text(source_url + "\n" + source_url + "\n", encoding="utf-8")
+            config = _settings(root)
+            content = f"vless://{UUID}@same.example:443?security=tls#same"
+            fake = _fetch_result(source_url, content)
+
+            with patch.object(pipeline.Fetcher, "fetch", return_value=fake) as fetch:
+                report = pipeline.run_pipeline(
+                    config,
+                    sources,
+                    check_mode="none",
+                    refresh_routing=False,
+                )
+
+            self.assertEqual(fetch.call_count, 2)
+            self.assertEqual(report["counts"]["parsed_nodes"], 2)
+            self.assertEqual(report["source_summary"]["processed_total"], 2)
+            published = (root / "out" / "AeryxVPN.txt").read_text(encoding="utf-8")
+            self.assertEqual(sum(line.startswith("vless://") for line in published.splitlines()), 2)
+
+    def test_parallel_source_results_are_logged_in_source_order(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            sources = root / "sources.txt"
+            urls = [
+                "https://one.example/sub",
+                "https://two.example/sub",
+                "https://three.example/sub",
+            ]
+            sources.write_text("\n".join(urls) + "\n", encoding="utf-8")
+            config = _settings(root)
+            delays = {urls[0]: 0.12, urls[1]: 0.06, urls[2]: 0.01}
 
             def fake_fetch(source, deadline=None):
                 time.sleep(delays[source["url"]])
-                return FetchResult(
-                    url=source["url"],
-                    final_url=source["url"],
-                    status="ok",
-                    status_code=200,
-                    content_type="text/plain",
-                    content="no supported proxy links here",
-                    source_name=source["name"],
-                )
+                return _fetch_result(source["url"], "no supported proxy links here", source["name"])
 
             output = io.StringIO()
             with patch.object(pipeline.Fetcher, "fetch", side_effect=fake_fetch), redirect_stdout(output):
@@ -434,6 +413,7 @@ class PipelineIntegrationTests(unittest.TestCase):
                 )
 
             import re
+
             source_lines = [
                 re.sub(r"\x1b\[[0-9;]*m", "", line)
                 for line in output.getvalue().splitlines()
@@ -443,48 +423,90 @@ class PipelineIntegrationTests(unittest.TestCase):
             self.assertIn("[SOURCE] #01/3 one.example", source_lines[0])
             self.assertIn("[SOURCE] #02/3 two.example", source_lines[1])
             self.assertIn("[SOURCE] #03/3 three.example", source_lines[2])
-            self.assertEqual(
-                [item["source_index"] for item in report["sources"]],
-                [1, 2, 3],
-            )
+            self.assertEqual([item["source_index"] for item in report["sources"]], [1, 2, 3])
 
-
-
-    def test_duplicate_configured_sources_are_both_fetched_and_published(self):
+    def test_missing_required_happ_routing_profile_keeps_previous_subscription(self):
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
-            out = root / "out"
             sources = root / "sources.txt"
-            source_url = "https://example.test/sub"
-            sources.write_text(source_url + chr(10) + source_url + chr(10), encoding="utf-8")
-            config = root / "settings.yaml"
-            config.write_text(yaml.safe_dump({
-                "pipeline": {"max_runtime_seconds": 20, "min_output_configs": 1, "min_output_ratio": 0.01},
-                "fetch": {"max_total_sources": 10, "follow_depth": 0, "workers": 2},
-                "check": {"mode": "none", "workers": 2},
-                "routing": {"happ_enabled": False},
-                "outputs": {"directory": str(out), "subscription_file": "AeryxVPN", "candidate_file": "candidate.txt", "structured_file": "parsed.json", "rejected_file": "rejected.txt"},
-            }), encoding="utf-8")
-            content = f"vless://{UUID}@node.example:443?security=tls#same"
-            fake = FetchResult(
-                url=source_url,
-                final_url=source_url,
-                status="ok",
-                status_code=200,
-                content_type="text/plain",
-                bytes_downloaded=len(content),
-                content=content,
-                source_name="example.test",
-            )
-            with patch.object(pipeline.Fetcher, "fetch", return_value=fake), patch.object(pipeline, "detect_cores", return_value={}):
+            sources.write_text("https://source.example/sub\n", encoding="utf-8")
+            config = _settings(root, routing_enabled=True)
+            out = root / "out"
+            out.mkdir()
+            final = out / "AeryxVPN.txt"
+            previous = "vless://old@old.example:443#old\n"
+            final.write_text(previous, encoding="utf-8")
+            content = f"vless://{UUID}@node.example:443?security=tls#node"
+            fake = _fetch_result("https://source.example/sub", content)
+
+            with (
+                patch.object(pipeline.Fetcher, "fetch", return_value=fake),
+                patch.object(pipeline, "refresh_happ_routing", side_effect=OSError("test failure")),
+            ):
                 report = pipeline.run_pipeline(
-                    config, sources, check_mode="none", refresh_routing=False
+                    config,
+                    sources,
+                    check_mode="none",
+                    refresh_routing=True,
                 )
-            published = (out / "AeryxVPN").read_text(encoding="utf-8").splitlines()
-            uris = [line for line in published if line.startswith("vless://")]
-            self.assertEqual(len(uris), 2)
-            self.assertEqual(report["counts"]["parsed_nodes"], 2)
-            self.assertEqual(report["source_summary"]["processed_total"], 2)
+
+            self.assertEqual(report["publish"]["status"], "safety_stop_existing_kept")
+            self.assertEqual(final.read_text(encoding="utf-8"), previous)
+            self.assertFalse(report["routing"]["ready"])
 
 
-if __name__=='__main__': unittest.main()
+if __name__ == "__main__":
+    unittest.main()
+
+
+
+def test_complete_source_xray_profile_is_preserved_in_sidecar(tmp_path: Path) -> None:
+    sources = tmp_path / "sources.txt"
+    sources.write_text("https://source.example/profile.json\n", encoding="utf-8")
+    config = _settings(tmp_path)
+    profile = {
+        "remarks": "Original source profile",
+        "meta": {"owner": "original"},
+        "inbounds": [{"tag": "original-inbound", "protocol": "socks", "listen": "127.0.0.1", "port": 1080}],
+        "outbounds": [
+            {
+                "tag": "original-proxy",
+                "protocol": "vless",
+                "settings": {
+                    "vnext": [{
+                        "address": "node.example.org",
+                        "port": 443,
+                        "users": [{"id": UUID, "encryption": "none"}],
+                    }]
+                },
+                "streamSettings": {"network": "tcp"},
+                "unknownFutureField": {"preserve": [1, 2, 3]},
+            },
+            {"tag": "direct", "protocol": "freedom", "settings": {}},
+        ],
+        "routing": {"domainStrategy": "AsIs", "rules": [{"type": "field", "domain": ["domain:example.org"]}]},
+        "dns": {"servers": ["9.9.9.9"]},
+        "customExtension": {"mustRemain": True},
+    }
+    fake = _fetch_result(
+        "https://source.example/profile.json",
+        json.dumps(profile, ensure_ascii=False),
+    )
+
+    with patch.object(pipeline.Fetcher, "fetch", return_value=fake):
+        report = pipeline.run_pipeline(
+            config,
+            sources,
+            check_mode="none",
+            refresh_routing=False,
+        )
+
+    assert report["publish"]["status"] == "published"
+    structured = json.loads((tmp_path / "out" / "parsed.json").read_text(encoding="utf-8"))
+    assert len(structured) == 1
+    assert structured[0]["passthrough_xray_profile"] is True
+    preserved = json.loads(
+        (tmp_path / "out" / "source_profiles.json").read_text(encoding="utf-8")
+    )
+    assert len(preserved) == 1
+    assert preserved[0]["profile"] == profile

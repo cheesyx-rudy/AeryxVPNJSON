@@ -1,6 +1,5 @@
 from __future__ import annotations
 import json, time, hashlib, re
-from importlib import metadata
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timezone
@@ -12,9 +11,11 @@ import yaml
 from .models import ProxyNode, FetchResult, parse_endpoint, SUPPORTED_SCHEMES
 from .fetch import Fetcher, redact_url
 from .extract import extract_uri_strings, decode_layers
-from .adapters import extract_structured_nodes
-from .checks import (detect_cores, validate_nodes, PROBE_URLS, DEFAULT_MIN_SUCCESSFUL_PROBES, DEFAULT_REQUIRE_INDEPENDENT_PROVIDERS)
-from .core_validation import validate_nodes_with_core
+from .adapters import (
+    extract_structured_nodes,
+    extract_xray_profiles,
+    _xray_outbound_to_uri,
+)
 from .progress import ProgressReporter
 from .routing import refresh_happ_routing
 from .geolocation import CountryResolver, set_node_name
@@ -56,9 +57,9 @@ def _source_display_name(source: dict[str,Any], index: int) -> str:
 def _parse_txt_source(
     line: str,
     index: int,
-    check_via_core: bool = True,
+    check_via_core: bool = False,
 ) -> dict[str, Any]:
-    """Parse one source line and preserve its Core-validation section."""
+    """Parse one source line with optional per-source HTTP headers."""
     parts = [part.strip() for part in line.split("|")]
     url = parts[0]
     # A complete URL may live in an Actions secret so a public sources.txt never exposes tokens.
@@ -120,9 +121,9 @@ def _load_sources_with_stats(path: Path) -> tuple[list[dict[str, Any]], dict[str
         out.append(entry)
 
     if path.suffix.lower() == ".txt":
-        # Old flat lists remain compatible: entries before any section header
-        # default to Core validation, preserving the previous parser behaviour.
-        check_via_core = True
+        # Legacy Core section headings are accepted as comments only.
+        # Tunnel validation is no longer part of the subscription pipeline.
+        check_via_core = False
         for line_no, raw_line in enumerate(
             path.read_text(encoding="utf-8-sig").splitlines(), 1
         ):
@@ -130,12 +131,7 @@ def _load_sources_with_stats(path: Path) -> tuple[list[dict[str, Any]], dict[str
             if not line or line.startswith(";"):
                 continue
             if line.startswith("#"):
-                heading = " ".join(line[1:].strip().casefold().split())
-                if heading == "проверять через ядро":
-                    check_via_core = True
-                elif heading == "не проверять через ядро":
-                    check_via_core = False
-                # All other hash-prefixed lines are ordinary comments.
+                # Old Core section headings are now ordinary comments.
                 continue
 
             source_entries += 1
@@ -162,7 +158,7 @@ def _load_sources_with_stats(path: Path) -> tuple[list[dict[str, Any]], dict[str
             entry["url"] = str(entry.get("url") or "").strip()
             if not (entry["url"] or entry.get("file") or entry.get("path")):
                 continue
-            check_via_core = entry.get("check_via_core", True)
+            check_via_core = False
             if not isinstance(check_via_core, bool):
                 raise ValueError(
                     f"source YAML entry {i + 1}: 'check_via_core' must be true or false"
@@ -170,8 +166,8 @@ def _load_sources_with_stats(path: Path) -> tuple[list[dict[str, Any]], dict[str
             entry["check_via_core"] = check_via_core
             add_source(entry, i + 1)
 
-    core_sources = sum(1 for item in out if item.get("check_via_core", True))
-    bypassed_sources = len(out) - core_sources
+    core_sources = 0
+    bypassed_sources = len(out)
     stats = {
         "source_entries": source_entries,
         "configured_sources": configured_sources,
@@ -225,7 +221,7 @@ def _embedded_proxy_name(uri: str, scheme: str) -> str:
 def _parse_link(
     uri: str,
     source: str,
-    check_via_core: bool = True,
+    check_via_core: bool = False,
 ) -> ProxyNode:
     host, port, scheme = parse_endpoint(uri)
     name = _embedded_proxy_name(uri, scheme)
@@ -240,18 +236,17 @@ def _parse_link(
     )
 
 
-def _parse_document(content: str) -> tuple[list[str],list[dict[str,Any]]]:
-    """Parse plain/Base64 share links and structured Xray/sing-box JSON layers."""
+def _parse_document(content: str) -> tuple[list[str], list[dict[str, Any]], list[dict[str, Any]]]:
+    """Parse URI, convertible structured formats, and original Xray outbounds separately."""
     links = extract_uri_strings(content)
     providers: list[dict[str, Any]] = []
-    # Some panels Base64-wrap a complete Xray/sing-box JSON object, not a URI list.
-    # Decode each bounded layer and run the structured adapters on it as well.
+    xray_outbounds: list[dict[str, Any]] = []
     for layer in decode_layers(content):
-        structured, discovered = extract_structured_nodes(layer)
+        structured, discovered, raw_xray = extract_structured_nodes(layer)
         links.extend(structured)
         providers.extend(discovered)
-    # Preserve every extracted occurrence, including repeated nodes and providers.
-    return links, providers
+        xray_outbounds.extend(raw_xray)
+    return links, providers, xray_outbounds
 
 
 def _subscription_metadata(config: dict[str, Any], node_count: int, generated_at: datetime | None = None) -> list[str]:
@@ -328,11 +323,12 @@ def run_pipeline(config_path: Path=DEFAULT_CONFIG,sources_path: Path=DEFAULT_SOU
     pcfg=cfg.get("pipeline",{}) or {}; fcfg=cfg.get("fetch",{}) or {}; ccfg=cfg.get("check",{}) or {}; ocfg=cfg.get("outputs",{}) or {}
     mode=check_mode or str(ccfg.get("mode","proxy"))
     if mode not in {"none","tcp","proxy"}: raise ValueError("check mode must be none, tcp, or proxy")
-    worker_count=max(1,min(int(workers or ccfg.get("workers",32)),96)); runtime=max(20,int(max_runtime or pcfg.get("max_runtime_seconds",240)))
+    runtime=max(20,int(max_runtime or pcfg.get("max_runtime_seconds",240)))
     deadline=started+runtime; out_dir=Path(ocfg.get("directory","output")); out_dir=out_dir if out_dir.is_absolute() else ROOT/out_dir; out_dir.mkdir(parents=True,exist_ok=True)
     progress=ProgressReporter(out_dir/"progress.jsonl", str((cfg.get("subscription", {}) or {}).get("timezone", "Europe/Berlin")))
     report={"schema_version":1,"parser":"AeryxJSON-Parser","version":"1.0.0","started_at":datetime.now(timezone.utc).isoformat(timespec="seconds"),
-            "check_mode":mode,"runtime_budget_seconds":runtime,"sources":[],"stages":[],"counts":{},"warnings":[]}
+            "check_mode":"disabled",
+            "requested_legacy_check_mode":mode,"runtime_budget_seconds":runtime,"sources":[],"stages":[],"counts":{},"warnings":[]}
     fetcher=Fetcher(fcfg)
     initial, source_inventory = _load_sources_with_stats(sources_path)
     configured_total = len(initial)
@@ -351,7 +347,7 @@ def run_pipeline(config_path: Path=DEFAULT_CONFIG,sources_path: Path=DEFAULT_SOU
         {
             "source_index": source_index,
             "domain": _source_display_name(source, source_index),
-            "validation_policy": "core" if source.get("check_via_core", True) else "skip_core",
+            "validation_policy": "format_only",
         }
         for source_index, source in enumerate(initial, 1)
     ]
@@ -377,7 +373,7 @@ def run_pipeline(config_path: Path=DEFAULT_CONFIG,sources_path: Path=DEFAULT_SOU
     max_sources=max(1,min(int(fcfg.get("max_total_sources",50)),300)); max_depth=max(0,min(int(fcfg.get("follow_depth",2)),4))
     pending=[(source,0,index,True) for index,source in enumerate(initial,1)]
     seen_source_keys={_source_key(source) for source in initial}
-    submitted_count=0; source_results=[]; raw_links=[]; invalid={}; fetch_errors=0
+    submitted_count=0; source_results=[]; raw_links=[]; source_profiles=[]; invalid={}; fetch_errors=0; source_parse_errors=0
     while pending and submitted_count<max_sources and time.monotonic()<deadline:
         batch=[]
         remaining=[]
@@ -424,43 +420,91 @@ def run_pipeline(config_path: Path=DEFAULT_CONFIG,sources_path: Path=DEFAULT_SOU
                 record={"source_index":source_index,"source_label":source_label,"domain":source_domain,
                         "name":fr.source_name,"url":fr.url,"final_url":fr.final_url,"status":fr.status,"status_code":fr.status_code,
                         "content_type":fr.content_type,"bytes_downloaded":fr.bytes_downloaded,"elapsed_ms":fr.elapsed_ms,
-                        "validation_policy":"core" if source.get("check_via_core", True) else "skip_core"}
+                        "validation_policy":"format_only"}
                 if getattr(fr, "client_profile", "default") != "default":
                     record["client_profile"] = fr.client_profile
                 if getattr(fr, "compatibility_note", ""):
                     record["compatibility_note"] = fr.compatibility_note[:240]
                 if getattr(fr, "http_diagnostic", ""):
                     record["http_diagnostic"] = fr.http_diagnostic[:500]
-                if fr.error:
-                    record["error"]=fr.error[:300]
-                    fetch_errors+=1
+                if fr.error or fr.status != "ok":
+                    record["error"] = str(fr.error or fr.status)[:300]
+                    fetch_errors += 1
 
                 parse_error = ""
+                source_invalid = 0
                 links: list[str] = []
                 providers: list[dict[str, Any]] = []
+                xray_outbounds: list[dict[str, Any]] = []
+                source_profile_documents: list[dict[str, Any]] = []
                 if fr.status == "ok" and fr.content:
                     try:
-                        links, providers = _parse_document(fr.content)
+                        links, providers, xray_outbounds = _parse_document(fr.content)
+                        for layer in decode_layers(fr.content):
+                            source_profile_documents = extract_xray_profiles(layer)
+                            if source_profile_documents:
+                                break
                     except Exception as exc:
                         parse_error = type(exc).__name__
+                        source_invalid += 1
+                        invalid[f"{fr.source_name}:structured"] = {
+                            "source": fr.source_name,
+                            "error": f"structured format conversion failed ({type(exc).__name__})",
+                        }
+
+                for profile_index, profile_document in enumerate(source_profile_documents, start=1):
+                    source_profiles.append({
+                        "source_index": source_index,
+                        "profile_index": profile_index,
+                        "source_name": fr.source_name or source_domain,
+                        "profile": profile_document,
+                    })
 
                 source_nodes: list[ProxyNode] = []
-                source_invalid = 0
                 for link in links:
                     try:
                         node = _parse_link(
                             link,
                             fr.source_name,
-                            check_via_core=bool(source.get("check_via_core", True)),
+                            check_via_core=False,
                         )
                         raw_links.append(node)
                         source_nodes.append(node)
                     except Exception as exc:
                         source_invalid += 1
-                        invalid.setdefault(link, {"source": fr.source_name, "error": str(exc)[:180]})
+                        invalid.setdefault(link, {
+                            "source": fr.source_name,
+                            "error": f"URI conversion failed ({type(exc).__name__})",
+                        })
+
+                for outbound in xray_outbounds:
+                    try:
+                        source_outbound = dict(outbound)
+                        source_profile_remarks = str(
+                            source_outbound.pop("_aeryx_source_profile_remarks", "") or ""
+                        ).strip()
+                        preserve_source_profile = bool(
+                            source_outbound.pop("_aeryx_preserve_source_profile", False)
+                        )
+                        link = _xray_outbound_to_uri(source_outbound)
+                        if not link:
+                            raise ValueError("Xray outbound cannot be represented for indexing")
+                        node = _parse_link(link, fr.source_name, check_via_core=False)
+                        if source_profile_remarks:
+                            node.name = source_profile_remarks
+                        node.xray_outbound = source_outbound
+                        node.passthrough_xray_profile = preserve_source_profile
+                        raw_links.append(node)
+                        source_nodes.append(node)
+                    except Exception as exc:
+                        source_invalid += 1
+                        invalid.setdefault(
+                            f"xray-outbound-{source_invalid}",
+                            {"source": fr.source_name, "error": f"Xray outbound conversion failed ({type(exc).__name__})"},
+                        )
 
                 protocol_counts = dict(sorted(Counter(node.scheme for node in source_nodes).items()))
-                record["links_extracted"] = len(links)
+                record["links_extracted"] = len(links) + len(xray_outbounds)
                 record["parsed_nodes"] = len(source_nodes)
                 record["protocol_counts"] = protocol_counts
                 record["invalid_links"] = source_invalid
@@ -509,6 +553,8 @@ def run_pipeline(config_path: Path=DEFAULT_CONFIG,sources_path: Path=DEFAULT_SOU
                 )
                 if source_error_code:
                     record["parse_error_code"] = source_error_code
+                    if fr.status == "ok":
+                        source_parse_errors += 1
                 source_results.append(record)
 
                 source_elapsed_ms = fr.elapsed_ms + round((time.monotonic() - source_parse_started) * 1000)
@@ -523,6 +569,9 @@ def run_pipeline(config_path: Path=DEFAULT_CONFIG,sources_path: Path=DEFAULT_SOU
                     "error_code": source_error_code or None,
                     "invalid": source_invalid,
                     "providers": len(providers),
+                    "status_code": fr.status_code,
+                    "content_type": fr.content_type,
+                    "bytes_downloaded": fr.bytes_downloaded,
                 })
                 if depth<max_depth and time.monotonic()<deadline:
                     for child in fr.discovered_urls+providers:
@@ -530,7 +579,7 @@ def run_pipeline(config_path: Path=DEFAULT_CONFIG,sources_path: Path=DEFAULT_SOU
                         if child_url:
                             child_source = dict(child)
                             child_source.setdefault(
-                                "check_via_core", bool(source.get("check_via_core", True))
+                                "check_via_core", False
                             )
                             pending.append((child_source, depth + 1, 0, False))
             for event in sorted(batch_progress_events, key=lambda item: item["source_index"]):
@@ -543,10 +592,26 @@ def run_pipeline(config_path: Path=DEFAULT_CONFIG,sources_path: Path=DEFAULT_SOU
                     providers=event["providers"],
                     source_index=event["source_index"],
                     source_total=event["source_total"],
+                    status_code=event["status_code"],
+                    content_type=event["content_type"],
+                    bytes_downloaded=event["bytes_downloaded"],
                 )
         progress.emit("fetch_batch", "Завершён пакет источников", {"sources_done":len(source_results),"parsed_nodes_so_far":len(raw_links),"fetch_errors":fetch_errors})
-        if submitted_count>=max_sources and pending: report["warnings"].append(f"Nested source discovery capped at {max_sources} URLs")
+    if submitted_count >= max_sources and pending:
+        report["warnings"].append(f"Nested source discovery capped at {max_sources} URLs")
+    elif pending:
+        report["warnings"].append(
+            "Source collection stopped before all discovered feeds were processed; the previous subscription will be retained."
+        )
     source_results.sort(key=lambda item: int(item.get("source_index", 0)))
+    source_profiles.sort(
+        key=lambda item: (int(item["source_index"]), int(item["profile_index"]))
+    )
+    structured_output_path = out_dir / str(ocfg.get("structured_file", "parsed_proxies.json"))
+    structured_output_path.with_name("source_profiles.json").write_text(
+        json.dumps(source_profiles, ensure_ascii=False, indent=2),
+        encoding="utf-8",
+    )
     processed_source_indexes = {
         int(item.get("source_index", 0))
         for item in source_results
@@ -556,7 +621,7 @@ def run_pipeline(config_path: Path=DEFAULT_CONFIG,sources_path: Path=DEFAULT_SOU
             "source_index": int(item["source_index"]),
             "source_label": f"#{int(item['source_index']):02d}/{configured_total}",
             "domain": str(item.get("domain") or "unknown-source"),
-            "validation_policy": str(item.get("validation_policy") or "core"),
+            "validation_policy": str(item.get("validation_policy") or "format_only"),
             "status": "not_processed",
             "parse_status": "not_processed",
             "parse_error_code": "NOT_PROCESSED",
@@ -568,6 +633,8 @@ def run_pipeline(config_path: Path=DEFAULT_CONFIG,sources_path: Path=DEFAULT_SOU
         for item in configured_manifest
         if int(item["source_index"]) not in processed_source_indexes
     ]
+    source_processing_incomplete = bool(pending) or bool(unprocessed_source_records)
+    report["source_processing_incomplete"] = source_processing_incomplete
     report["sources"] = sorted(
         [*source_results, *unprocessed_source_records],
         key=lambda item: int(item.get("source_index", 0)),
@@ -622,389 +689,91 @@ def run_pipeline(config_path: Path=DEFAULT_CONFIG,sources_path: Path=DEFAULT_SOU
     kept = list(nodes)
     rejected: list[dict[str, Any]] = []
 
-    # Stage 2: run AeryxVPN Core only for sources assigned to the Core section.
-    # All nodes pass structural parsing and format-specific output validation. The
-    # bypass section skips only this Core tunnel-validation step.
+    # Stage 2: preserve all parsed nodes. Network/tunnel checks are intentionally disabled.
     check_start = time.monotonic()
-    cores = detect_cores(ROOT)
-    report["cores"] = {key: Path(value).name for key, value in cores.items()}
-    core_validation_nodes = [node for node in kept if node.core_validation_required]
-    bypass_core_nodes = [node for node in kept if not node.core_validation_required]
-
-    for node in bypass_core_nodes:
-        if mode == "proxy":
-            node.check_status = "not_checked_core_bypassed"
-            node.check_reason = "source_policy_skip_core_validation"
-            node.validation_confidence = "not_checked"
-            node.elapsed_ms = None
-            node.validation_votes = {}
-            node.validation_report = {}
-
-    core_version = None
-    if mode == "proxy" and core_validation_nodes:
-        import aeryx_core
-
-        core_version = metadata.version("aeryxvpn-core")
-        if core_version != "2.0.0" or getattr(aeryx_core, "__version__", None) != core_version:
-            raise RuntimeError(
-                f"Expected AeryxVPN Core 2.0.0 at runtime; "
-                f"distribution={core_version}, module={getattr(aeryx_core, '__version__', 'unknown')}"
-            )
-        if not cores:
-            report["warnings"].append(
-                "AeryxVPN Core 2.0.0 is installed, but no Xray, sing-box, or Mihomo binary "
-                "is available. Core-assigned sources cannot be tunnel-validated; "
-                "explicitly bypassed sources remain eligible for publication."
-            )
-    elif mode == "proxy":
-        report["warnings"].append(
-            "All configured sources bypass AeryxVPN Core; Core tunnel validation was not run."
-        )
+    candidate = list(kept)
+    for node in candidate:
+        node.core_validation_required = False
+        node.check_status = "not_checked_core_bypassed"
+        node.check_reason = "network_validation_disabled"
+        node.validation_confidence = "not_checked"
+        node.elapsed_ms = None
+        node.validation_votes = {}
+        node.validation_report = {}
 
     report["endpoint_diagnostics"] = {
-        "handled_by": "aeryx_core" if mode == "proxy" and core_validation_nodes else "not_run",
+        "handled_by": "none",
         "separate_tcp_precheck": False,
-        "total": len(core_validation_nodes) if mode == "proxy" else len(kept),
+        "total": 0,
         "all_kept_nodes": len(kept),
-        "core_validation_nodes": len(core_validation_nodes),
-        "core_bypassed_nodes": len(bypass_core_nodes),
+        "network_checks_enabled": False,
     }
-    before = len(kept)
-    probe_targets = []
-    for url in ccfg.get("test_urls", []) or []:
-        url = str(url).strip()
-        if url.startswith(("https://", "http://")):
-            parsed_url = urlsplit(url)
-            if parsed_url.path.rstrip("/").endswith("/generate_204"):
-                expected = {204}
-            else:
-                expected = {200}
-            probe_targets.append((url, expected))
-    if not probe_targets:
-        probe_targets = PROBE_URLS
-    minimum_successes = max(
-        1, int(ccfg.get("minimum_successful_probes", DEFAULT_MIN_SUCCESSFUL_PROBES))
-    )
-    require_independent = bool(
-        ccfg.get("require_independent_probe_domains", DEFAULT_REQUIRE_INDEPENDENT_PROVIDERS)
-    )
-
-    moshub_request_path = out_dir / "moshub-request.json"
-    if mode == "proxy" and core_validation_nodes:
-        moshub_nodes = [
-            {
-                "candidate_id": hashlib.sha256(
-                    f"{occurrence_index}\0{node.source}\0{node.uri}".encode("utf-8")
-                ).hexdigest(),
-                "uri": node.uri,
-                "source": node.source,
-                "name": node.name,
-            }
-            for occurrence_index, node in enumerate(core_validation_nodes, 1)
-        ]
-        moshub_payload = {
-            "schema_version": 1,
-            "parser_kind": "json",
-            "core_version": "2.0.0",
-            "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-            "validation": {
-                "per_node_timeout_seconds": float(ccfg.get("per_node_timeout_seconds", 10)),
-                "minimum_successful_probes": minimum_successes,
-                "require_independent_probe_domains": require_independent,
-                "retry_single_success": bool(ccfg.get("retry_single_success", True)),
-                "stability_samples": int(ccfg.get("stability_samples", 3)),
-                "stability_interval_seconds": float(ccfg.get("stability_interval_seconds", 0.2)),
-                "probe_targets": [
-                    {"url": url, "accepted_statuses": sorted(accepted)}
-                    for url, accepted in probe_targets
-                ],
-            },
-            "nodes": moshub_nodes,
-        }
-        moshub_request_path.write_text(
-            json.dumps(moshub_payload, ensure_ascii=False, separators=(",", ":")),
-            encoding="utf-8",
-        )
-        try:
-            moshub_request_display_path = moshub_request_path.relative_to(ROOT).as_posix()
-        except ValueError:
-            moshub_request_display_path = str(moshub_request_path)
-        report["moshub_export"] = {
-            "status": "ready",
-            "request_file": moshub_request_display_path,
-            "candidate_count": len(moshub_nodes),
-            "stage": "after_ip_filter_before_local_tunnel_validation",
-        }
-        progress.emit(
-            "moshub_export",
-            "Подготовлен пакет для независимой проверки Mos.Hub",
-            {"candidates": len(moshub_nodes), "core_version": "2.0.0"},
-        )
-    elif mode == "proxy":
-        report["moshub_export"] = {
-            "status": "skipped_no_core_sources",
-            "candidate_count": 0,
-        }
-
-    if len(probe_targets) < minimum_successes and mode == "proxy" and core_validation_nodes:
-        report["warnings"].append(
-            f"Only {len(probe_targets)} health target(s) configured. High-confidence quorum is "
-            f"{minimum_successes}; a single exact response will be retried and assigned lower "
-            "confidence instead of being discarded."
-        )
-
-    check_workers = max(
-        1,
-        min(
-            worker_count,
-            int(ccfg.get("max_concurrent_core_probes", ccfg.get("workers", 12))),
-            32,
-        ),
-    )
-    validation_queue = core_validation_nodes if mode == "proxy" else kept
-    validation_stride = max(1, len(validation_queue) // 10)
-
-    def validation_progress(done, total, counts):
-        if done == 1 or done == total or done % validation_stride == 0:
-            successful = sum(
-                value for key, value in counts.items() if key.startswith("proxy_ok")
-            )
-            progress.emit(
-                "tunnel_validation",
-                f"Туннельная проверка: {done}/{total}",
-                {
-                    "passed": successful,
-                    "completed": done,
-                    "total": total,
-                    "statuses": counts,
-                },
-                summary=True,
-            )
-
-    progress.emit_total_report(
-        "VALIDATION QUEUE",
-        len(validation_queue),
-        dict(Counter(node.scheme for node in validation_queue)),
-    )
-    progress.emit(
-        "validation_policy",
-        "Применена политика проверки источников",
-        {
-            "core_validation_nodes": len(core_validation_nodes),
-            "core_bypassed_nodes": len(bypass_core_nodes),
-        },
-    )
-
-    if mode == "proxy":
-        if core_validation_nodes and cores:
-            core_status_counts = validate_nodes_with_core(
-                core_validation_nodes,
-                cores,
-                workers=check_workers,
-                deadline=deadline,
-                per_node_timeout=float(ccfg.get("per_node_timeout_seconds", 10)),
-                targets=probe_targets,
-                minimum_successes=minimum_successes,
-                require_independent_providers=require_independent,
-                retry_single_success=bool(ccfg.get("retry_single_success", True)),
-                stability_samples=int(ccfg.get("stability_samples", 2)),
-                progress_callback=validation_progress,
-            )
-        else:
-            core_status_counts = Counter()
-            for node in core_validation_nodes:
-                node.check_status = "not_checked"
-                node.check_reason = "core_binary_unavailable"
-                node.validation_confidence = "unknown"
-                core_status_counts[node.check_status] += 1
-
-        status_counter = Counter(core_status_counts)
-        status_counter.update(
-            Counter(node.check_status for node in bypass_core_nodes)
-        )
-        status_counts = dict(status_counter)
-    else:
-        status_counts = validate_nodes(
-            kept, cores, mode, check_workers, deadline,
-            float(ccfg.get("per_node_timeout_seconds", 10)), probe_targets,
-            minimum_successes, require_independent,
-            progress_callback=validation_progress,
-            retry_single_success=bool(ccfg.get("retry_single_success", True)),
-        )
-
-    effective_mode = "proxy" if mode == "proxy" else mode
-    # Aggregate probe observations so the next scheduled report explains why nodes passed/failed.
-    probe_observations=Counter()
-    failure_reasons=Counter()
-    for node in kept:
-        if (mode != "proxy" or node.core_validation_required) and not node.check_status.startswith("proxy_ok"):
-            failure_reasons[(node.check_reason or node.check_status).split(";")[0][:120]] += 1
-        for fragment in (node.check_reason or "").split(";"):
-            if "=" not in fragment:
-                continue
-            host,result=fragment.split("=",1)
-            host=host.strip().lower()
-            if "." in host and len(host)<255:
-                probe_observations[f"{host} {result.strip()[:70]}"] += 1
-    confidence_counts={}
-    for node in kept:
-        if node.check_status.startswith("proxy_ok"):
-            confidence_counts[node.validation_confidence]=confidence_counts.get(node.validation_confidence,0)+1
-    vote_positive = sum(1 for n in kept for v in n.validation_votes.values() if v is not None and v > 0)
-    vote_negative = sum(1 for n in kept for v in n.validation_votes.values() if v is not None and v < 0)
-    node_results = [
-        {
-            "candidate_id": hashlib.sha256(
-                f"{occurrence_index}\0{n.source}\0{n.uri}".encode("utf-8")
-            ).hexdigest(),
-            "scheme": n.scheme, "host": n.host, "port": n.port, "name": n.name,
-            "status": n.check_status, "confidence": n.validation_confidence,
-            "core_validation_required": n.core_validation_required,
-            "elapsed_ms": n.elapsed_ms,
-            "validation_score": n.validation_score, "validation_votes": n.validation_votes,
-            "successful_probes": n.successful_probe_count, "probe_targets": n.probe_target_count,
-            "reason_code": ((n.check_reason or n.check_status).split(";")[0])[:120],
-            "core_validation_report": n.validation_report or None,
-        }
-        for occurrence_index, n in enumerate(kept, 1)
-    ]
     report["validation"] = {
-        "requested_mode": mode,
-        "effective_mode": effective_mode,
-        "engine": "aeryx_core" if mode == "proxy" and core_validation_nodes else ("not_run" if mode == "proxy" else "legacy"),
-        "core_version": core_version,
-        "status_counts": status_counts,
-        "core_validation_required_nodes": len(core_validation_nodes),
-        "core_bypassed_nodes": len(bypass_core_nodes),
-        "core_bypassed_policy": "download_parse_filter_and_publish_without_aeryx_core_tunnel_validation",
-        "confidence_counts": confidence_counts,
-        "endpoint_diagnostics": report["endpoint_diagnostics"],
+        "requested_legacy_mode": mode,
+        "effective_mode": "none",
+        "engine": "disabled",
+        "core_version": None,
+        "status_counts": {"not_checked_core_bypassed": len(candidate)},
+        "core_validation_required_nodes": 0,
+        "core_bypassed_nodes": len(candidate),
+        "network_checks_enabled": False,
+        "note": "The parser performs source fetching and format conversion only. It does not test DNS, TCP, proxy connectivity, or tunnel availability.",
         "elapsed_seconds": round(time.monotonic() - check_start, 2),
-        "workers": check_workers,
-        "stage_vote_totals": {
-            "positive": vote_positive,
-            "negative": vote_negative,
-            "net": vote_positive - vote_negative,
-        },
-        "node_results": node_results,
-        "health_policy": {
-            "preferred_successful_probes": minimum_successes,
-            "require_independent_probe_domains_for_high_confidence": require_independent,
-            "single_exact_probe_retry": bool(ccfg.get("retry_single_success", True)),
-            "targets": [
-                {"host": urlsplit(url).hostname, "accepted_statuses": sorted(accepted)}
-                for url, accepted in probe_targets
-            ],
-        },
-        "probe_observations": [
-            {"result": key, "count": value}
-            for key, value in probe_observations.most_common(100)
-        ],
-        "common_failure_reasons": [
-            {"reason": key, "count": value}
-            for key, value in failure_reasons.most_common(30)
-        ],
     }
     report["stages"].append({
-        "name": "parallel_validation",
-        "input": len(validation_queue),
-        "core_bypassed": len(bypass_core_nodes) if mode == "proxy" else 0,
-        "status_counts": status_counts,
+        "name": "network_validation_disabled",
+        "input": len(kept),
+        "output": len(candidate),
+        "removed": 0,
         "elapsed_seconds": round(time.monotonic() - check_start, 2),
     })
     progress.emit(
-        "tunnel_validation",
-        "Обработка по политике проверки завершена",
-        {
-            "input": before,
-            "validated_by_core": len(core_validation_nodes) if mode == "proxy" else before,
-            "bypassed_core": len(bypass_core_nodes) if mode == "proxy" else 0,
-            "passed": sum(value for key, value in status_counts.items() if key.startswith("proxy_ok")),
-            "bypass_retained": len(bypass_core_nodes) if mode == "proxy" else 0,
-            "confidence": confidence_counts,
-            "statuses": status_counts,
-            "elapsed_seconds": round(time.monotonic() - check_start, 2),
-        },
+        "network_validation",
+        "Сетевые проверки отключены; все разобранные конфигурации сохранены",
+        {"input": len(kept), "preserved": len(candidate), "removed": 0},
+        summary=True,
     )
-    if mode == "proxy":
-        candidate = [
-            node
-            for node in kept
-            if node.check_status.startswith("proxy_ok")
-            or node.check_status == "not_checked_core_bypassed"
-        ]
-        candidate_ids = {id(node) for node in candidate}
-        rejected.extend(
-            {
-                "uri": node.uri,
-                "stage": "probe",
-                "reason": node.check_reason or node.check_status,
-                "node": node,
-            }
-            for node in core_validation_nodes
-            if id(node) not in candidate_ids
-        )
-    else:
-        # TCP is diagnostic only. Don't destroy a valid node solely because TCP was briefly refused.
-        candidate = kept
-        if mode == "tcp":
-            report["warnings"].append(
-                "TCP mode is diagnostic, not a proxy-handshake test; structurally valid nodes are retained."
-            )
 
-    # Resolve a country per candidate and replace all old/noisy labels with a stable name.
-    # IP geolocation is preferred; existing config/source labels and ccTLDs are fallbacks.
+    # Resolve country labels for grouping; an unknown country never removes a node.
     lcfg = cfg.get("location", {}) or {}
     db_value = str(lcfg.get("database_path", "output/dbip-country-lite.mmdb"))
     db_path = Path(db_value)
     if not db_path.is_absolute():
         db_path = ROOT / db_path
-    require_country = bool(lcfg.get("require_country", False))
     resolver = None
     location_counts: dict[str, int] = {}
-    located_candidate: list[ProxyNode] = []
     try:
         resolver = CountryResolver(db_path)
-        if require_country and not resolver.available:
-            report["warnings"].append(f"Country database not found at {db_path}; candidates will need a country from the source/config label or hostname TLD.")
         for node in candidate:
             ip_candidates = [node.endpoint_ip] if node.endpoint_ip else []
             labels = [node.name, node.source]
             country = resolver.resolve(ip_candidates, labels, node.host)
             if country is None:
-                if require_country:
-                    rejected.append({"uri": node.uri, "stage": "location", "reason": "country could not be determined from IP, source/config label, or host country suffix", "node": node})
-                    continue
-                # In non-production diagnostic configurations, make uncertainty explicit
-                # rather than leaving the URI with no generated label. Production sets
-                # require_country=true, where this fallback is prohibited.
                 from .geolocation import Country
                 country = Country("EU", "Europe", "fallback_unknown")
             set_node_name(node, country)
-            located_candidate.append(node)
             location_counts[country.code] = location_counts.get(country.code, 0) + 1
-        old_candidate_count = len(candidate)
-        candidate = located_candidate
-        report["locations"] = {"database_available": resolver.available, "database_path": str(db_path),
-                               "named": len(candidate), "rejected_unresolved": old_candidate_count-len(candidate),
-                               "country_counts": location_counts,
-                               "methods": "IP geolocation first; config/source label and country-code TLD fallback"}
+        report["locations"] = {
+            "database_available": resolver.available,
+            "named": len(candidate),
+            "country_counts": location_counts,
+            "unknown_country_fallback": "EU",
+        }
     except Exception as exc:
-        report["warnings"].append(f"Country labeling failed: {type(exc).__name__}: {str(exc)[:180]}")
-        report["locations"] = {"database_available": False, "named": 0, "error": type(exc).__name__}
-        if require_country:
-            for node in candidate:
-                rejected.append({"uri": node.uri, "stage": "location", "reason": "country geolocation unavailable; fail-closed", "node": node})
-            candidate = []
-        else:
-            # Diagnostic/test configurations without a GeoIP database still never
-            # emit nameless records. Mark the uncertainty explicitly instead.
-            for node in candidate:
-                from .geolocation import Country
-                set_node_name(node, Country("EU", "Europe", "fallback"))
-
-    if resolver is not None:
-        resolver.close()
+        report["warnings"].append(
+            f"Country labeling unavailable ({type(exc).__name__}); all nodes retained in EU fallback group."
+        )
+        from .geolocation import Country
+        for node in candidate:
+            set_node_name(node, Country("EU", "Europe", "fallback"))
+        report["locations"] = {
+            "database_available": False,
+            "named": len(candidate),
+            "country_counts": {"EU": len(candidate)},
+        }
+    finally:
+        if resolver is not None:
+            resolver.close()
 
     # The Happ routing profile is part of the delivered subscription body, not just a
     # sidecar artifact. Refresh it, or use the last known-good deep link if refresh is
@@ -1053,55 +822,66 @@ def run_pipeline(config_path: Path=DEFAULT_CONFIG,sources_path: Path=DEFAULT_SOU
     report["routing"] = {"enabled": routing_enabled, "included_in_subscription": include_routing,
                           "ready": routing_ready, "profile_name": str(rcfg.get("profile_path", "routing/HAPP-ROUTING.JSON"))}
 
-    min_count=max(1,int(pcfg.get("min_output_configs",5))); min_ratio=max(0.0,min(1.0,float(pcfg.get("min_output_ratio",0.02))))
-    ratio=len(candidate)/max(1,len(nodes)); final_path=out_dir/str(ocfg.get("subscription_file","AeryxVPN"))
-    candidate_path=out_dir/str(ocfg.get("candidate_file","proxies.candidate.txt"))
+    ratio = len(candidate) / max(1, len(nodes))
+    final_path = out_dir / str(ocfg.get("subscription_file", "AeryxJSON-ENGINE-RAW"))
+    candidate_path = out_dir / str(ocfg.get("candidate_file", "parsed.candidate.txt"))
     previous_count = _count_proxy_lines(final_path.read_text(encoding="utf-8", errors="replace")) if final_path.exists() else 0
     metadata_lines = _subscription_metadata(cfg, len(candidate))
     effective_routing_link = routing_link if include_routing and routing_enabled else ""
     _write_subscription(candidate_path, candidate, effective_routing_link, metadata_lines)
-    # Automatic publication in proxy mode requires a usable validation core and at
-    # least one positive real tunnel check. Otherwise retain the previous final file;
-    # the candidate/report remain available for diagnostics or an explicit override.
-    validation_ready = True
-    if mode == "proxy":
-        core_required_count = len(core_validation_nodes)
-        core_accepted_count = sum(
-            1 for node in candidate
-            if node.core_validation_required and node.check_status.startswith("proxy_ok")
-        )
-        bypass_candidate_count = sum(
-            1 for node in candidate if node.check_status == "not_checked_core_bypassed"
-        )
-        validation_ready = (
-            core_required_count == 0
-            or core_accepted_count > 0
-            or bypass_candidate_count > 0
-        )
-    safe=(validation_ready and routing_ready and len(candidate)>=min_count and ratio>=min_ratio) or force_publish
+    safe = (
+        routing_ready
+        and bool(candidate)
+        and not invalid
+        and fetch_errors == 0
+        and source_parse_errors == 0
+        and not source_processing_incomplete
+    )
     if safe:
         _write_subscription(final_path, candidate, effective_routing_link, metadata_lines)
-        publish={"status":"published","subscription_file":str(final_path),"candidate_file":str(candidate_path)}
+        publish = {
+            "status": "published",
+            "subscription_file": str(final_path),
+            "candidate_file": str(candidate_path),
+        }
     else:
-        publish={"status":"safety_stop_existing_kept" if final_path.exists() else "safety_stop_candidate_only","subscription_file":str(final_path),"candidate_file":str(candidate_path)}
-        details=[]
-        if not validation_ready: details.append("no Core-validated or explicitly Core-bypassed candidates are eligible for publication")
-        if not routing_ready: details.append("required Happ routing profile is missing or invalid")
-        if len(candidate)<min_count: details.append(f"only {len(candidate)} candidates (minimum {min_count})")
-        if ratio<min_ratio: details.append(f"candidate ratio {ratio:.1%} below {min_ratio:.1%}")
-        report["warnings"].append("Safety stop: " + "; ".join(details) + ". Final subscription unchanged.")
-    (out_dir/str(ocfg.get("structured_file","parsed_proxies.json"))).write_text(json.dumps([n.to_dict() for n in candidate],ensure_ascii=False,indent=2),encoding="utf-8")
+        publish = {
+            "status": "safety_stop_existing_kept" if final_path.exists() else "safety_stop_candidate_only",
+            "subscription_file": str(final_path),
+            "candidate_file": str(candidate_path),
+        }
+        if not routing_ready:
+            reason = "required Happ routing profile is missing or invalid"
+        elif fetch_errors:
+            reason = f"{fetch_errors} source(s) could not be fetched; no partial subscription was published"
+        elif source_parse_errors:
+            reason = f"{source_parse_errors} source(s) returned data without a usable supported configuration"
+        elif source_processing_incomplete:
+            reason = "source/time budget ended before all configured or discovered feeds were processed"
+        elif invalid:
+            reason = f"{len(invalid)} extracted configuration(s) could not be represented; no partial subscription was published"
+        else:
+            reason = "no parsed configurations"
+        report["warnings"].append(f"Publication stopped: {reason}. Final subscription unchanged.")
+    structured_path = out_dir / str(ocfg.get("structured_file", "parsed_proxies.json"))
+    structured_path.write_text(
+        json.dumps([n.to_dict() for n in candidate], ensure_ascii=False, indent=2),
+        encoding="utf-8",
+    )
     (out_dir/str(ocfg.get("rejected_file","rejected_proxies.txt"))).write_text("\n".join(str(x["uri"]) for x in rejected)+("\n" if rejected else ""),encoding="utf-8")
     report["counts"]={"source_entries":source_inventory["source_entries"],
                        "configured_sources":source_inventory["configured_sources"],
                        "repeated_source_entries_preserved":source_inventory["repeated_source_entries_preserved"],
                        "submitted_sources":submitted_count,"fetched_sources":len(source_results),
-                       "source_errors":fetch_errors,"raw_links":len(raw_links),"parsed_nodes":len(nodes),
-                       "probe_rejected":sum(1 for x in rejected if x["stage"]=="probe"),
-                       "location_rejected":sum(1 for x in rejected if x["stage"]=="location"),
-                       "core_validation_required_nodes":len(core_validation_nodes) if mode=="proxy" else 0,
-                       "core_bypassed_nodes":len(bypass_core_nodes) if mode=="proxy" else 0,
-                       "core_bypassed_candidates":sum(1 for n in candidate if n.check_status=="not_checked_core_bypassed"),
+                       "source_errors":fetch_errors,"source_parse_errors":source_parse_errors,
+                       "source_processing_incomplete":source_processing_incomplete,
+                       "raw_links":len(raw_links),"parsed_nodes":len(nodes),
+                       "source_profiles_preserved":len(source_profiles),
+                       "probe_rejected":0,
+                       "location_rejected":0,
+                       "core_validation_required_nodes":0,
+                       "core_bypassed_nodes":len(nodes),
+                       "core_bypassed_candidates":len(candidate),
                        "candidate_nodes":len(candidate),"previous_subscription_nodes":previous_count,"total_elapsed_seconds":round(time.monotonic()-started,2)}
     publish.update({"previous_count":previous_count,"candidate_count":len(candidate),"ratio":round(ratio,4),"force_publish":force_publish})
     report["publish"]=publish
@@ -1113,7 +893,12 @@ def run_pipeline(config_path: Path=DEFAULT_CONFIG,sources_path: Path=DEFAULT_SOU
         parsed_configs=len(raw_links),
         preserved_configs=len(nodes),
     )
-    progress.emit("publication", "Решение по публикации", {"status":publish.get("status"),"candidate_count":len(candidate),"previous_count":previous_count,"confidence":confidence_counts})
+    progress.emit("publication", "Решение по публикации", {
+        "status": publish.get("status"),
+        "candidate_count": len(candidate),
+        "previous_count": previous_count,
+        "network_validation": "disabled",
+    })
     report["progress_file"]="output/progress.jsonl (runner artifact; not committed to the public subscription repository)"
     _write_report(out_dir,report,invalid,rejected)
     return report

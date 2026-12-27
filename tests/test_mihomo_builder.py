@@ -6,7 +6,7 @@ from pathlib import Path
 PUBLIC_KEY = "B6N8vBQgk8i3VdwbEOhstCY3StFqqFPtC9_AsrhtHHw"
 
 
-def _record(index: int, status: str = "proxy_ok") -> dict[str, str]:
+def _record(index: int, status: str = "not_checked_core_bypassed") -> dict[str, str]:
     uri = (
         f"vless://11111111-1111-4111-8111-{index:012d}@node{index}.example.com:443?"
         f"security=reality&sni=example.com&pbk={PUBLIC_KEY}&sid=abcd&type=tcp#Node-{index}"
@@ -19,11 +19,10 @@ def _record(index: int, status: str = "proxy_ok") -> dict[str, str]:
     }
 
 
-def _settings(minimum: int = 5) -> dict:
+def _settings() -> dict:
     return {
         "mihomo_subscription": {
             "enabled": True,
-            "minimum_total_configs": minimum,
             "config": {
                 "mixed_port": 7890,
                 "auto_test_interval_seconds": 300,
@@ -33,7 +32,7 @@ def _settings(minimum: int = 5) -> dict:
     }
 
 
-def test_build_document_creates_complete_clash_profile() -> None:
+def test_build_document_keeps_all_records_regardless_of_legacy_check_status() -> None:
     from aeryx_json_parser.mihomo_builder import build_document
 
     records = [_record(index) for index in range(1, 6)]
@@ -41,41 +40,38 @@ def test_build_document_creates_complete_clash_profile() -> None:
 
     document, report = build_document(records, _settings())
 
-    assert len(document["proxies"]) == 5
-    assert len({proxy["name"] for proxy in document["proxies"]}) == 5
+    assert len(document["proxies"]) == 6
+    assert len({proxy["name"] for proxy in document["proxies"]}) == 6
     assert document["mixed-port"] == 7890
     assert document["allow-lan"] is False
     assert document["mode"] == "rule"
     assert document["proxy-groups"][0]["type"] == "url-test"
     assert document["proxy-groups"][1]["type"] == "select"
     assert document["rules"] == ["MATCH,🚀 Выбор сервера"]
-    assert report["published_config_count"] == 5
-    assert report["skipped_counts"]["not_tunnel_validated"] == 1
+    assert report["published_config_count"] == 6
+    assert report["conversion_failures"] == 0
 
 
-def test_core_bypassed_records_are_kept_in_mihomo_subscription() -> None:
+def test_exact_duplicate_occurrences_are_kept_in_mihomo_subscription() -> None:
     from aeryx_json_parser.mihomo_builder import build_document
 
-    records = [_record(index) for index in range(1, 5)]
-    bypassed = _record(5, status="not_checked_core_bypassed")
-    bypassed["core_validation_required"] = False
-    records.append(bypassed)
-
+    repeated = _record(1)
+    records = [_record(index) for index in range(1, 6)]
+    records.append(dict(repeated))
     document, report = build_document(records, _settings())
 
-    assert len(document["proxies"]) == 5
-    assert report["tunnel_validated_input_records"] == 4
-    assert report["core_bypassed_input_records"] == 1
-    assert any(proxy["name"] == "Node 5" for proxy in document["proxies"])
+    assert len(document["proxies"]) == 6
+    assert len({proxy["name"] for proxy in document["proxies"]}) == 6
+    assert sum(proxy["server"] == "node1.example.com" for proxy in document["proxies"]) == 2
+    assert report["published_config_count"] == 6
 
 
-def test_safety_stop_when_too_few_mihomo_compatible_nodes() -> None:
-    import pytest
-
+def test_small_valid_input_is_not_filtered_by_minimum_count() -> None:
     from aeryx_json_parser.mihomo_builder import build_document
 
-    with pytest.raises(ValueError, match="Safety stop"):
-        build_document([_record(index) for index in range(1, 5)], _settings())
+    document, report = build_document([_record(1)], _settings())
+    assert len(document["proxies"]) == 1
+    assert report["published_config_count"] == 1
 
 
 def test_build_subscription_writes_valid_yaml_and_safe_report(tmp_path: Path) -> None:
@@ -112,16 +108,97 @@ def test_build_subscription_writes_valid_yaml_and_safe_report(tmp_path: Path) ->
     assert "uri" not in safe_report
 
 
-def test_exact_duplicate_fingerprint_occurrences_are_kept() -> None:
+
+def test_hysteria2_mport_and_hop_interval_are_preserved_for_mihomo() -> None:
     from aeryx_json_parser.mihomo_builder import build_document
 
-    repeated = _record(1)
-    records = [_record(index) for index in range(1, 6)]
-    records.append(dict(repeated))
-    document, report = build_document(records, _settings())
+    uri = (
+        "hysteria2://secret@hy2.example.org:443?sni=front.example.org"
+        "&obfs=salamander&obfs-password=mask-secret"
+        "&mport=20000-50000&mportHopInt=15-30#hy2"
+    )
+    document, report = build_document(
+        [{"uri": uri, "name": "Hysteria2 with port hopping"}],
+        _settings(),
+    )
 
-    assert len(document["proxies"]) == 6
-    assert len({proxy["name"] for proxy in document["proxies"]}) == 6
-    assert sum(proxy["server"] == "node1.example.com" for proxy in document["proxies"]) == 2
-    assert report["published_config_count"] == 6
-    assert "duplicate_node" not in report["skipped_counts"]
+    proxy = document["proxies"][0]
+    assert proxy["type"] == "hysteria2"
+    assert proxy["ports"] == "20000-50000"
+    assert proxy["hop-interval"] == "15-30"
+    assert proxy["obfs"] == "salamander"
+    assert proxy["obfs-password"] == "mask-secret"
+    assert report["published_config_count"] == 1
+
+
+def test_raw_xray_outbound_expands_all_endpoints_and_users_for_mihomo() -> None:
+    from aeryx_json_parser.adapters import _xray_outbound_to_uri
+    from aeryx_json_parser.mihomo_builder import build_document
+
+    raw = {
+        "protocol": "vless",
+        "tag": "multi",
+        "settings": {
+            "vnext": [
+                {"address": "one.example.org", "port": 443, "users": [
+                    {"id": "11111111-1111-4111-8111-111111111111", "encryption": "none"},
+                    {"id": "22222222-2222-4222-8222-222222222222", "encryption": "none"},
+                ]},
+                {"address": "two.example.org", "port": 8443, "users": [
+                    {"id": "33333333-3333-4333-8333-333333333333", "encryption": "none"},
+                ]},
+            ]
+        },
+        "streamSettings": {
+            "network": "tcp",
+            "security": "tls",
+            "tlsSettings": {"serverName": "front.example.org"},
+        },
+    }
+    record = {
+        "uri": _xray_outbound_to_uri(raw),
+        "name": "Multi-node source",
+        "xray_outbound": raw,
+    }
+
+    document, report = build_document([record], _settings())
+
+    assert len(document["proxies"]) == 3
+    assert {proxy["server"] for proxy in document["proxies"]} == {
+        "one.example.org",
+        "two.example.org",
+    }
+    assert len({proxy["name"] for proxy in document["proxies"]}) == 3
+    assert report["published_config_count"] == 3
+
+
+
+def test_ssr_uri_maps_to_native_mihomo_ssr_fields() -> None:
+    import base64
+
+    from aeryx_json_parser.mihomo_builder import build_document
+
+    encode = lambda value: base64.urlsafe_b64encode(value.encode()).decode().rstrip("=")
+    payload = (
+        "ssr.example.org:8388:auth_aes128_md5:aes-128-cfb:plain:"
+        + encode("ssr-secret")
+        + "/?obfsparam="
+        + encode("front.example.org")
+        + "&protoparam="
+        + encode("protocol-data")
+    )
+    uri = "ssr://" + encode(payload)
+
+    document, report = build_document([{"uri": uri, "name": "SSR test"}], _settings())
+
+    proxy = document["proxies"][0]
+    assert proxy["type"] == "ssr"
+    assert proxy["server"] == "ssr.example.org"
+    assert proxy["port"] == 8388
+    assert proxy["cipher"] == "aes-128-cfb"
+    assert proxy["password"] == "ssr-secret"
+    assert proxy["protocol"] == "auth_aes128_md5"
+    assert proxy["obfs"] == "plain"
+    assert proxy["obfs-param"] == "front.example.org"
+    assert proxy["protocol-param"] == "protocol-data"
+    assert report["published_config_count"] == 1

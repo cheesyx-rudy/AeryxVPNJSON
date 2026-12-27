@@ -8,13 +8,12 @@ leastPing balancing. The metadata and build report are non-importable sidecars.
 from __future__ import annotations
 
 import argparse
+import copy
 import hashlib
-import ipaddress
 import json
 import shutil
-import subprocess
 import tempfile
-from collections import Counter, defaultdict
+from collections import defaultdict
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -23,9 +22,9 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import yaml
 
+from .adapters import _xray_outbound_to_uri, expand_xray_outbound_to_flat
 from .geolocation import Country, CountryResolver, country_from_label, flag_for_code
 from .xray_builder import build_xray_json_profile, uri_to_xray_outbound
-from .xray_validation import safe_xray_diagnostic
 
 ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_INPUT = ROOT / "output" / "engine" / "parsed_proxies.json"
@@ -128,41 +127,35 @@ def _build_profiles(
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     xcfg = settings.get("xray_json", {}) or {}
     burst_observatory = xcfg.get("burst_observatory", {}) or {}
+    socks_port = int(xcfg.get("inbound_socks_port", 10808))
     if not isinstance(burst_observatory, dict):
         raise ValueError("json_subscription.xray_json.burst_observatory must be an object")
-    socks_port = int(xcfg.get("inbound_socks_port", 10808))
     country_profiles: list[dict[str, Any]] = []
     country_profile_rows: list[dict[str, Any]] = []
 
-    # Keep one profile per country. Only the node order changes: Core-bypassed
-    # nodes are placed first inside each profile so Happ/Xray observes them first.
+    # Keep one profile per country and preserve the original input order.
+    # No Core-based prioritization or node reordering is performed.
     ordered_groups = sorted(
         grouped.items(),
         key=lambda item: (-len(item[1]), _country_sort(item[0])),
     )
-    all_records = sorted(
-        (record for records in grouped.values() for record in records),
-        key=lambda record: not bool(record.get("core_bypassed")),
-    )
+    all_records = [
+        record for country_records in grouped.values() for record in country_records
+    ]
     for code, country_records in ordered_groups:
         country = countries[code]
         if not country_records:
             continue
-        records = sorted(
-            country_records,
-            key=lambda record: not bool(record.get("core_bypassed")),
-        )
+        records = list(country_records)
         name = _country_profile_name(country)
         profile = build_xray_json_profile(name, records, burst_observatory, socks_port)
         country_profiles.append(profile)
 
-        bypassed_count = sum(1 for record in records if record.get("core_bypassed"))
-        validated_count = len(records) - bypassed_count
-        policy = (
-            "mixed" if bypassed_count and validated_count
-            else "bypassed" if bypassed_count
-            else "validated"
-        )
+        # Legacy metadata fields remain for panel compatibility. Their values
+        # describe the disabled Core state, not a validation decision per source.
+        bypassed_count = len(records)
+        validated_count = 0
+        policy = "disabled"
         country_profile_rows.append({
             "code": code,
             "name": country.name,
@@ -173,108 +166,22 @@ def _build_profiles(
             "core_validation_required": validated_count > 0,
             "core_bypassed_node_count": bypassed_count,
             "core_validated_node_count": validated_count,
-            "core_bypassed_nodes_first": True,
+            "core_bypassed_nodes_first": False,
             "balancer_tag": "balancer",
             "balancing": "burstObservatory+leastPing",
         })
 
     if not country_profile_rows:
-        raise ValueError("Safety stop: no country contains an Xray-compatible validated node")
+        raise ValueError("No country contains an Xray-compatible node")
 
     # Preserve the original profile layout: global Auto first, then one profile
-    # per country. The same Core-bypassed-first node order is used in Auto.
+    # per country. Auto keeps the same configuration occurrence order as input.
     profiles: list[dict[str, Any]] = []
     if bool(xcfg.get("include_auto_profile", True)) and len(all_records) > 1:
         auto_name = str(xcfg.get("auto_profile_name", "🇪🇺 Автовыбор"))
         profiles.append(build_xray_json_profile(auto_name, all_records, burst_observatory, socks_port))
     profiles.extend(country_profiles)
     return profiles, country_profile_rows
-
-
-def _reject_unsafe_plain_ip_outbound(outbound: dict[str, Any]) -> None:
-    """Guard the generated Xray outbound itself against plain protocol/IP pairs.
-
-    This complements URI-level validation so a normalization adapter cannot
-    accidentally let a public literal IP through to every generated profile.
-    """
-    protocol = str(outbound.get("protocol") or "").lower()
-    if protocol not in {"vless", "vmess", "trojan"}:
-        return
-    stream = outbound.get("streamSettings") or {}
-    security = str(stream.get("security") or "none").lower()
-    if security not in {"", "none"}:
-        return
-    settings = outbound.get("settings") or {}
-    addresses: list[str] = []
-    for item in settings.get("vnext") or []:
-        if item.get("address"):
-            addresses.append(str(item["address"]))
-    if settings.get("address"):
-        addresses.append(str(settings["address"]))
-    for item in settings.get("servers") or []:
-        if item.get("address"):
-            addresses.append(str(item["address"]))
-    for host in addresses:
-        try:
-            address = ipaddress.ip_address(host)
-        except ValueError:
-            continue  # Xray allows domain-name endpoints without TLS.
-        if not address.is_private:
-            raise ValueError("xray_public_ip_requires_tls_or_reality")
-
-
-def _xray_rejection_code(diagnostic: str | None) -> str:
-    """Return a safe, stable rejection category rather than putting node data in reports."""
-    value = (diagnostic or "").lower()
-    if "without tls" in value or "requires tls" in value or "public ip" in value:
-        return "security_required"
-    if "unsupported" in value or "not supported" in value:
-        return "unsupported_config"
-    if "unknown" in value or "invalid" in value or "parse" in value or "decode" in value:
-        return "invalid_config"
-    if "failed to start" in value or "failed to load" in value or "failed to build" in value:
-        return "startup_error"
-    return "core_rejected_config"
-
-
-def _xray_prevalidate_outbound(
-    outbound: dict[str, Any],
-    xray_binary: str | Path,
-    burst_observatory: dict[str, Any] | None,
-    socks_port: int,
-) -> tuple[bool, str | None]:
-    """Validate one candidate node inside the actual Happ/Xray profile shell.
-
-    This runs before country grouping so one Xray-incompatible node cannot poison
-    both its country profile and the global Auto profile.
-    """
-    profile = build_xray_json_profile(
-        "AeryxVPN node compatibility check",
-        [{"xray": outbound}],
-        burst_observatory,
-        socks_port,
-    )
-    profile.pop("remarks", None)
-    profile.pop("meta", None)
-    with tempfile.TemporaryDirectory(prefix="aeryx-xray-node-") as temp_dir:
-        config_path = Path(temp_dir) / "node.json"
-        config_path.write_text(json.dumps(profile, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
-        try:
-            proc = subprocess.run(
-                [str(xray_binary), "run", "-test", "-config", str(config_path)],
-                capture_output=True,
-                text=True,
-                timeout=8,
-            )
-        except subprocess.TimeoutExpired as exc:
-            # A timeout is an environment/core problem, not proof that the node is
-            # bad. Abort the build rather than silently dropping every slow check.
-            raise RuntimeError("xray_node_prevalidation_timeout") from exc
-        except FileNotFoundError as exc:
-            raise RuntimeError("xray_node_prevalidation_binary_missing") from exc
-        if proc.returncode != 0:
-            return False, safe_xray_diagnostic(proc, config_path)
-    return True, None
 
 
 def _build_country_outputs_in_place(
@@ -284,7 +191,6 @@ def _build_country_outputs_in_place(
     repository: str = "",
     branch: str = "main",
     generated_at: datetime | None = None,
-    xray_binary: str | Path | None = None,
 ) -> dict[str, Any]:
     """Build one Xray JSON array and metadata/report sidecars in a staging directory."""
     cfg = _load_config(config_path)
@@ -294,13 +200,22 @@ def _build_country_outputs_in_place(
     if not bool(xcfg.get("enabled", True)):
         raise ValueError("Xray JSON array output must be enabled")
     burst_cfg = xcfg.get("burst_observatory", {}) or {}
-    socks_port = int(xcfg.get("inbound_socks_port", 10808))
-    if xray_binary is not None and not Path(xray_binary).is_file():
-        raise FileNotFoundError(f"Xray pre-validation binary not found: {xray_binary}")
-
     raw = json.loads(input_path.read_text(encoding="utf-8-sig"))
     if not isinstance(raw, list):
         raise ValueError("parsed_proxies.json must contain a list")
+    source_profiles_path = input_path.with_name("source_profiles.json")
+    source_profile_records = (
+        json.loads(source_profiles_path.read_text(encoding="utf-8-sig"))
+        if source_profiles_path.exists()
+        else []
+    )
+    if not isinstance(source_profile_records, list):
+        raise ValueError("source_profiles.json must contain a list")
+    preserved_source_profiles: list[dict[str, Any]] = []
+    for profile_record in source_profile_records:
+        if not isinstance(profile_record, dict) or not isinstance(profile_record.get("profile"), dict):
+            raise ValueError("source_profiles.json contains an invalid profile record")
+        preserved_source_profiles.append(copy.deepcopy(profile_record["profile"]))
 
     location_cfg = cfg.get("location", {}) or {}
     db_path_raw = str(location_cfg.get("database_path", "output/dbip-country-lite.mmdb"))
@@ -311,81 +226,107 @@ def _build_country_outputs_in_place(
 
     resolved: dict[str, Country] = {}
     grouped: dict[str, list[dict[str, Any]]] = defaultdict(list)
-    rejected_reasons: Counter[str] = Counter()
-    tunnel_validated_input_records = 0
-    core_bypassed_input_records = 0
     conversion_failures = 0
-    xray_validation_failures = 0
+    xray_omitted_protocols: dict[str, int] = {}
 
     try:
-        for obj in raw:
+        for index, obj in enumerate(raw, start=1):
             if not isinstance(obj, dict):
-                rejected_reasons["invalid_record"] += 1
-                continue
-            status = str(obj.get("check_status") or "")
-            core_bypassed = (
-                status == "not_checked_core_bypassed"
-                and obj.get("core_validation_required") is False
-            )
-            if not status.startswith("proxy_ok") and not core_bypassed:
-                rejected_reasons["not_tunnel_validated"] += 1
-                continue
-            if core_bypassed:
-                core_bypassed_input_records += 1
-            else:
-                tunnel_validated_input_records += 1
+                raise ValueError(f"Input record {index} is not an object; refusing to publish a partial subscription")
             uri = str(obj.get("uri") or "").strip()
-            if not uri:
-                rejected_reasons["missing_uri"] += 1
+            source_outbound = obj.get("xray_outbound")
+            if obj.get("passthrough_xray_profile"):
+                if not preserved_source_profiles:
+                    raise ValueError(
+                        "parsed record belongs to a source Xray profile, but source_profiles.json is missing"
+                    )
                 continue
-            country = _get_country(obj, resolver)
-            if country is None:
-                rejected_reasons["country_unknown"] += 1
-                continue
-            code = country.code.upper()
-            resolved[code] = country
+
             try:
-                outbound = uri_to_xray_outbound(uri)
-                if not isinstance(outbound, dict) or not outbound.get("protocol"):
+                if isinstance(source_outbound, dict):
+                    outbound_items = expand_xray_outbound_to_flat(source_outbound)
+                else:
+                    if not uri:
+                        raise ValueError("input record has no share URI or raw Xray outbound")
+                    outbound_items = [uri_to_xray_outbound(uri)]
+                if not outbound_items:
                     raise ValueError("xray_adapter_returned_no_outbound")
-                _reject_unsafe_plain_ip_outbound(outbound)
+            except ValueError as exc:
+                reason_text = str(exc)
+                if reason_text.startswith("xray_protocol_unsupported:"):
+                    protocol = str(obj.get("scheme") or uri.partition(":")[0] or "unknown").lower()
+                    xray_omitted_protocols[protocol] = xray_omitted_protocols.get(protocol, 0) + 1
+                    continue
+                conversion_failures += 1
+                reason = f"{type(exc).__name__}: {reason_text[:180]}"
+                raise ValueError(
+                    f"Input record {index} cannot be represented as an Xray outbound ({reason}); "
+                    "the previous subscription remains untouched."
+                ) from exc
             except Exception as exc:
                 conversion_failures += 1
-                reason = str(exc).split(":", 1)[0]
-                rejected_reasons["xray_conversion:" + reason] += 1
-                continue
-            if xray_binary is not None:
-                compatible, diagnostic = _xray_prevalidate_outbound(
-                    outbound, xray_binary, burst_cfg, socks_port
+                reason = f"{type(exc).__name__}: {str(exc)[:180]}"
+                raise ValueError(
+                    f"Input record {index} cannot be represented as an Xray outbound ({reason}); "
+                    "the previous subscription remains untouched."
+                ) from exc
+
+            for outbound_index, outbound in enumerate(outbound_items, start=1):
+                if not isinstance(outbound, dict) or not outbound.get("protocol"):
+                    conversion_failures += 1
+                    raise ValueError(
+                        f"Input record {index}, endpoint {outbound_index} did not produce a valid Xray outbound; "
+                        "previous subscription remains untouched."
+                    )
+
+                # URI-origin records already carry the exact input URI. Only raw
+                # Xray JSON needs a derived URI for country-label resolution.
+                output_uri = (
+                    _xray_outbound_to_uri(outbound)
+                    if isinstance(source_outbound, dict)
+                    else uri
                 )
-                if not compatible:
-                    xray_validation_failures += 1
-                    rejected_reasons[
-                        "xray_core_rejected_node:" + _xray_rejection_code(diagnostic)
-                    ] += 1
-                    continue
-            grouped[code].append({"uri": uri, "xray": outbound, "country": code, "core_bypassed": core_bypassed})
+                if not output_uri:
+                    conversion_failures += 1
+                    raise ValueError(
+                        f"Input record {index}, endpoint {outbound_index} cannot be represented for indexing; "
+                        "previous subscription remains untouched."
+                    )
+
+                country_record = dict(obj)
+                country_record["uri"] = output_uri
+                country = _get_country(country_record, resolver)
+                if country is None:
+                    # Country is presentation metadata, not a reason to discard a node.
+                    country = Country("EU", "Europe", "fallback_unknown")
+                code = country.code.upper()
+                resolved[code] = country
+
+                grouped[code].append({
+                    "uri": output_uri,
+                    "xray": copy.deepcopy(outbound),
+                    "country": code,
+                    "core_bypassed": True,
+                    "preserve_source_fields": isinstance(source_outbound, dict),
+                })
     finally:
         resolver.close()
 
-    minimum_total = max(1, int(jcfg.get("minimum_total_configs", 5)))
-    minimum_country = max(1, int(jcfg.get("minimum_country_configs", 1)))
-    for code, items in list(grouped.items()):
-        if len(items) < minimum_country:
-            rejected_reasons["country_below_minimum"] += len(items)
-            del grouped[code]
-            resolved.pop(code, None)
-
-    usable_total = sum(len(items) for items in grouped.values())
-    if usable_total < minimum_total:
+    if grouped:
+        profiles, country_profile_rows = _build_profiles(grouped, resolved, jcfg)
+    elif preserved_source_profiles:
+        profiles, country_profile_rows = [], []
+    else:
         raise ValueError(
-            f"Safety stop: only {usable_total} Xray-compatible, Core-approved or explicitly Core-bypassed nodes; "
-            f"minimum is {minimum_total}. Xray-core rejected {xray_validation_failures} node(s). "
-            f"Rejection counts: {dict(rejected_reasons.most_common())}. "
-            "Existing published files were not touched."
+            "No Xray-compatible configurations or complete source Xray profiles were extracted; "
+            "previous files were not touched."
         )
 
-    profiles, country_profile_rows = _build_profiles(grouped, resolved, jcfg)
+    generated_profile_count = len(profiles)
+    preserved_source_profile_indices = list(
+        range(generated_profile_count + 1, generated_profile_count + len(preserved_source_profiles) + 1)
+    )
+    profiles.extend(preserved_source_profiles)
     country_summaries = [
         {
             "code": row["code"],
@@ -425,10 +366,11 @@ def _build_country_outputs_in_place(
     raw_url = f"https://raw.githubusercontent.com/{repository}/{branch or 'main'}/{subscription_name}" if repository else subscription_name
     total_nodes = sum(row["node_count"] for row in country_profile_rows)
     burst_cfg = xcfg.get("burst_observatory", {}) or {}
+    auto_profile_included = bool(xcfg.get("include_auto_profile", True)) and bool(country_profile_rows) and generated_profile_count > len(country_profile_rows)
     balancing = {
         "engine": "Xray-core",
         "per_country": "burstObservatory+leastPing",
-        "global_auto_profile": bool(xcfg.get("include_auto_profile", True)),
+        "global_auto_profile": auto_profile_included,
         "connectivity": str(burst_cfg.get("connectivity", "https://browser.yandex.ru/generate_204")),
         "destination": str(burst_cfg.get("destination", "https://www.google.com")),
         "interval": str(burst_cfg.get("interval", "15s")),
@@ -441,7 +383,7 @@ def _build_country_outputs_in_place(
         "metadata": {
             "title": str(jcfg.get("title", "AeryxVPN")),
             "project": "AeryxVPN",
-            "description": "Happ-совместимая JSON-подписка. Политика проверки AeryxVPN Core задаётся отдельно для каждого источника; все узлы проходят преобразование и проверку совместимости с форматом Xray.",
+            "description": "Happ-совместимая JSON-подписка. Все поддерживаемые источники объединяются без туннельной проверки; совместимость итоговых Happ-профилей проверяется официальным Xray-core.",
             "format": "happ-xray-json-array",
             "subscription_file": subscription_name,
             "subscription_url": raw_url,
@@ -454,22 +396,29 @@ def _build_country_outputs_in_place(
             "country_count": len(country_summaries),
             "country_profile_count": len(country_profile_rows),
             "validated_config_count": total_nodes,
-            "aeryx_core_validated_input_count": tunnel_validated_input_records,
-            "aeryx_core_bypassed_input_count": core_bypassed_input_records,
-            "core_validation_policy": "per_source",
+            "xray_omitted_config_count": sum(xray_omitted_protocols.values()),
+            "xray_omitted_protocol_counts": dict(sorted(xray_omitted_protocols.items())),
+            "aeryx_core_validated_input_count": 0,
+            "aeryx_core_bypassed_input_count": total_nodes,
+            "core_validation_policy": "disabled",
             "profile_count": len(profiles),
-            "auto_profile_included": bool(xcfg.get("include_auto_profile", True)) and len(profiles) > len(country_profile_rows),
+            "auto_profile_included": auto_profile_included,
             "auto_profile_name": str(xcfg.get("auto_profile_name", "🇪🇺 Автовыбор")),
+            "preserved_source_profile_count": len(preserved_source_profiles),
+            "preserved_source_profile_indices": preserved_source_profile_indices,
             "balancing": balancing,
             "profile_sha256": profile_hash,
             "countries": country_summaries,
             "country_profiles": country_profile_rows,
-            "core_bypassed_nodes_first": True,
+            "core_bypassed_nodes_first": False,
             "profile_template_revision": "1.5.2",
             "note": (
                 "Metadata sidecar only. Import AeryxVPN.json; it is a JSON array of complete Xray profiles, one profile per country, plus optional global Auto. "
-                + ("Every candidate outbound was prevalidated with official Xray-core before grouping. " if xray_binary is not None else "Nodes passed source-pipeline checks and Xray JSON conversion; core prevalidation was not requested. ")
-                + "The shared profile shell follows config/xray-profile-template.json. IP-check domains are blocked; push-service domains are routed directly; Roblox and Telegram use the least-ping balancer; Russian suffixes and the expanded Russian service whitelist are routed directly; all remaining TCP/UDP traffic uses the least-ping balancer. Routing is self-contained and does not require external GeoSite/GeoIP files."
+                "Every Xray-compatible configuration is converted without tunnel, TCP, or DNS checks. "
+                "Protocols unavailable in Xray are counted separately here and remain in the Mihomo YAML output when supported by Mihomo. "
+                "The full output profiles are checked with the official Xray-core binary in the publishing workflow before files are published. "
+                "Generated country profiles use config/xray-profile-template.json. Complete source Xray profiles are appended without rewriting their fields, inbounds, DNS or routing. "
+                "JSON serialization normalizes whitespace, but the parsed profile objects are retained. Routing is self-contained for generated profiles and does not require external GeoSite/GeoIP files."
             ),
         },
     }
@@ -478,24 +427,30 @@ def _build_country_outputs_in_place(
         "status": "built",
         "generated_at": updated_at,
         "input_records": len(raw),
-        "tunnel_validated_input_records": tunnel_validated_input_records,
-        "core_bypassed_input_records": core_bypassed_input_records,
+        "network_validation_enabled": False,
+        "core_tunnel_validation_enabled": False,
         "published_config_count": total_nodes,
         "country_count": len(country_summaries),
         "country_profile_count": len(country_profile_rows),
         "profile_count": len(profiles),
+        "preserved_source_profile_count": len(preserved_source_profiles),
+        "preserved_source_profile_indices": preserved_source_profile_indices,
         "countries": country_summaries,
         "country_profiles": country_profile_rows,
-        "core_bypassed_nodes_first": True,
-        "rejected_counts": dict(rejected_reasons.most_common()),
+        "core_bypassed_nodes_first": False,
         "conversion_failures": conversion_failures,
-        "xray_validation_enabled": xray_binary is not None,
-        "xray_validation_applies_to_core_bypassed_nodes": xray_binary is not None,
-        "xray_validation_failures": xray_validation_failures,
+        "xray_omitted_config_count": sum(xray_omitted_protocols.values()),
+        "xray_omitted_protocol_counts": dict(sorted(xray_omitted_protocols.items())),
+        "xray_validation_required_after_build": True,
         "files_written": [subscription_name, metadata_name, "build-report.json"],
         "subscription_sha256": profile_hash,
         "balancing": balancing,
-        "note": "No raw proxy URIs, credentials, or rejected URI list are written to this report.",
+        "note": (
+            "All Xray-compatible records were converted; no deduplication or network reachability checks were performed. "
+            "Non-Xray protocols are counted in xray_omitted_protocol_counts and are retained in the separate Mihomo YAML when supported. "
+            "Complete source Xray profiles are appended without changing their parsed fields, DNS, inbounds or routing. "
+            "The publishing workflow validates the complete profile array with official Xray-core."
+        ),
     }
     _write_json(outdir / "build-report.json", report)
     return report
@@ -523,7 +478,6 @@ def build_country_outputs(
         report = _build_country_outputs_in_place(
             input_path=input_path, output_dir=staging, config_path=config_path,
             repository=repository, branch=branch, generated_at=generated_at,
-            xray_binary=xray_binary,
         )
         if backup.exists():
             shutil.rmtree(backup) if backup.is_dir() else backup.unlink()
@@ -552,17 +506,15 @@ def main() -> int:
     parser.add_argument("--output", type=Path, default=DEFAULT_OUTPUT)
     parser.add_argument("--repository", default="", help="GitHub owner/repo for raw subscription URL metadata")
     parser.add_argument("--branch", default="main")
-    parser.add_argument("--xray", default=None, help="official Xray-core binary; prevalidates each node before publishing")
     args = parser.parse_args()
     try:
         report = build_country_outputs(
             args.input, args.output, args.config, args.repository, args.branch,
-            xray_binary=args.xray,
         )
     except Exception as exc:
         print(json.dumps({"status": "safety_stop", "error_type": type(exc).__name__, "message": str(exc)}, ensure_ascii=False), flush=True)
         return 2
-    print(json.dumps({k: report[k] for k in ("status", "published_config_count", "country_count", "profile_count", "countries", "rejected_counts", "files_written")}, ensure_ascii=False, indent=2), flush=True)
+    print(json.dumps({k: report[k] for k in ("status", "published_config_count", "country_count", "profile_count", "countries", "conversion_failures", "files_written")}, ensure_ascii=False, indent=2), flush=True)
     return 0
 
 

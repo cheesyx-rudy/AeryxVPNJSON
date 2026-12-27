@@ -1,8 +1,6 @@
 pipeline:
   name: AeryxJSON-Parser
   max_runtime_seconds: 360
-  min_output_configs: 5
-  min_output_ratio: 0.02
 
 fetch:
   workers: 12
@@ -18,32 +16,16 @@ fetch:
   # Retry HTTP 403 responses from hub.mos.ru through documented public GitLab file API routes.
   moshub_compatibility_fallback: true
   happ_profile:
-    user_agent: Happ/3.23.0
+    user_agent: Happ/4.11.2/Android/17839452147361875676
     device_os: Android
-    device_model: AeryxJSON-Parser
-    os_version: "14"
-    locale: ru_RU
+    device_model: Samsung SM-S948B
+    os_version: "16"
+    locale: ru
     # Optional, sent as X-Xray-Core only when set; leave empty unless the source requires it.
     xray_core_version: ""
 
 check:
-  mode: proxy
-  workers: 12
-  max_concurrent_core_probes: 12
-  per_node_timeout_seconds: 20
-  # One exact end-to-end HTTP response through the native tunnel is sufficient.
-  # Core still performs the persistent-session GET/Keep-Alive probe; a second provider
-  # is useful telemetry, not a publication requirement. No successful HTTP response = reject.
-  minimum_successful_probes: 1
-  require_independent_probe_domains: false
-  retry_single_success: true
-  stability_samples: 1
-  test_urls:
-    - https://www.gstatic.com/generate_204
-    - https://cp.cloudflare.com/generate_204
-    - http://www.msftconnecttest.com/connecttest.txt
-    - https://api.ipify.org
-    - https://checkip.amazonaws.com
+  mode: none  # legacy CLI setting; no network or tunnel checks are performed
 
 # This project emits native client JSON configs and does not embed Happ's text/URI routing profile.
 routing:
@@ -96,15 +78,12 @@ json_subscription:
       interval: 15s
       sampling: 4
       timeout: 2s
-  minimum_total_configs: 5
-  minimum_country_configs: 1
   output:
     subscription_file: AeryxVPN.json
     metadata_file: AeryxVPN.metadata.json
 
 mihomo_subscription:
   enabled: true
-  minimum_total_configs: 5
   output:
     subscription_file: AeryxVPN.yaml
   config:

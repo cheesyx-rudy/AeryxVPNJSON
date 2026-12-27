@@ -49,7 +49,7 @@ class UnifiedJSONBuilderTests(unittest.TestCase):
             node("DE", "Germany", 3, scheme="hysteria2"),
             node("US", "United States", 4),
             node("US", "United States", 5),
-            node("DE", "Germany", 1, status="tcp_open"),  # must never be published
+            node("DE", "Germany", 1, status="tcp_open"),  # duplicate occurrence must be preserved
         ]
         input_file.write_text(json.dumps(records, ensure_ascii=False), encoding="utf-8")
         cfg_path = root / "settings.yaml"
@@ -66,16 +66,16 @@ class UnifiedJSONBuilderTests(unittest.TestCase):
         )
         return out, report
 
-    def test_workflow_prevalidates_each_node_with_installed_xray_before_build(self):
+    def test_workflow_validates_complete_happ_profiles_after_build(self):
         workflow = Path(__file__).resolve().parents[1] / ".github" / "workflows" / "update-json.yml"
         text = workflow.read_text(encoding="utf-8")
-        self.assertIn("--xray tools/xray", text)
+        self.assertIn("Validate every Happ profile with Xray-core", text)
 
     def test_emits_one_happ_json_array_and_metadata_sidecar(self):
         with tempfile.TemporaryDirectory() as td:
             out, report = self._build(Path(td))
             self.assertEqual(report["status"], "built")
-            self.assertEqual(report["published_config_count"], 5)
+            self.assertEqual(report["published_config_count"], 6)
             self.assertEqual(report["country_count"], 2)
             self.assertEqual(report["profile_count"], 3)  # Germany, USA, global Auto
             self.assertTrue((out / "AeryxVPN.json").is_file())
@@ -93,10 +93,21 @@ class UnifiedJSONBuilderTests(unittest.TestCase):
             self.assertFalse((out / "xray").exists())
             metadata = json.loads((out / "AeryxVPN.metadata.json").read_text(encoding="utf-8"))["metadata"]
             self.assertEqual(metadata["format"], "happ-xray-json-array")
-            self.assertEqual(metadata["validated_config_count"], 5)
+            self.assertEqual(metadata["validated_config_count"], 6)
             self.assertEqual(metadata["country_count"], 2)
             self.assertEqual(metadata["profile_count"], 3)
             self.assertEqual(metadata["profile_template_revision"], "1.5.2")
+            self.assertEqual(metadata["core_validation_policy"], "disabled")
+            self.assertEqual(metadata["aeryx_core_validated_input_count"], 0)
+            self.assertEqual(metadata["aeryx_core_bypassed_input_count"], 6)
+            self.assertFalse(metadata["core_bypassed_nodes_first"])
+            self.assertTrue(all(
+                row["core_validation_policy"] == "disabled"
+                and row["core_validated_node_count"] == 0
+                and row["core_bypassed_node_count"] == row["node_count"]
+                and row["core_bypassed_nodes_first"] is False
+                for row in metadata["country_profiles"]
+            ))
             self.assertIn("does not require external GeoSite/GeoIP files", metadata["note"])
             self.assertEqual(metadata["generated_at"], "2026-10-27T12:00:00Z")
             self.assertIn("https://raw.githubusercontent.com/cheesyx-rudy/aeryx-json-parser/main/AeryxVPN.json", metadata["subscription_url"])
@@ -107,7 +118,7 @@ class UnifiedJSONBuilderTests(unittest.TestCase):
             out, _ = self._build(Path(td))
             result = validate_structure(out / "AeryxVPN.json", out / "AeryxVPN.metadata.json", out / "build-report.json")
             self.assertEqual(result["countries"], 2)
-            self.assertEqual(result["validated_nodes"], 5)
+            self.assertEqual(result["validated_nodes"], 6)
             self.assertEqual(result["auto_profile_count"], 1)
             self.assertEqual(len(result["profiles"]), 3)
 
@@ -184,32 +195,134 @@ class UnifiedJSONBuilderTests(unittest.TestCase):
                 tags = [item["tag"] for item in profile["outbounds"]]
                 self.assertEqual(len(tags), len(set(tags)))
 
-    def test_only_tunnel_validated_and_xray_convertible_nodes_are_published(self):
-        with tempfile.TemporaryDirectory() as td:
-            out, _ = self._build(Path(td))
-            profiles = json.loads((out / "AeryxVPN.json").read_text(encoding="utf-8"))
-            country_profiles = [p for p in profiles if p["remarks"] != "🇪🇺 Автовыбор"]
-            node_count = 0
-            for profile in country_profiles:
-                node_count += sum(item["protocol"] not in {"freedom", "blackhole"} for item in profile["outbounds"])
-            self.assertEqual(node_count, 5)
-            report = json.loads((out / "build-report.json").read_text(encoding="utf-8"))
-            self.assertEqual(report["rejected_counts"]["not_tunnel_validated"], 1)
-
-    def test_core_bypassed_nodes_are_first_inside_existing_country_profiles(self):
+    def test_source_xray_outbound_is_preserved_in_happ_profile(self):
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
             source, config = self._fixture(root)
             records = json.loads(source.read_text(encoding="utf-8"))
-            bypassed = node("DE", "Germany", 1)
-            bypassed["uri"] = bypassed["uri"].replace(
+            original = {
+                "protocol": "vless",
+                "tag": "original-source-tag",
+                "settings": {
+                    "vnext": [
+                        {
+                            "address": "one.example.org",
+                            "port": 443,
+                            "users": [
+                                {"id": UUIDS[0], "encryption": "none", "flow": "xtls-rprx-vision"},
+                                {"id": UUIDS[1], "encryption": "none"},
+                            ],
+                        },
+                        {
+                            "address": "two.example.org",
+                            "port": 8443,
+                            "users": [{"id": UUIDS[2], "encryption": "none"}],
+                        },
+                    ]
+                },
+                "streamSettings": {
+                    "network": "xhttp",
+                    "security": "reality",
+                    "realitySettings": {
+                        "serverName": "front.example.org",
+                        "publicKey": "source-public-key",
+                        "shortId": "1234",
+                        "spiderX": "/edge",
+                    },
+                    "xhttpSettings": {
+                        "path": "/upload",
+                        "mode": "stream-one",
+                        "extra": {"noSSEHeader": True, "scMaxEachPostBytes": "100000"},
+                    },
+                },
+                "sourceSpecificField": {"keep": ["every", "value"]},
+            }
+            records[0]["xray_outbound"] = original
+            source.write_text(json.dumps(records, ensure_ascii=False), encoding="utf-8")
+
+            out = root / "publish"
+            report = build_country_outputs(source, out, config, "owner/repo", "main")
+            profiles = json.loads((out / "AeryxVPN.json").read_text(encoding="utf-8"))
+            country_profile = next(profile for profile in profiles if profile["remarks"] == "🇩🇪 Германия")
+            outbounds = [item for item in country_profile["outbounds"] if item.get("protocol") == "vless"]
+            self.assertEqual(len(outbounds), 5)
+            expanded_source_outbounds = outbounds[:3]
+            self.assertEqual(
+                [item["tag"] for item in expanded_source_outbounds],
+                ["proxy-1", "proxy-2", "proxy-3"],
+            )
+            self.assertEqual(
+                [(item["settings"]["address"], item["settings"]["port"], item["settings"]["id"]) for item in expanded_source_outbounds],
+                [
+                    ("one.example.org", 443, UUIDS[0]),
+                    ("one.example.org", 443, UUIDS[1]),
+                    ("two.example.org", 8443, UUIDS[2]),
+                ],
+            )
+            for outbound in expanded_source_outbounds:
+                self.assertEqual(outbound["streamSettings"], original["streamSettings"])
+                self.assertEqual(outbound["streamSettings"]["realitySettings"], original["streamSettings"]["realitySettings"])
+                self.assertEqual(outbound["streamSettings"]["xhttpSettings"], original["streamSettings"]["xhttpSettings"])
+                self.assertEqual(outbound["sourceSpecificField"], original["sourceSpecificField"])
+            self.assertEqual(report["published_config_count"], 8)
+
+    def test_all_parsed_occurrences_are_kept_without_network_validation(self):
+        with tempfile.TemporaryDirectory() as td:
+            out, report = self._build(Path(td))
+            profiles = json.loads((out / "AeryxVPN.json").read_text(encoding="utf-8"))
+            country_profiles = [p for p in profiles if p["remarks"] != "🇪🇺 Автовыбор"]
+            node_count = sum(
+                item["protocol"] not in {"freedom", "blackhole"}
+                for profile in country_profiles
+                for item in profile["outbounds"]
+            )
+            self.assertEqual(node_count, 6)
+            self.assertFalse(report["network_validation_enabled"])
+            self.assertFalse(report["core_tunnel_validation_enabled"])
+
+    def test_legacy_core_statuses_do_not_filter_any_input_record(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            source, config = self._fixture(root)
+            records = json.loads(source.read_text(encoding="utf-8"))
+            # A second status variant for the same URI is still a separate occurrence.
+            records.append(dict(records[0], check_status="not_checked_core_bypassed", core_validation_required=False))
+            source.write_text(json.dumps(records, ensure_ascii=False), encoding="utf-8")
+
+            out = root / "publish"
+            report = build_country_outputs(
+                source, out, config, "cheesyx-rudy/AeryxVPNJSON", "main",
+            )
+            self.assertEqual(report["published_config_count"], 7)
+            self.assertEqual(report["country_count"], 2)
+            self.assertEqual(report["country_profile_count"], 2)
+            self.assertEqual(report["profile_count"], 3)
+            profiles = json.loads((out / "AeryxVPN.json").read_text(encoding="utf-8"))
+            country_total = sum(
+                sum(item.get("protocol") not in {"freedom", "blackhole"} for item in profile["outbounds"])
+                for profile in profiles if profile["remarks"] != "🇪🇺 Автовыбор"
+            )
+            self.assertEqual(country_total, 7)
+            from tools.validate_outputs import validate_structure
+            result = validate_structure(
+                out / "AeryxVPN.json",
+                out / "AeryxVPN.metadata.json",
+                out / "build-report.json",
+            )
+            self.assertEqual(result["validated_nodes"], 7)
+
+    def test_all_nodes_are_kept_regardless_of_legacy_check_status(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            source, config = self._fixture(root)
+            records = json.loads(source.read_text(encoding="utf-8"))
+            appended = node("DE", "Germany", 1, status="not_checked_core_bypassed")
+            appended["uri"] = appended["uri"].replace(
                 "de1.example.org", "de6.example.org"
             ).replace(UUIDS[0], "66666666-6666-4666-8666-666666666666")
-            bypassed["host"] = "de6.example.org"
-            bypassed["name"] = "🇩🇪 Germany • AeryxVPN"
-            bypassed["check_status"] = "not_checked_core_bypassed"
-            bypassed["core_validation_required"] = False
-            records.append(bypassed)
+            appended["host"] = "de6.example.org"
+            appended["name"] = "🇩🇪 Germany • AeryxVPN"
+            records.append(appended)
             source.write_text(json.dumps(records, ensure_ascii=False), encoding="utf-8")
 
             out = root / "publish"
@@ -217,9 +330,10 @@ class UnifiedJSONBuilderTests(unittest.TestCase):
                 source, out, config, "cheesyx-rudy/AeryxVPNJSON", "main",
             )
 
-            self.assertEqual(report["published_config_count"], 6)
-            self.assertEqual(report["tunnel_validated_input_records"], 5)
-            self.assertEqual(report["core_bypassed_input_records"], 1)
+            self.assertEqual(report["published_config_count"], 7)
+            self.assertEqual(report["input_records"], 7)
+            self.assertFalse(report["network_validation_enabled"])
+            self.assertFalse(report["core_tunnel_validation_enabled"])
             self.assertEqual(report["country_count"], 2)
             self.assertEqual(report["country_profile_count"], 2)
             self.assertEqual(report["profile_count"], 3)
@@ -235,15 +349,17 @@ class UnifiedJSONBuilderTests(unittest.TestCase):
                     if item.get("protocol") not in {"freedom", "blackhole"}
                 ]
 
-            germany_nodes = proxy_nodes(profiles[1])
-            auto_nodes = proxy_nodes(profiles[0])
-            self.assertEqual(len(germany_nodes), 4)
-            self.assertEqual(germany_nodes[0]["settings"]["vnext"][0]["address"], "de6.example.org")
-            self.assertEqual(len(auto_nodes), 6)
-            self.assertEqual(auto_nodes[0]["settings"]["vnext"][0]["address"], "de6.example.org")
+            auto = next(profile for profile in profiles if profile["remarks"] == "🇪🇺 Автовыбор")
+            germany = next(profile for profile in profiles if profile["remarks"] == "🇩🇪 Германия")
+            germany_nodes = proxy_nodes(germany)
+            auto_nodes = proxy_nodes(auto)
+            self.assertEqual(len(germany_nodes), 5)
+            self.assertEqual(len(auto_nodes), 7)
+            self.assertEqual(germany_nodes[-1]["settings"]["address"], "de6.example.org")
+            self.assertEqual(auto_nodes[4]["settings"]["address"], "de6.example.org")
             self.assertEqual(
                 [item["tag"] for item in germany_nodes],
-                [f"proxy-{index}" for index in range(1, 5)],
+                [f"proxy-{index}" for index in range(1, 6)],
             )
 
             from tools.validate_outputs import validate_structure
@@ -254,7 +370,7 @@ class UnifiedJSONBuilderTests(unittest.TestCase):
             )
             self.assertEqual(result["countries"], 2)
             self.assertEqual(result["country_profiles"], 2)
-            self.assertEqual(result["validated_nodes"], 6)
+            self.assertEqual(result["validated_nodes"], 7)
 
     def test_converter_builds_reality_and_ws_using_xray_fields(self):
         uri = (
@@ -264,13 +380,13 @@ class UnifiedJSONBuilderTests(unittest.TestCase):
         )
         out = uri_to_xray_outbound(uri)
         self.assertEqual(out["protocol"], "vless")
-        self.assertEqual(out["settings"]["vnext"][0]["users"][0]["encryption"], "none")
+        self.assertEqual(out["settings"]["encryption"], "none")
         stream = out["streamSettings"]
         self.assertEqual(stream["security"], "reality")
         self.assertEqual(stream["realitySettings"]["publicKey"], "PUBKEY")
         self.assertEqual(stream["realitySettings"]["spiderX"], "/")
         self.assertEqual(stream["network"], "ws")
-        self.assertEqual(stream["wsSettings"]["headers"]["Host"], "www.example.com")
+        self.assertEqual(stream["wsSettings"]["host"], "www.example.com")
 
     def test_converter_builds_grpc_shadowsocks_and_hysteria2(self):
         trojan = uri_to_xray_outbound("trojan://secret@de.example.org:443?sni=de.example.org&type=grpc&serviceName=svc#x")
@@ -279,7 +395,7 @@ class UnifiedJSONBuilderTests(unittest.TestCase):
         ss_uri = "ss://" + base64.urlsafe_b64encode(b"aes-256-gcm:secret").decode().rstrip("=") + "@de.example.org:8388#x"
         ss = uri_to_xray_outbound(ss_uri)
         self.assertEqual(ss["protocol"], "shadowsocks")
-        self.assertEqual(ss["settings"]["servers"][0]["method"], "aes-256-gcm")
+        self.assertEqual(ss["settings"]["method"], "aes-256-gcm")
         hy2 = uri_to_xray_outbound("hy2://secret@de.example.org:443?sni=de.example.org&obfs=salamander&obfs-password=mask#x")
         self.assertEqual(hy2["protocol"], "hysteria")
         self.assertEqual(hy2["settings"]["version"], 2)
@@ -394,15 +510,13 @@ class UnifiedJSONBuilderTests(unittest.TestCase):
         self.assertEqual(uri_to_xray_outbound(uri2)["streamSettings"]["security"], "reality")
 
     def test_xhttp_validator_config_keeps_extra(self):
-        from aeryx_json_parser.checks import build_xray_config
-
         extra = quote(json.dumps({"noSSEHeader": True, "xmux": {"maxConnections": "2-3"}}, separators=(",", ":")), safe="")
         uri = (
             "vless://11111111-1111-4111-8111-111111111111@de.example.org:443"
             "?security=tls&type=xhttp&path=%2Fup&host=cdn.example.org&mode=stream-up&extra=" + extra + "#x"
         )
-        cfg = build_xray_config(uri, 20000)
-        xhttp = cfg["outbounds"][0]["streamSettings"]["xhttpSettings"]
+        cfg = uri_to_xray_outbound(uri)
+        xhttp = cfg["streamSettings"]["xhttpSettings"]
         self.assertEqual(xhttp["mode"], "stream-up")
         self.assertEqual(xhttp["extra"], {"noSSEHeader": True, "xmux": {"maxConnections": "2-3"}})
 
@@ -417,11 +531,11 @@ class UnifiedJSONBuilderTests(unittest.TestCase):
         self.assertEqual(vmess["protocol"], "vmess")
         self.assertEqual(vmess["streamSettings"]["network"], "ws")
         self.assertEqual(vmess["streamSettings"]["wsSettings"]["path"], "/socket")
-        self.assertEqual(vmess["streamSettings"]["wsSettings"]["headers"]["Host"], "cdn.example.org")
+        self.assertEqual(vmess["streamSettings"]["wsSettings"]["host"], "cdn.example.org")
 
         socks = uri_to_xray_outbound("socks://user:pass@de.example.org:1080#Germany")
         self.assertEqual(socks["protocol"], "socks")
-        self.assertEqual(socks["settings"]["servers"][0]["users"][0], {"user": "user", "pass": "pass"})
+        self.assertEqual({k: socks["settings"][k] for k in ("user", "pass")}, {"user": "user", "pass": "pass"})
 
         upgrade = uri_to_xray_outbound("vless://11111111-1111-4111-8111-111111111111@de.example.org:443?security=tls&type=httpupgrade&host=cdn.example.org&path=%2Fconnect&sni=de.example.org#Germany")
         self.assertEqual(upgrade["streamSettings"]["network"], "httpupgrade")
@@ -446,58 +560,35 @@ class UnifiedJSONBuilderTests(unittest.TestCase):
         self.assertEqual(tls["pinnedPeerCertSha256"], pin)
         self.assertEqual(tls["verifyPeerCertByName"], "de.example.org")
 
-    def test_vless_public_ip_without_tls_or_reality_is_rejected_before_publish(self):
-        uri = "vless://11111111-1111-4111-8111-111111111111@8.8.8.8:443?encryption=none&type=tcp#Public IP without TLS"
-        with self.assertRaisesRegex(ValueError, "xray_public_ip_requires_tls_or_reality"):
-            uri_to_xray_outbound(uri)
+    def test_hysteria2_maps_to_native_xray_hysteria_outbound(self):
+        uri = (
+            "hysteria2://secret@hy2.example.org:443?sni=front.example.org"
+            "&obfs=salamander&obfs-password=mask-secret&mport=20000-50000&mportHopInt=15-30#hy2"
+        )
+        outbound = uri_to_xray_outbound(uri)
 
-    def test_actual_outbound_guard_rejects_plain_public_ip(self):
-        outbound = {
-            "protocol": "vless",
-            "settings": {"vnext": [{"address": "8.8.8.8", "port": 443, "users": []}]},
-            "streamSettings": {"network": "tcp"},
-        }
-        with self.assertRaisesRegex(ValueError, "xray_public_ip_requires_tls_or_reality"):
-            json_builder._reject_unsafe_plain_ip_outbound(outbound)
+        self.assertEqual(outbound["protocol"], "hysteria")
+        self.assertEqual(outbound["settings"]["version"], 2)
+        self.assertEqual(outbound["settings"]["address"], "hy2.example.org")
+        self.assertEqual(outbound["settings"]["port"], 443)
+        self.assertEqual(outbound["streamSettings"]["network"], "hysteria")
+        self.assertEqual(outbound["streamSettings"]["method"], "hysteria")
+        self.assertEqual(outbound["streamSettings"]["hysteriaSettings"]["version"], 2)
+        masks = outbound["streamSettings"]["finalmask"]["udp"]
+        self.assertEqual(masks[0]["type"], "salamander")
+        self.assertEqual(masks[0]["settings"]["password"], "mask-secret")
+        self.assertEqual(masks[1]["type"], "udphop")
+        self.assertEqual(masks[1]["settings"], {
+            "mode": "intervalremote",
+            "interval": "15-30",
+            "remotePorts": "20000-50000",
+        })
 
-    def test_xray_prevalidation_filters_invalid_node_before_country_and_auto_profiles(self):
-        with tempfile.TemporaryDirectory() as td:
-            root = Path(td)
-            source, config = self._fixture(root)
-            # A deliberate node rejection leaves four nodes, so lower the fixture's
-            # safety floor from five to four for this targeted test.
-            config_text = config.read_text(encoding="utf-8")
-            config.write_text(config_text.replace("minimum_total_configs: 5", "minimum_total_configs: 4"), encoding="utf-8")
-            fake_binary = root / "xray"
-            fake_binary.write_text("fake executable placeholder", encoding="utf-8")
-            # The first two Germany nodes pass; the Hysteria2 node fails due to a
-            # synthetic Xray config error; the two USA nodes pass.
-            responses = [
-                __import__("subprocess").CompletedProcess(["xray"], 0, "Configuration OK", ""),
-                __import__("subprocess").CompletedProcess(["xray"], 0, "Configuration OK", ""),
-                __import__("subprocess").CompletedProcess(
-                    ["xray"], 23,
-                    "Failed to start: invalid hysteria settings", 
-                    "[Warning] WebSocket transport is deprecated",
-                ),
-                __import__("subprocess").CompletedProcess(["xray"], 0, "Configuration OK", ""),
-                __import__("subprocess").CompletedProcess(["xray"], 0, "Configuration OK", ""),
-            ]
-            with patch("aeryx_json_parser.json_builder.subprocess.run", side_effect=responses) as mocked:
-                report = build_country_outputs(
-                    source, root / "publish", config,
-                    "cheesyx-rudy/aeryx-json-parser", "main",
-                    datetime(2026, 10, 27, 12, 0, tzinfo=timezone.utc),
-                    xray_binary=fake_binary,
-                )
-            self.assertEqual(mocked.call_count, 5)
-            self.assertTrue(report["xray_validation_enabled"])
-            self.assertEqual(report["xray_validation_failures"], 1)
-            self.assertEqual(report["published_config_count"], 4)
-            self.assertEqual(report["rejected_counts"]["xray_core_rejected_node:invalid_config"], 1)
-            profiles = json.loads((root / "publish" / "AeryxVPN.json").read_text(encoding="utf-8"))
-            self.assertEqual(profiles[0]["remarks"], "🇪🇺 Автовыбор")
-            self.assertEqual(sum(len([o for o in p["outbounds"] if o.get("protocol") not in {"freedom", "blackhole"}]) for p in profiles if p["remarks"] != "🇪🇺 Автовыбор"), 4)
+    def test_public_ip_without_tls_is_converted_without_pre_filtering(self):
+        uri = "vless://11111111-1111-4111-8111-111111111111@8.8.8.8:443?encryption=none&type=tcp#Plain IP"
+        outbound = uri_to_xray_outbound(uri)
+        self.assertEqual(outbound["protocol"], "vless")
+        self.assertEqual(outbound["settings"]["address"], "8.8.8.8")
 
     def test_unsupported_xray_protocols_are_rejected_instead_of_published_broken(self):
         for uri in [
@@ -529,7 +620,7 @@ class UnifiedJSONBuilderTests(unittest.TestCase):
             previous = out / "AeryxVPN.json"
             previous.write_text('[{"existing":true}]', encoding="utf-8")
             config = Path(__file__).resolve().parents[1] / "config" / "settings.yaml"
-            with self.assertRaisesRegex(ValueError, "Safety stop"):
+            with self.assertRaisesRegex(ValueError, "No Xray-compatible configurations"):
                 build_country_outputs(input_file, out, config)
             self.assertEqual(previous.read_text(encoding="utf-8"), '[{"existing":true}]')
 
@@ -574,6 +665,85 @@ def test_exact_duplicate_uri_occurrences_are_kept_in_happ_json(tmp_path):
         "main",
         datetime(2026, 10, 27, 12, 0, tzinfo=timezone.utc),
     )
-    assert report["published_config_count"] == 6
+    assert report["published_config_count"] == 7
     metadata = json.loads((out / "AeryxVPN.metadata.json").read_text(encoding="utf-8"))
-    assert metadata["metadata"]["validated_config_count"] == 6
+    assert metadata["metadata"]["validated_config_count"] == 7
+
+
+
+def test_complete_source_profile_is_appended_without_rewriting_outer_fields(tmp_path):
+    case = UnifiedJSONBuilderTests()
+    source, config = case._fixture(tmp_path)
+    records = json.loads(source.read_text(encoding="utf-8"))
+    records[0]["passthrough_xray_profile"] = True
+    source.write_text(json.dumps(records, ensure_ascii=False), encoding="utf-8")
+    profile = {
+        "remarks": "Untouched source profile",
+        "meta": {"source": "fixture"},
+        "inbounds": [{"tag": "source-in", "protocol": "socks", "listen": "127.0.0.1", "port": 1080}],
+        "outbounds": [{"tag": "source-proxy", "protocol": "freedom", "settings": {}}],
+        "routing": {"domainStrategy": "AsIs", "rules": [{"type": "field", "domain": ["domain:keep.example"]}]},
+        "dns": {"servers": ["9.9.9.9"]},
+        "unknownOuterField": {"nested": [1, {"keep": True}]},
+    }
+    (tmp_path / "source_profiles.json").write_text(
+        json.dumps([{"source_index": 1, "profile_index": 1, "profile": profile}], ensure_ascii=False),
+        encoding="utf-8",
+    )
+
+    out = tmp_path / "publish"
+    report = build_country_outputs(source, out, config, "owner/repo", "main")
+    profiles = json.loads((out / "AeryxVPN.json").read_text(encoding="utf-8"))
+    assert profiles[-1] == profile
+    assert report["preserved_source_profile_count"] == 1
+    metadata = json.loads((out / "AeryxVPN.metadata.json").read_text(encoding="utf-8"))["metadata"]
+    assert metadata["preserved_source_profile_indices"] == [len(profiles)]
+    from tools.validate_outputs import validate_structure
+    result = validate_structure(
+        out / "AeryxVPN.json",
+        out / "AeryxVPN.metadata.json",
+        out / "build-report.json",
+    )
+    assert len(result["profiles"]) == len(profiles)
+    assert result["profile_names"][-1] == "Untouched source profile"
+
+
+def test_xray_unsupported_nodes_are_counted_without_blocking_compatible_json(tmp_path):
+    case = UnifiedJSONBuilderTests()
+    source, config = case._fixture(tmp_path)
+    records = json.loads(source.read_text(encoding="utf-8"))
+    records.extend([
+        {
+            "uri": "tuic://11111111-1111-4111-8111-111111111111:secret@tuic.example.org:443?sni=example.org",
+            "scheme": "tuic",
+            "host": "tuic.example.org",
+            "port": 443,
+            "name": "TUIC",
+        },
+        {
+            "uri": "anytls://secret@anytls.example.org:443?sni=example.org",
+            "scheme": "anytls",
+            "host": "anytls.example.org",
+            "port": 443,
+            "name": "AnyTLS",
+        },
+        {
+            "uri": "hysteria://secret@hy.example.org:443?sni=example.org",
+            "scheme": "hysteria",
+            "host": "hy.example.org",
+            "port": 443,
+            "name": "Hysteria v1",
+        },
+    ])
+    source.write_text(json.dumps(records, ensure_ascii=False), encoding="utf-8")
+    out = tmp_path / "publish"
+    report = build_country_outputs(source, out, config, "owner/repo", "main")
+    assert report["xray_omitted_config_count"] == 3
+    assert report["xray_omitted_protocol_counts"] == {
+        "anytls": 1,
+        "hysteria": 1,
+        "tuic": 1,
+    }
+    metadata = json.loads((out / "AeryxVPN.metadata.json").read_text(encoding="utf-8"))["metadata"]
+    assert metadata["xray_omitted_config_count"] == 3
+    assert metadata["validated_config_count"] == 6

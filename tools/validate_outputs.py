@@ -64,18 +64,42 @@ def validate_structure(subscription_path: Path, metadata_path: Path, report_path
     if int(meta.get("profile_count", -1)) != len(profiles):
         raise ValueError("metadata profile_count does not match JSON array length")
 
-    remarks = [str(profile.get("remarks") or "") for profile in profiles if isinstance(profile, dict)]
-    if len(remarks) != len(profiles) or any(not name for name in remarks):
-        raise ValueError("every array item must be an object with a non-empty remarks field")
+    raw_preserved_indices = meta.get("preserved_source_profile_indices", [])
+    if not isinstance(raw_preserved_indices, list):
+        raise ValueError("metadata preserved_source_profile_indices must be a list")
+    try:
+        preserved_profile_indices = {int(value) for value in raw_preserved_indices}
+    except (TypeError, ValueError) as exc:
+        raise ValueError("metadata preserved source profile indices must be integers") from exc
+    if (
+        len(preserved_profile_indices) != len(raw_preserved_indices)
+        or any(index < 1 or index > len(profiles) for index in preserved_profile_indices)
+    ):
+        raise ValueError("metadata preserved source profile indices are duplicated or out of range")
+    if int(meta.get("preserved_source_profile_count", len(preserved_profile_indices))) != len(preserved_profile_indices):
+        raise ValueError("metadata preserved_source_profile_count does not match preserved indices")
+    generated_profiles = [
+        profile for index, profile in enumerate(profiles, start=1)
+        if index not in preserved_profile_indices
+    ]
+    remarks = [
+        str(profile.get("remarks") or "")
+        for profile in generated_profiles
+        if isinstance(profile, dict)
+    ]
+    if len(remarks) != len(generated_profiles) or any(not name for name in remarks):
+        raise ValueError("every generated array item must be an object with a non-empty remarks field")
     if len(remarks) != len(set(remarks)):
-        raise ValueError("profile remarks must be unique")
+        raise ValueError("generated profile remarks must be unique")
 
     country_rows = meta.get("countries")
     country_profile_rows = meta.get("country_profiles", country_rows)
-    if not isinstance(country_rows, list) or not country_rows:
-        raise ValueError("metadata must contain country rows")
-    if not isinstance(country_profile_rows, list) or not country_profile_rows:
-        raise ValueError("metadata must contain country profile rows")
+    if not isinstance(country_rows, list) or not isinstance(country_profile_rows, list):
+        raise ValueError("metadata country rows must be lists")
+    if not country_rows and not preserved_profile_indices:
+        raise ValueError("metadata must contain country rows unless source profiles are preserved")
+    if not country_profile_rows and not preserved_profile_indices:
+        raise ValueError("metadata must contain country profile rows unless source profiles are preserved")
     country_codes = {
         str(row.get("code") or "")
         for row in country_rows
@@ -88,6 +112,7 @@ def validate_structure(subscription_path: Path, metadata_path: Path, report_path
     if int(meta.get("country_profile_count", len(country_profile_rows))) != len(country_profile_rows):
         raise ValueError("metadata country_profile_count does not match country profile rows")
 
+    core_validation_disabled = str(meta.get("core_validation_policy") or "") == "disabled"
     row_by_name: dict[str, dict[str, Any]] = {}
     for row in country_profile_rows:
         if not isinstance(row, dict):
@@ -99,15 +124,25 @@ def validate_structure(subscription_path: Path, metadata_path: Path, report_path
             raise ValueError("country profile names in metadata are missing or duplicated")
         if code not in country_codes:
             raise ValueError(f"{profile_name}: country profile references an unknown country")
-        if policy not in {"bypassed", "validated", "mixed"}:
-            raise ValueError(f"{profile_name}: unknown Core-validation policy")
         bypassed_count = int(row.get("core_bypassed_node_count", 0))
         validated_count = int(row.get("core_validated_node_count", 0))
         if bypassed_count + validated_count != int(row.get("node_count", -1)):
-            raise ValueError(f"{profile_name}: Core policy node counts do not match node_count")
-        expected_policy = "mixed" if bypassed_count and validated_count else "bypassed" if bypassed_count else "validated"
-        if policy != expected_policy or row.get("core_bypassed_nodes_first") is not True:
-            raise ValueError(f"{profile_name}: Core-bypassed nodes must be ordered first inside the country profile")
+            raise ValueError(f"{profile_name}: legacy Core metadata counts do not match node_count")
+        if core_validation_disabled:
+            if (
+                policy != "disabled"
+                or validated_count != 0
+                or bypassed_count != int(row.get("node_count", -1))
+                or row.get("core_validation_required") is not False
+                or row.get("core_bypassed_nodes_first") is not False
+            ):
+                raise ValueError(f"{profile_name}: disabled Core metadata is inconsistent")
+        else:
+            if policy not in {"bypassed", "validated", "mixed"}:
+                raise ValueError(f"{profile_name}: unknown legacy Core-validation policy")
+            expected_policy = "mixed" if bypassed_count and validated_count else "bypassed" if bypassed_count else "validated"
+            if policy != expected_policy or row.get("core_bypassed_nodes_first") is not True:
+                raise ValueError(f"{profile_name}: legacy Core-bypassed node ordering is inconsistent")
         row_by_name[profile_name] = row
 
     country_profile_names = set(row_by_name)
@@ -123,9 +158,36 @@ def validate_structure(subscription_path: Path, metadata_path: Path, report_path
     country_total = 0
     profile_totals_by_code: dict[str, int] = {code: 0 for code in country_codes}
     core_profiles: list[dict[str, Any]] = []
-    for profile in profiles:
+    core_profile_names: list[str] = []
+    for profile_index, profile in enumerate(profiles, start=1):
         if not isinstance(profile, dict):
             raise ValueError("each JSON array item must be an object")
+        if profile_index in preserved_profile_indices:
+            if not isinstance(profile.get("inbounds"), list) or not isinstance(profile.get("outbounds"), list):
+                raise ValueError(
+                    f"preserved source profile #{profile_index} is missing Xray inbounds/outbounds arrays"
+                )
+            xray_cfg = copy.deepcopy(profile)
+            legacy_tls_fields = _find_removed_allow_insecure(xray_cfg)
+            if legacy_tls_fields:
+                raise ValueError(
+                    f"preserved source profile #{profile_index}: current Xray-core rejects legacy allowInsecure=true; "
+                    + ", ".join(legacy_tls_fields[:5])
+                )
+            xray_cfg.pop("remarks", None)
+            xray_cfg.pop("meta", None)
+            custom_geo_references = _find_unavailable_custom_geodata(xray_cfg)
+            if custom_geo_references:
+                raise ValueError(
+                    f"preserved source profile #{profile_index} references unavailable custom geo data: "
+                    + ", ".join(custom_geo_references[:5])
+                )
+            core_profiles.append(xray_cfg)
+            core_profile_names.append(
+                str(profile.get("remarks") or profile.get("name") or f"Source profile {profile_index}")
+            )
+            continue
+
         name = str(profile.get("remarks") or "(unnamed)")
         # The supplied working examples use meta: null; the visible title is remarks.
         if "meta" not in profile:
@@ -155,6 +217,40 @@ def validate_structure(subscription_path: Path, metadata_path: Path, report_path
         concrete = [item for item in outbounds if item.get("protocol") not in SPECIAL_PROTOCOLS]
         if not concrete or any(item.get("protocol") not in SUPPORTED_PROXY_PROTOCOLS for item in concrete):
             raise ValueError(f"{name}: unsupported or empty proxy outbound found")
+        for item in concrete:
+            protocol = str(item.get("protocol") or "")
+            settings = item.get("settings")
+            if not isinstance(settings, dict):
+                raise ValueError(f"{name}: {protocol} outbound has no settings object")
+            if protocol in {"vless", "vmess"}:
+                if any(key in settings for key in ("vnext", "servers")):
+                    raise ValueError(f"{name}: {protocol} outbound still uses the removed nested settings schema")
+                required = ("address", "port", "id")
+            elif protocol in {"trojan", "shadowsocks", "socks", "http"}:
+                if "servers" in settings:
+                    raise ValueError(f"{name}: {protocol} outbound still uses the removed servers array")
+                required = ("address", "port")
+            elif protocol == "hysteria":
+                required = ("address", "port")
+                if int(settings.get("version") or 0) != 2:
+                    raise ValueError(f"{name}: only Xray Hysteria version 2 is supported")
+                stream = item.get("streamSettings") or {}
+                hysteria = stream.get("hysteriaSettings") or {}
+                if str(stream.get("security") or "").lower() != "tls":
+                    raise ValueError(f"{name}: Xray Hysteria 2 requires TLS")
+                if int(hysteria.get("version") or 0) != 2:
+                    raise ValueError(f"{name}: Xray Hysteria stream version must be 2")
+            else:
+                required = ("address", "port")
+            missing = [key for key in required if settings.get(key) in (None, "")]
+            if missing:
+                raise ValueError(f"{name}: {protocol} flat settings missing {', '.join(missing)}")
+            stream = item.get("streamSettings") or {}
+            if str(stream.get("network") or "").lower() == "ws":
+                ws = stream.get("wsSettings") or {}
+                headers = ws.get("headers") or {}
+                if any(str(key).lower() == "host" for key in headers):
+                    raise ValueError(f"{name}: WebSocket host must use wsSettings.host in current Xray")
         if "direct" not in by_tag or by_tag["direct"].get("protocol") != "freedom":
             raise ValueError(f"{name}: direct freedom outbound is missing")
         if "block" not in by_tag or by_tag["block"].get("protocol") != "blackhole":
@@ -225,6 +321,7 @@ def validate_structure(subscription_path: Path, metadata_path: Path, report_path
         # Validate the actual published profile. Only Happ presentation fields
         # (`remarks` and `meta`) are removed; no routing or DNS matcher is rewritten.
         core_profiles.append(xray_cfg)
+        core_profile_names.append(name)
 
     for row in country_rows:
         code = str(row["code"])
@@ -246,16 +343,19 @@ def validate_structure(subscription_path: Path, metadata_path: Path, report_path
         auto_proxy_nodes = [item for item in auto_profile["outbounds"] if item.get("protocol") not in SPECIAL_PROTOCOLS]
         bypassed_total = sum(int(row.get("core_bypassed_node_count", 0)) for row in country_profile_rows)
         if int(meta.get("aeryx_core_bypassed_input_count", -1)) < bypassed_total:
-            raise ValueError("metadata Core-bypassed count is lower than published bypassed nodes")
-        if meta.get("core_bypassed_nodes_first") is not True:
-            raise ValueError("metadata must declare Core-bypassed-first node ordering")
+            raise ValueError("metadata legacy Core-bypass count is lower than published nodes")
+        if core_validation_disabled:
+            if meta.get("core_bypassed_nodes_first") is not False:
+                raise ValueError("disabled Core metadata must not claim bypassed-first ordering")
+        elif meta.get("core_bypassed_nodes_first") is not True:
+            raise ValueError("legacy metadata must declare Core-bypassed-first node ordering")
     actual_hash = hashlib.sha256(subscription_path.read_bytes()).hexdigest()
     if actual_hash != meta.get("profile_sha256"):
         raise ValueError("metadata profile SHA-256 does not match subscription")
 
     return {
         "profiles": core_profiles,
-        "profile_names": remarks,
+        "profile_names": core_profile_names,
         "countries": len(country_rows),
         "country_profiles": len(country_profile_rows),
         "validated_nodes": country_total,

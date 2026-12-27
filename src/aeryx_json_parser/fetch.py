@@ -1,5 +1,5 @@
 from __future__ import annotations
-import os, re, time, threading, mimetypes, hashlib, base64, json
+import os, re, time, threading, mimetypes, base64, json
 from urllib.parse import urlsplit, urlunsplit, parse_qsl, urlencode, quote, unquote
 from typing import Any
 from pathlib import Path
@@ -38,8 +38,8 @@ def has_supported_payload(content: str) -> bool:
         except Exception:
             pass
         try:
-            links, _ = extract_structured_nodes(layer)
-            if links:
+            links, _, xray_outbounds = extract_structured_nodes(layer)
+            if links or xray_outbounds:
                 return True
         except Exception:
             pass
@@ -129,13 +129,16 @@ def _happ_headers(url: str, existing: dict[str, Any], settings: dict[str, Any]) 
     """
     headers = dict(existing)
     profile = settings.get("happ_profile", {}) or {}
-    _safe_set_header(headers, "User-Agent", str(profile.get("user_agent", "Happ/3.23.0")))
-    _safe_set_header(headers, "Accept", str(profile.get("accept", "text/plain, application/json, */*")))
+    source_header_names = {str(k).lower() for k in existing}
+    if "user-agent" not in source_header_names:
+        _safe_set_header(headers, "User-Agent", str(profile.get("user_agent", "Happ/4.11.2/Android/17839452147361875676")))
+    if "accept" not in source_header_names:
+        _safe_set_header(headers, "Accept", str(profile.get("accept", "text/plain, application/json, */*")))
     defaults = {
         "X-Device-OS": str(profile.get("device_os", "Android")),
-        "X-Device-Model": str(profile.get("device_model", "AeryxJSON-Parser")),
-        "X-Ver-OS": str(profile.get("os_version", "14")),
-        "X-Device-Locale": str(profile.get("locale", "ru_RU")),
+        "X-Device-Model": str(profile.get("device_model", "Samsung SM-S948B")),
+        "X-Ver-OS": str(profile.get("os_version", "16")),
+        "X-Device-Locale": str(profile.get("locale", "ru")),
     }
     configured_hwid = os.environ.get("HAPP_HWID", "").strip()
     source_header_names = {str(k).lower() for k in existing}
@@ -328,43 +331,32 @@ class Fetcher:
         return self._local.session
 
     def fetch(self, source: dict[str, Any], deadline: float | None = None) -> FetchResult:
-        """Fetch normally, then try documented Mos.Hub routes or a Happ client profile when applicable."""
-        initial = self._fetch_once(source, deadline)
-        initial = self._fetch_moshub_fallback(source, initial, deadline)
-        if not bool(self.settings.get("client_compatibility_fallback", True)):
-            return initial
+        """Fetch every source with the configured Happ/Android request identity.
+
+        Source-specific headers take precedence over the shared profile, while
+        HAPP_HWID is added only when explicitly configured as an environment secret.
+        """
         raw_url = str(source.get("url") or "").strip()
         try:
             url = str(resolve_env(raw_url)).strip() if raw_url else ""
         except Exception:
-            return initial
-        if not url or not _needs_happ_compatibility(url, initial):
-            return initial
-        if deadline is not None and time.monotonic() >= deadline:
-            initial.compatibility_note = "Happ-compatible retry skipped: runtime deadline reached."
-            return initial
+            return self._fetch_once(source, deadline)
 
         original_headers = source.get("headers") or {}
         if not isinstance(original_headers, dict):
             original_headers = {}
+
         compatible_source = dict(source)
-        compatible_source["headers"] = _happ_headers(url, original_headers, self.settings)
-        compatible = self._fetch_once(compatible_source, deadline)
-        compatible.client_profile = "happ-compat"
-        used_hwid = any(str(k).lower() == "x-hwid" for k in compatible_source["headers"])
-        compatible.compatibility_note = (
-            "Retried with a Happ-compatible request profile because the endpoint returned a client-only page "
-            "or no parseable proxy data. "
-            + ("An explicitly configured device ID was sent." if used_hwid else "No HWID was fabricated or sent; set HAPP_HWID only if this is an authorized device ID and the panel requires it.")
+        compatible_source["headers"] = _happ_headers(
+            url,
+            original_headers,
+            self.settings,
         )
-        if not has_supported_payload(compatible.content):
-            # Keep the final response for diagnostics, but make the failed adapter attempt explicit.
-            failure = f"HTTP {compatible.status_code}" if compatible.status_code else (compatible.error or "no response")
-            compatible.error = (
-                f"Happ-compatible retry returned no recognized proxy data ({failure}); "
-                "the source may require its registered device ID or a different documented client profile."
-            )
-        return compatible
+
+        result = self._fetch_once(compatible_source, deadline)
+        result.client_profile = "happ-android"
+        result = self._fetch_moshub_fallback(compatible_source, result, deadline)
+        return result
 
     def _fetch_moshub_fallback(
         self,

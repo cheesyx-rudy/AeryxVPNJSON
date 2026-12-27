@@ -1,6 +1,6 @@
 # AeryxVPN Subscriptions
 
-Automatically generated AeryxVPN subscriptions: a Happ-compatible Xray JSON array and a Mihomo / Clash Meta YAML profile for FlClash.
+Automatically generated AeryxVPN subscriptions: a Happ-compatible Xray JSON array of profiles and a Mihomo / Clash Meta YAML profile for FlClash.
 
 [English](README.md) · [Русский](README_RU.md)
 
@@ -10,46 +10,50 @@ Automatically generated AeryxVPN subscriptions: a Happ-compatible Xray JSON arra
 - **Metadata:** [AeryxVPN.metadata.json](https://raw.githubusercontent.com/cheesyx-rudy/AeryxVPNJSON/main/AeryxVPN.metadata.json)
 - **Mihomo / Clash YAML (FlClash):** [AeryxVPN.yaml](https://raw.githubusercontent.com/cheesyx-rudy/AeryxVPNJSON/main/AeryxVPN.yaml)
 
-The JSON subscription is intended for clients that support Happ-compatible Xray JSON arrays. The YAML subscription is a complete Mihomo / Clash Meta profile for FlClash and compatible clients. It includes a manual selection group and an automatic URL-test group. Both formats are built from the same parsed and filtered nodes; each source has an explicit AeryxVPN Core validation policy.
+The JSON subscription is a Happ-compatible array of Xray profiles. It contains a global Auto profile and separate country profiles. The YAML output is a Mihomo / Clash Meta configuration for FlClash, with both manual selection and automatic URL-test groups.
 
 ## JSON subscription features
 
 - Separate profiles grouped by country.
-- An automatic profile for selecting a node based on measured latency.
+- A global Auto profile that selects nodes using Xray.
 - Client-side Xray balancing using `burstObservatory` and `leastPing`.
-- Subscription metadata with the generation time and current output statistics.
+- Metadata with generation time and current output statistics.
 
-The number of available nodes changes as the subscription is regenerated. The GitHub workflow rebuilds both formats on each successful parser run. In FlClash, add the YAML raw URL as a remote profile and configure the automatic update interval in the client; the YAML file itself does not set the client refresh schedule. Actual connectivity and performance depend on the network, the destination service, and the client being used.
+GitHub Actions builds both formats when the parser run succeeds. In FlClash, add the YAML raw URL as a remote profile and configure the refresh interval in the app; the YAML file itself does not set a refresh schedule.
 
-## Processing and validation
+## Processing and compatibility
 
-The automated pipeline collects configured sources, extracts supported proxy entries, applies shared filtering and duplicate reduction, and builds the JSON and Mihomo YAML subscriptions. Sources in the “check with Core” section are tunnel-validated through the private **AeryxVPN Core 2.0.0**. Sources in the “do not check with Core” section skip only that Core validation and remain eligible for publication.
+The parser collects configured sources. Main input formats are VLESS share URIs, Xray JSON and Happ/Xray JSON arrays. Convertible sing-box, Clash/Mihomo and SIP008 formats are also supported. Supported raw Xray proxy outbounds retain their fields, including additional nested parameters. Multiple servers and users contained in one Xray outbound are expanded into separate entries. Every extracted occurrence is preserved, including exact duplicates.
 
-The Happ JSON profiles are additionally checked with the official Xray-core binary, and the complete YAML profile is checked separately with the official Mihomo binary before publication. These checks cover output compatibility and syntax; they do not replace AeryxVPN Core tunnel validation for sources assigned to that section.
+Complete source Xray profiles containing `inbounds`, `outbounds` and `routing` are carried into the Happ JSON array with their original profile fields, DNS, inbounds and routing intact. JSON whitespace is normalized during serialization, but profile values and object structure are retained. Standalone Xray proxy-outbounds are grouped into Aeryx country/Auto profiles. Legacy standalone Xray `settings.vnext` and `settings.servers` outbounds are migrated to the current flat schema; WebSocket `headers.Host` is moved to `wsSettings.host`. Complete source profiles are not rewritten to hide incompatibilities: if current Xray rejects one, publication stops and the previous subscriptions remain unchanged.
 
-Publication has safety thresholds. When the run does not produce enough acceptable candidates or validation requirements are not met, the workflow keeps the previously published subscription instead of replacing it with an incomplete result.
+Hysteria2 share URIs support Salamander obfuscation, `mport` and `mportHopInt`. Port hopping is emitted using the current Xray `udphop` UDP mask and mapped to Mihomo's native `ports` and `hop-interval` fields.
 
-The workflow can be started by the connected automation through `repository_dispatch`. It also supports manual runs in GitHub Actions and runs triggered by changes to `sources.enc`.
+The Happ subscription uses Xray's outbound format. Hysteria v1, TUIC, AnyTLS and SSR cannot be represented as native Xray outbounds, so those URI entries are counted in `xray_omitted_protocol_counts` and omitted only from Happ JSON. They remain in the FlClash/Mihomo YAML when its adapter supports them. A release still requires at least one Xray-compatible node or a complete source Xray profile; otherwise the paired publication is stopped and the previous files remain unchanged.
+
+The parser performs no DNS, TCP, proxy-connectivity or tunnel-availability tests. It does not filter configurations by reachability, IP address or country. Country is used only as a display/grouping label; when it cannot be resolved, the node is placed in the Europe group.
+
+Before publication, the complete Happ profile array is checked with the official Xray-core binary using `run -test`. The complete YAML configuration is checked separately with the official Mihomo binary. These checks verify configuration syntax and compatibility, but **do not connect to servers or establish that a node is online**. If conversion fails or the final configuration does not pass validation, the workflow does not publish a partial result and retains the previous file.
+
+The parser no longer depends on the private AeryxVPN-Core repository.
+
+The connected `repository_dispatch` trigger, manual GitHub Actions runs and the hourly Cloudflare trigger are preserved.
 
 ## Source data
 
 The source list is maintained as `sources.txt` in a separate private repository. The publishing workflow encrypts it, and this repository stores only `sources.enc`; GitHub Actions decrypts the file for each parser run.
 
-The decrypted list uses two headings:
+Each line contains one URL. Optional request headers can follow the URL after a `|` separator:
 
 ```text
-#Проверять через ядро
-https://example.com/subscription-a
-
-#Не проверять через ядро
-https://example.com/subscription-b
+https://example.com/subscription | Authorization: Bearer ${SUB_TOKEN} | X-Client: Android
 ```
 
-The second section skips AeryxVPN Core tunnel validation but still passes through parsing, DNS/IP-CIDR filtering, and output-format compatibility checks. Legacy flat lists without headings keep the previous default: all sources use Core validation. A source must not appear in both sections.
+Legacy comment lines `#Проверять через ядро` and `#Не проверять через ядро` are still accepted as comments; they no longer enable or disable any checks.
 
-The decryption key and other credentials must not be committed to the repository.
+The decryption key, HWID and other credentials must be stored as GitHub Secrets, not in the public repository. `HAPP_HWID` is sent only when explicitly configured as a secret or provided for an individual source.
 
-The parser's full production workflow depends on the separate private AeryxVPN Core repository and its read-only Actions credential. A public clone of this repository alone is therefore not a self-contained copy of the production environment.
+The Cloudflare panel, D1 database, GitHub backup branch, subscription mirrors and the separate AeryxMIX project are outside this parser and are not changed by its build.
 
 ## Repository contents
 

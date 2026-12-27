@@ -1,7 +1,7 @@
 import base64
 import json
 
-from aeryx_core.routing import refresh_happ_routing
+from aeryx_json_parser.routing import refresh_happ_routing
 
 
 def test_happ_routing_profile_is_updated_and_deeplink_written(tmp_path) -> None:

@@ -48,91 +48,8 @@ jobs:
           cache: pip
           cache-dependency-path: pyproject.toml
 
-      - name: Require read-only Core access token
-        env:
-          CORE_TOKEN: ${{ secrets.AERYX_CORE_READ_TOKEN }}
-        shell: bash
-        run: |
-          if [[ -z "${CORE_TOKEN:-}" ]]; then
-            echo '::error::Configure AERYX_CORE_READ_TOKEN with read-only access to AeryxVPN-Core.'
-            exit 1
-          fi
-
-      - name: Checkout pinned AeryxVPN Core
-        uses: actions/checkout@v7
-        with:
-          repository: cheesyx-rudy/AeryxVPN-Core
-          ref: f0a570e0b400e66c5266be1ceee8e218d8639d37
-          token: ${{ secrets.AERYX_CORE_READ_TOKEN }}
-          path: .aeryx-core
-          persist-credentials: false
-
-      - name: Verify Core source checkout
-        shell: bash
-        run: |
-          set -euo pipefail
-          grep -Fq 'version = "2.0.0"' .aeryx-core/pyproject.toml
-          test -f .aeryx-core/src/aeryx_core/validation/core_validators.py
-          test -f .aeryx-core/src/aeryx_core/cores/mihomo.py
-
-      - name: Build and install pinned Core wheel
-        shell: bash
-        run: |
-          set -euo pipefail
-          wheel_dir="$RUNNER_TEMP/aeryx-core-wheel"
-          mkdir -p "$wheel_dir"
-          python -m pip wheel --no-deps --wheel-dir "$wheel_dir" ./.aeryx-core
-          wheel="$(find "$wheel_dir" -maxdepth 1 -name 'aeryxvpn_core-2.0.0-*.whl' -print -quit)"
-          test -n "$wheel"
-          python -m pip install --no-cache-dir --force-reinstall "$wheel"
-
       - name: Install parser and test dependencies
         run: python -m pip install --disable-pip-version-check -e '.[dev]'
-
-      - name: Verify installed Core API
-        shell: bash
-        run: |
-          set -euo pipefail
-          env -u PYTHONPATH python -I - <<'PY'
-          from importlib import metadata
-          import aeryx_core
-          from aeryx_core import (
-              MihomoConfigBuilder,
-              MihomoProtocolValidator,
-              ShareURIAdapter,
-              create_validation_engine,
-          )
-
-          assert metadata.version("aeryxvpn-core") == "2.0.0"
-          assert aeryx_core.__version__ == "2.0.0"
-          assert ShareURIAdapter and callable(create_validation_engine)
-          assert MihomoConfigBuilder and MihomoProtocolValidator
-          print("AeryxVPN Core 2.0.0: OK")
-          PY
-
-      - name: Verify parser runtime resolves AeryxVPN Core 2.0.0
-        shell: bash
-        run: |
-          set -euo pipefail
-          python - <<'PY'
-          from importlib import metadata
-          from pathlib import Path
-          import aeryx_core
-          import aeryx_json_parser.core_validation as adapter
-
-          expected = "2.0.0"
-          actual = metadata.version("aeryxvpn-core")
-          if actual != expected or aeryx_core.__version__ != expected:
-              raise SystemExit(
-                  f"Expected Core {expected}; distribution={actual}, module={aeryx_core.__version__}"
-              )
-          module_path = Path(aeryx_core.__file__).resolve()
-          if ".aeryx-core" in module_path.parts:
-              raise SystemExit(f"Parser unexpectedly imports a source checkout instead of the installed wheel: {module_path}")
-          print(f"Parser Core version: {actual}")
-          print(f"Parser Core module: {module_path}")
-          print(f"Parser adapter: {Path(adapter.__file__).resolve()}")
-          PY
 
       - name: Run offline tests
         run: python -m pytest -q -ra
@@ -164,11 +81,10 @@ jobs:
         if: steps.source_check.outputs.has_sources == 'true'
         run: python tools/download_geoip.py --output output/dbip-country-lite.mmdb
 
-      - name: Install verified Xray, sing-box, and Mihomo cores
+      - name: Install official Xray and Mihomo syntax-check binaries
         if: steps.source_check.outputs.has_sources == 'true'
         env:
           GITHUB_TOKEN: ${{ github.token }}
-          AERYX_XRAY_VERSION: v26.11.9
         run: python tools/install_cores.py --platform linux --arch amd64
 
       - name: Validate generated Mihomo YAML with the official binary
@@ -177,13 +93,15 @@ jobs:
         run: |
           set -euo pipefail
           python - <<'PY'
-          import base64
           import subprocess
           import tempfile
           from pathlib import Path
 
           import yaml
-          from aeryx_core import MihomoConfigBuilder, ShareURIAdapter
+          from aeryx_json_parser.share_uri import (
+              build_singbox_outbound,
+              singbox_outbound_to_mihomo,
+          )
 
           public_key = "B6N8vBQgk8i3VdwbEOhstCY3StFqqFPtC9_AsrhtHHw"
           samples = [
@@ -202,14 +120,38 @@ jobs:
               ),
           ]
 
-          builder = MihomoConfigBuilder()
           for index, uri in enumerate(samples, start=1):
-              candidate = ShareURIAdapter().parse(uri)[0]
-              config = builder.build(candidate, 23000 + index)
+              outbound = build_singbox_outbound(uri)
+              proxy = singbox_outbound_to_mihomo(outbound)
+              proxy["name"] = f"Aeryx smoke {index}"
+              proxy_name = proxy["name"]
+              document = {
+                  "mixed-port": 7890,
+                  "allow-lan": False,
+                  "bind-address": "127.0.0.1",
+                  "mode": "rule",
+                  "log-level": "warning",
+                  "proxies": [proxy],
+                  "proxy-groups": [
+                      {
+                          "name": "AUTO",
+                          "type": "url-test",
+                          "url": "https://www.gstatic.com/generate_204",
+                          "interval": 300,
+                          "proxies": [proxy_name],
+                      },
+                      {
+                          "name": "SELECT",
+                          "type": "select",
+                          "proxies": ["AUTO", proxy_name, "DIRECT"],
+                      },
+                  ],
+                  "rules": ["MATCH,SELECT"],
+              }
               with tempfile.TemporaryDirectory(prefix="mihomo-config-smoke-") as data_dir:
                   config_path = Path(data_dir) / "config.yaml"
                   config_path.write_text(
-                      yaml.safe_dump(config, allow_unicode=True, sort_keys=False),
+                      yaml.safe_dump(document, allow_unicode=True, sort_keys=False),
                       encoding="utf-8",
                   )
                   result = subprocess.run(
@@ -233,9 +175,9 @@ jobs:
                       )
           print("Mihomo accepted generated VLESS-Reality, Hysteria2 and Trojan configs.")
           PY
-      - name: Fetch, parse and tunnel-check source configs
+      - name: Fetch and parse sources without connectivity checks
         if: steps.source_check.outputs.has_sources == 'true'
-        run: python -m aeryx_json_parser --check proxy --max-runtime 360
+        run: python -m aeryx_json_parser --check none --max-runtime 360
 
       - name: Build Happ JSON array
         if: steps.source_check.outputs.has_sources == 'true'
@@ -248,38 +190,22 @@ jobs:
           --output output/publish
           --repository "$GITHUB_REPOSITORY"
           --branch main
-          --xray tools/xray
 
       - name: Build FlClash Mihomo YAML subscription
         if: steps.source_check.outputs.has_sources == 'true'
-        shell: bash
-        run: |
-          set -euo pipefail
-          if python -m aeryx_json_parser.mihomo_builder \
-            --input output/engine/parsed_proxies.json \
-            --output output/publish/AeryxVPN.yaml; then
-            echo "FlClash Mihomo YAML generated."
-          else
-            echo "::warning::Mihomo YAML was not regenerated; the previously published YAML will be kept."
-            rm -f output/publish/AeryxVPN.yaml output/publish/mihomo-build-report.json
-          fi
+        run: >-
+          python -m aeryx_json_parser.mihomo_builder
+          --input output/engine/parsed_proxies.json
+          --output output/publish/AeryxVPN.yaml
 
       - name: Validate FlClash YAML with official Mihomo
         if: steps.source_check.outputs.has_sources == 'true'
-        shell: bash
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/aeryx-mihomo-config"
-          if [[ -s output/publish/AeryxVPN.yaml ]]; then
-            if tools/mihomo -t -f output/publish/AeryxVPN.yaml -d "$RUNNER_TEMP/aeryx-mihomo-config"; then
-              echo "Official Mihomo accepted AeryxVPN.yaml."
-            else
-              echo "::warning::Official Mihomo rejected the generated YAML; the previously published YAML will be kept."
-              rm -f output/publish/AeryxVPN.yaml output/publish/mihomo-build-report.json
-            fi
-          else
-            echo "No new YAML file was generated; existing published YAML is unchanged."
-          fi
+          test -s output/publish/AeryxVPN.yaml
+          tools/mihomo -t -f output/publish/AeryxVPN.yaml -d "$RUNNER_TEMP/aeryx-mihomo-config"
+          echo "Official Mihomo accepted AeryxVPN.yaml."
 
       - name: Validate every Happ profile with Xray-core
         if: steps.source_check.outputs.has_sources == 'true'
@@ -311,11 +237,8 @@ jobs:
           test -s output/publish/build-report.json
           install -m 0644 output/publish/AeryxVPN.json AeryxVPN.json
           install -m 0644 output/publish/AeryxVPN.metadata.json AeryxVPN.metadata.json
-          if [[ -s output/publish/AeryxVPN.yaml ]]; then
-            install -m 0644 output/publish/AeryxVPN.yaml AeryxVPN.yaml
-          else
-            echo 'No new Mihomo YAML; keeping the previously published AeryxVPN.yaml.'
-          fi
+          test -s output/publish/AeryxVPN.yaml
+          install -m 0644 output/publish/AeryxVPN.yaml AeryxVPN.yaml
 
           git rm -r --ignore-unmatch countries xray country-metadata
           git rm --ignore-unmatch index.json

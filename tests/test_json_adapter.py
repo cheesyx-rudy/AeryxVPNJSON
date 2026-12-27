@@ -1,206 +1,231 @@
+from __future__ import annotations
+
 import json
 
-from aeryx_core.adapters import ClashYAMLAdapter, StructuredJSONAdapter
-from aeryx_core.domain.enums import Protocol, SourceFormat
+from aeryx_json_parser.adapters import extract_structured_nodes, extract_xray_outbounds
+from aeryx_json_parser.xray_builder import uri_to_xray_outbound
 
-UUID = "11111111-1111-4111-8111-111111111111"
-
-
-def test_parses_xray_outbounds_and_ignores_non_proxy_outbounds() -> None:
-    document = {
-        "log": {"loglevel": "warning", "custom_unknown": True},
-        "outbounds": [
-            {
-                "protocol": "vless",
-                "tag": "edge-de",
-                "settings": {
-                    "vnext": [
-                        {
-                            "address": "de.example.org",
-                            "port": 443,
-                            "users": [{"id": UUID, "encryption": "none"}],
-                        }
-                    ]
-                },
-                "streamSettings": {
-                    "network": "xhttp",
-                    "xhttpSettings": {"path": "/upload", "mode": "stream-one", "extra": {"vendor": "kept"}},
-                },
-                "private_unknown_field": {"keep": [1, 2, 3]},
-            },
-            {"protocol": "freedom", "tag": "direct", "settings": {}},
-        ],
-    }
-
-    candidates = StructuredJSONAdapter().parse(json.dumps(document), source_name="xray-feed")
-
-    assert len(candidates) == 1
-    candidate = candidates[0]
-    assert candidate.protocol is Protocol.VLESS
-    assert candidate.endpoint.host == "de.example.org"
-    assert candidate.source_payload.format is SourceFormat.XRAY_JSON
-    saved = candidate.source_payload.data
-    assert saved["document"]["log"]["custom_unknown"] is True
-    assert saved["node"]["private_unknown_field"] == {"keep": [1, 2, 3]}
-    assert saved["node"]["streamSettings"]["xhttpSettings"]["extra"] == {"vendor": "kept"}
-    assert saved["index"] == 0
+UUID_A = "11111111-1111-4111-8111-111111111111"
+UUID_B = "22222222-2222-4222-8222-222222222222"
 
 
-def test_parses_sing_box_hysteria2_outbound() -> None:
-    document = {
-        "outbounds": [
-            {
-                "type": "hysteria2",
-                "tag": "h2",
-                "server": "h2.example.org",
-                "server_port": 443,
-                "password": "secret",
-                "tls": {"enabled": True, "server_name": "front.example.org"},
-            },
-            {"type": "direct", "tag": "direct"},
-        ]
-    }
-
-    candidate = StructuredJSONAdapter().parse(document)[0]
-
-    assert candidate.protocol is Protocol.HYSTERIA2
-    assert candidate.endpoint.port == 443
-    assert candidate.source_payload.format is SourceFormat.SING_BOX_JSON
-    assert candidate.source_payload.data["node"]["tls"]["server_name"] == "front.example.org"
-
-
-def test_parses_clash_json_proxy_list() -> None:
-    document = {
-        "proxies": [
-            {
-                "name": "clash-vless",
-                "type": "vless",
-                "server": "clash.example.org",
+def _vless_outbound(address: str, users: list[dict[str, str]]) -> dict:
+    return {
+        "protocol": "vless",
+        "tag": address,
+        "settings": {
+            "vnext": [{
+                "address": address,
                 "port": 443,
-                "uuid": UUID,
-                "tls": True,
-                "network": "ws",
-                "ws-opts": {"path": "/socket", "headers": {"Host": "cdn.example.org"}},
-            }
-        ],
-        "proxy-groups": [{"name": "AUTO", "type": "select", "proxies": ["clash-vless"]}],
+                "users": users,
+            }]
+        },
+        "streamSettings": {
+            "network": "ws",
+            "security": "tls",
+            "tlsSettings": {"serverName": "cdn.example.org"},
+            "wsSettings": {
+                "path": "/socket",
+                "headers": {"Host": "cdn.example.org"},
+            },
+        },
     }
 
-    candidate = StructuredJSONAdapter().parse(document)[0]
 
-    assert candidate.source_payload.format is SourceFormat.CLASH_JSON
-    assert candidate.endpoint.host == "clash.example.org"
-    assert candidate.source_payload.data["document"]["proxy-groups"][0]["name"] == "AUTO"
-    assert candidate.source_payload.data["node"]["ws-opts"]["headers"]["Host"] == "cdn.example.org"
+def test_xray_outbound_expands_every_server_and_user_to_flat_schema() -> None:
+    outbound = {
+        "protocol": "vless",
+        "tag": "multi",
+        "settings": {
+            "vnext": [
+                {"address": "one.example.org", "port": 443, "users": [
+                    {"id": UUID_A, "encryption": "none"},
+                    {"id": UUID_B, "encryption": "none"},
+                ]},
+                {"address": "two.example.org", "port": 8443, "users": [
+                    {"id": UUID_A, "encryption": "none"},
+                ]},
+            ]
+        },
+        "streamSettings": {
+            "network": "tcp",
+            "security": "tls",
+            "tlsSettings": {"serverName": "cdn.example.org", "alpn": ["h2", "http/1.1"]},
+        },
+        "extraSourceField": {"must": "remain unchanged"},
+    }
+    source = json.dumps({"outbounds": [outbound, {"protocol": "freedom", "tag": "direct"}]})
+
+    links, providers, raw = extract_structured_nodes(source)
+
+    assert links == []
+    assert providers == []
+    assert len(raw) == 3
+    assert [(item["settings"]["address"], item["settings"]["port"], item["settings"]["id"])
+            for item in raw] == [
+                ("one.example.org", 443, UUID_A),
+                ("one.example.org", 443, UUID_B),
+                ("two.example.org", 8443, UUID_A),
+            ]
+    assert all("vnext" not in item["settings"] for item in raw)
+    assert all(item["extraSourceField"] == {"must": "remain unchanged"} for item in raw)
+    assert all(item["settings"]["encryption"] == "none" for item in raw)
 
 
-def test_parses_sip008_array_as_shadowsocks() -> None:
-    document = [
-        {
-            "server": "ss.example.org",
-            "server_port": 8388,
-            "method": "aes-256-gcm",
-            "password": "secret",
-            "remarks": "sip008 node",
-            "unknown": {"not": "discarded"},
-        }
+def test_bare_xray_outbound_array_is_supported_and_flattened() -> None:
+    source = [
+        _vless_outbound("one.example.org", [{"id": UUID_A, "encryption": "none"}]),
+        _vless_outbound("two.example.org", [{"id": UUID_B, "encryption": "none"}]),
     ]
 
-    candidate = StructuredJSONAdapter().parse(document)[0]
+    links, providers, raw = extract_structured_nodes(json.dumps(source))
 
-    assert candidate.protocol is Protocol.SHADOWSOCKS
-    assert candidate.source_payload.format is SourceFormat.SIP008_JSON
-    assert candidate.source_payload.data["node"]["unknown"] == {"not": "discarded"}
+    assert links == []
+    assert providers == []
+    assert len(raw) == 2
+    assert raw[0]["settings"]["address"] == "one.example.org"
+    assert raw[1]["settings"]["address"] == "two.example.org"
+    assert raw[0]["streamSettings"]["wsSettings"]["host"] == "cdn.example.org"
+    assert "headers" not in raw[0]["streamSettings"]["wsSettings"]
 
 
-def test_fingerprint_ignores_label_but_keeps_transport_settings() -> None:
-    adapter = StructuredJSONAdapter()
-    common = {
-        "outbounds": [
-            {
-                "type": "vless",
-                "tag": "first",
-                "server": "node.example.org",
-                "server_port": 443,
-                "uuid": UUID,
-                "transport": {"type": "ws", "path": "/a"},
-            }
-        ]
+def test_happ_json_profile_array_keeps_every_proxy_and_country_remarks() -> None:
+    source = [
+        {"remarks": "🇪🇺 Автовыбор", "outbounds": [
+            {"protocol": "vless", "tag": "proxy-1", "settings": {
+                "vnext": [{"address": "one.example.org", "port": 443, "users": [{"id": UUID_A, "encryption": "none"}]}]
+            }, "streamSettings": {"network": "tcp", "security": "tls", "tlsSettings": {"serverName": "one.example.org"}}},
+            {"protocol": "freedom", "tag": "direct"},
+        ]},
+        {"remarks": "🇩🇪 Германия", "outbounds": [
+            {"protocol": "vless", "tag": "proxy-1", "settings": {
+                "vnext": [{"address": "two.example.org", "port": 443, "users": [{"id": UUID_B, "encryption": "none"}]}]
+            }, "streamSettings": {"network": "tcp", "security": "tls", "tlsSettings": {"serverName": "two.example.org"}}},
+            {"protocol": "freedom", "tag": "direct"},
+        ]},
+    ]
+
+    raw = extract_xray_outbounds(json.dumps(source))
+
+    assert len(raw) == 2
+    assert raw[0]["settings"]["address"] == "one.example.org"
+    assert raw[1]["settings"]["address"] == "two.example.org"
+    assert raw[1]["_aeryx_source_profile_remarks"] == "🇩🇪 Германия"
+
+
+def test_xray_reality_and_xhttp_settings_remain_unchanged() -> None:
+    original = {
+        "protocol": "vless",
+        "tag": "xhttp-node",
+        "settings": {
+            "vnext": [{"address": "node.example.org", "port": 443, "users": [
+                {"id": UUID_A, "encryption": "none", "flow": "xtls-rprx-vision"}
+            ]}]
+        },
+        "streamSettings": {
+            "network": "xhttp",
+            "security": "reality",
+            "realitySettings": {
+                "serverName": "front.example.org",
+                "fingerprint": "chrome",
+                "publicKey": "public-key",
+                "shortId": "abcd",
+                "spiderX": "/edge",
+            },
+            "xhttpSettings": {
+                "path": "/upload",
+                "mode": "stream-one",
+                "host": "front.example.org",
+                "extra": {"noSSEHeader": True, "scMaxEachPostBytes": "100000"},
+            },
+        },
     }
-    renamed = {"outbounds": [{**common["outbounds"][0], "tag": "renamed"}]}
-    changed_transport = {"outbounds": [{**common["outbounds"][0], "transport": {"type": "grpc", "service_name": "svc"}}]}
 
-    first = adapter.parse(common)[0]
-    second = adapter.parse(renamed)[0]
-    third = adapter.parse(changed_transport)[0]
+    raw = extract_xray_outbounds(json.dumps({"outbounds": [original]}))
 
-    assert first.fingerprint == second.fingerprint
-    assert first.fingerprint != third.fingerprint
-
-
-def test_invalid_proxy_node_is_reported_without_aborting_document() -> None:
-    document = {
-        "outbounds": [
-            {"type": "vless", "tag": "bad", "server": "", "server_port": 443},
-            {"type": "trojan", "tag": "good", "server": "good.example.org", "server_port": 443},
-            {"type": "direct", "tag": "direct"},
-        ]
+    assert len(raw) == 1
+    assert raw[0]["settings"] == {
+        "address": "node.example.org",
+        "port": 443,
+        "id": UUID_A,
+        "encryption": "none",
+        "flow": "xtls-rprx-vision",
     }
-
-    result = StructuredJSONAdapter().parse_with_report(document)
-
-    assert len(result.candidates) == 1
-    assert result.candidates[0].label == "good"
-    assert len(result.issues) == 1
-    assert result.issues[0].item_index == 0
-    assert result.issues[0].reason_code == "invalid_structured_endpoint"
+    assert raw[0]["streamSettings"] == original["streamSettings"]
 
 
-def test_candidate_keeps_snapshot_when_caller_mutates_input_document() -> None:
-    document = {
-        "outbounds": [
-            {
-                "type": "vless",
-                "server": "node.example.org",
-                "server_port": 443,
-                "uuid": UUID,
-                "transport": {"type": "ws", "path": "/original"},
-            }
-        ]
-    }
-
-    candidate = StructuredJSONAdapter().parse(document)[0]
-    document["outbounds"][0]["transport"]["path"] = "/mutated"
-
-    assert (
-        candidate.source_payload.data["node"]["transport"]["path"]
-        == "/original"
+def test_happ_profile_remarks_are_carried_as_separate_grouping_metadata() -> None:
+    remarks = "🇩🇪 Германия"
+    original = _vless_outbound(
+        "one.example.org",
+        [{"id": UUID_A, "encryption": "none"}],
     )
+    source = [{"remarks": remarks, "outbounds": [original]}]
+
+    links, providers, raw = extract_structured_nodes(json.dumps(source))
+
+    assert links == []
+    assert providers == []
+    assert len(raw) == 1
+    assert raw[0]["_aeryx_source_profile_remarks"] == remarks
+    raw[0].pop("_aeryx_source_profile_remarks")
+    assert raw[0]["settings"]["address"] == "one.example.org"
+    assert raw[0]["settings"]["id"] == UUID_A
+    assert raw[0]["streamSettings"]["wsSettings"]["host"] == "cdn.example.org"
 
 
-def test_clash_yaml_uses_shared_candidate_model_and_keeps_xhttp_settings() -> None:
-    yaml_text = f"""proxies:
-  - name: XHTTP node
-    type: vless
-    server: node.example.org
-    port: 443
-    uuid: {UUID}
-    tls: true
-    servername: cdn.example.org
-    network: xhttp
-    xhttp-opts:
-      path: /upload
-      host: cdn.example.org
-      mode: stream-one
-      x-padding-bytes: 100-1000
-      reuse-settings:
-        max-connections: 3
-"""
+def test_xray_hysteria2_json_outbound_is_preserved_and_projected() -> None:
+    original = {
+        "tag": "hy2-source",
+        "protocol": "hysteria",
+        "settings": {
+            "version": 2,
+            "address": "hy2.example.org",
+            "port": 443,
+        },
+        "streamSettings": {
+            "network": "hysteria",
+            "method": "hysteria",
+            "security": "tls",
+            "tlsSettings": {"serverName": "front.example.org"},
+            "hysteriaSettings": {"version": 2, "auth": "secret"},
+            "finalmask": {
+                "udp": [
+                    {"type": "salamander", "settings": {"password": "mask-secret"}},
+                    {"type": "udphop", "settings": {
+                        "mode": "intervalremote",
+                        "interval": "15-30",
+                        "remotePorts": "20000-50000",
+                    }},
+                ]
+            },
+        },
+        "sourceSpecificField": {"keep": True},
+    }
 
-    candidate = ClashYAMLAdapter().parse(yaml_text)[0]
+    links, providers, raw = extract_structured_nodes(json.dumps({"outbounds": [original]}))
 
-    assert candidate.source_payload.format is SourceFormat.CLASH_YAML
-    assert candidate.endpoint.host == "node.example.org"
-    source_node = candidate.source_payload.data["node"]
-    assert source_node["xhttp-opts"]["path"] == "/upload"
-    assert source_node["xhttp-opts"]["reuse-settings"]["max-connections"] == 3
+    assert links == []
+    assert providers == []
+    assert len(raw) == 1
+    assert raw[0] == original
+    from aeryx_json_parser.adapters import _xray_outbound_to_uris
+    uri = _xray_outbound_to_uris(raw[0])[0]
+    assert uri.startswith("hysteria2://secret@hy2.example.org:443")
+    assert "obfs=salamander" in uri
+    assert "obfs-password=mask-secret" in uri
+    assert "mport=20000-50000" in uri
+    assert "mportHopInt=15-30" in uri
+
+
+def test_malformed_non_proxy_outbound_does_not_create_a_phantom_proxy() -> None:
+    document = {
+        "outbounds": [
+            {"protocol": "freedom", "tag": "direct"},
+            {"protocol": "blackhole", "tag": "block"},
+        ]
+    }
+    links, providers, raw = extract_structured_nodes(json.dumps(document))
+    assert links == []
+    assert providers == []
+    assert raw == []

@@ -4,13 +4,13 @@ from pathlib import Path
 from .pipeline import run_pipeline, DEFAULT_CONFIG, DEFAULT_SOURCES
 
 def main() -> int:
-    p=argparse.ArgumentParser(prog="AeryxJSON-Parser",description="AeryxVPN single JSON subscription parser with country groups and native balancers")
+    p=argparse.ArgumentParser(prog="AeryxJSON-Parser",description="AeryxVPN single JSON subscription parser with country groups and native Xray balancers")
     p.add_argument("--config",type=Path,default=DEFAULT_CONFIG,help="settings YAML")
     p.add_argument("--sources",type=Path,default=DEFAULT_SOURCES,help="source list (TXT: URL per line, optional | Header: value) or legacy YAML")
-    p.add_argument("--check",choices=("proxy","tcp","none"),default=None,help="proxy=tunnel test (uses Mihomo/sing-box/Xray), tcp=diagnostic only, none=parse only")
-    p.add_argument("--workers",type=int,default=None,help="validation workers (1..96)")
+    p.add_argument("--check",choices=("proxy","tcp","none"),default=None,help="legacy compatibility flag; no network or tunnel checks are performed")
+    p.add_argument("--workers",type=int,default=None,help="legacy compatibility option; parsing uses fetch workers from settings")
     p.add_argument("--max-runtime",type=int,default=None,help="hard global runtime budget in seconds")
-    p.add_argument("--force-publish",action="store_true",help="override output safety threshold; use only after reviewing report")
+    p.add_argument("--force-publish",action="store_true",help="legacy compatibility option; no node-count threshold is applied")
     p.add_argument("--no-routing-refresh",action="store_true",help="do not update Happ routing timestamp/deeplink")
     args=p.parse_args()
     try:

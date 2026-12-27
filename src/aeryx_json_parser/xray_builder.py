@@ -7,13 +7,12 @@ leastPing balancer. A global auto entry includes every supported node.
 from __future__ import annotations
 
 import copy
-import ipaddress
 import json
 from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, urlsplit, unquote
 
-from .checks import build_singbox_outbound
+from .share_uri import build_singbox_outbound
 from .adapters import LEGACY_XHTTP_EXTRA_KEYS
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -89,13 +88,38 @@ def _stream_settings(normalized: dict[str, Any], uri: str, protocol: str) -> dic
             "tlsSettings": tls_settings or {"serverName": host},
             "hysteriaSettings": {"version": 2, "auth": str(normalized.get("password") or "")},
         }
+        udp_masks: list[dict[str, Any]] = []
         obfs = normalized.get("obfs") or {}
         if obfs:
             if str(obfs.get("type", "")).lower() != "salamander" or not obfs.get("password"):
                 raise ValueError("xray_unsupported_hysteria2_obfs")
-            stream["finalmask"] = {
-                "udp": [{"type": "salamander", "settings": {"password": str(obfs["password"])}}]
-            }
+            udp_masks.append({
+                "type": "salamander",
+                "settings": {"password": str(obfs["password"])},
+            })
+
+        hop_ports = _first(query, "mport", _first(query, "ports", ""))
+        if hop_ports:
+            hop_interval = _first(query, "mportHopInt", _first(query, "hop-interval", "30"))
+            interval_parts = hop_interval.split("-")
+            try:
+                if not interval_parts or any(int(part) < 5 for part in interval_parts):
+                    raise ValueError
+            except ValueError as exc:
+                raise ValueError(
+                    "xray_hysteria2_hop_interval_must_be_at_least_5_seconds"
+                ) from exc
+            udp_masks.append({
+                "type": "udphop",
+                "settings": {
+                    "mode": "intervalremote",
+                    "interval": hop_interval,
+                    "remotePorts": hop_ports,
+                },
+            })
+
+        if udp_masks:
+            stream["finalmask"] = {"udp": udp_masks}
         return stream
 
     net = str((normalized.get("transport") or {}).get("type") or "tcp").lower()
@@ -139,7 +163,8 @@ def _stream_settings(normalized: dict[str, Any], uri: str, protocol: str) -> dic
         headers = transport.get("headers") or {}
         host_header = headers.get("Host") or headers.get("host") or _first(query, "host", "")
         if host_header:
-            ws["headers"] = {"Host": str(host_header)}
+            # Xray 26.12.22+ moved the WebSocket Host value out of headers.
+            ws["host"] = str(host_header)
         stream["wsSettings"] = ws
     elif net == "grpc":
         grpc: dict[str, Any] = {"serviceName": str(transport.get("service_name") or _first(query, "serviceName", _first(query, "path", "")))}
@@ -214,29 +239,6 @@ def _stream_settings(normalized: dict[str, Any], uri: str, protocol: str) -> dic
     return stream
 
 
-def _reject_public_ip_without_transport_security(host: str, protocol: str, stream: dict[str, Any]) -> None:
-    """Reject VLESS-family nodes that current Xray-core refuses for public IP endpoints.
-
-    Xray permits an unencrypted VLESS/VMess/Trojan endpoint on a domain name or a
-    private IP, but rejects this configuration when the endpoint is a public IP.
-    Doing this at conversion time prevents one malformed source node from breaking
-    every country/Auto profile that contains it.
-    """
-    if protocol not in {"vless", "vmess", "trojan"}:
-        return
-    security = str(stream.get("security") or "none").lower()
-    if security not in {"", "none"}:
-        return
-    try:
-        address = ipaddress.ip_address(host)
-    except ValueError:
-        return  # Hostname endpoints are not rejected by this specific Xray rule.
-    # Xray only permits unencrypted VLESS/VMess/Trojan with a literal private
-    # IP or a domain name. Do not rely on is_global alone: reserved/public-looking
-    # address literals may not be globally routable but are not private either.
-    if not address.is_private:
-        raise ValueError("xray_public_ip_requires_tls_or_reality")
-
 
 def uri_to_xray_outbound(uri: str) -> dict[str, Any]:
     """Convert a supported URI to an Xray outbound, rejecting non-equivalent mappings."""
@@ -255,28 +257,40 @@ def uri_to_xray_outbound(uri: str) -> dict[str, Any]:
         if normalized.get("flow"):
             user["flow"] = str(normalized["flow"])
         stream = _stream_settings(normalized, uri, "vless")
-        _reject_public_ip_without_transport_security(host, "vless", stream)
         payload: dict[str, Any] = {
-            "tag": "proxy", "protocol": "vless",
-            "settings": {"vnext": [{"address": host, "port": port, "users": [user]}]},
+            "tag": "proxy",
+            "protocol": "vless",
+            "settings": {
+                "address": host,
+                "port": port,
+                **user,
+            },
             "streamSettings": stream,
         }
         return payload
 
     if scheme == "vmess":
+        alter_id = int(normalized.get("alter_id") or 0)
+        if alter_id != 0:
+            raise ValueError("xray_vmess_nonzero_alter_id_not_supported_by_current_core")
         user = {
             "id": str(normalized.get("uuid") or ""),
-            "alterId": int(normalized.get("alter_id") or 0),
             "security": str(normalized.get("security") or "auto"),
             "level": 8,
         }
         if not user["id"]:
             raise ValueError("xray_vmess_uuid_missing")
         stream = _stream_settings(normalized, uri, "vmess")
-        _reject_public_ip_without_transport_security(host, "vmess", stream)
         return {
-            "tag": "proxy", "protocol": "vmess",
-            "settings": {"vnext": [{"address": host, "port": port, "users": [user]}]},
+            "tag": "proxy",
+            "protocol": "vmess",
+            "settings": {
+                "address": host,
+                "port": port,
+                "id": user["id"],
+                "security": user["security"],
+                "level": user["level"],
+            },
             "streamSettings": stream,
         }
 
@@ -285,27 +299,36 @@ def uri_to_xray_outbound(uri: str) -> dict[str, Any]:
         if not password:
             raise ValueError("xray_trojan_password_missing")
         stream = _stream_settings(normalized, uri, "trojan")
-        _reject_public_ip_without_transport_security(host, "trojan", stream)
         return {
             "tag": "proxy", "protocol": "trojan",
-            "settings": {"servers": [{"address": host, "port": port, "password": password}]},
+            "settings": {
+                "address": host,
+                "port": port,
+                "password": password,
+                "level": 8,
+            },
             "streamSettings": stream,
         }
 
     if scheme == "ss":
         return {
             "tag": "proxy", "protocol": "shadowsocks",
-            "settings": {"servers": [{"address": host, "port": port,
-                                         "method": str(normalized.get("method") or ""),
-                                         "password": str(normalized.get("password") or "")}]},
+            "settings": {
+                "address": host,
+                "port": port,
+                "method": str(normalized.get("method") or ""),
+                "password": str(normalized.get("password") or ""),
+                "level": 8,
+            },
         }
 
     if scheme in {"socks", "socks5", "http", "https"}:
         protocol = "socks" if scheme in {"socks", "socks5"} else "http"
-        server: dict[str, Any] = {"address": host, "port": port}
+        settings: dict[str, Any] = {"address": host, "port": port, "level": 8}
         if normalized.get("username") is not None:
-            server["users"] = [{"user": str(normalized.get("username") or ""), "pass": str(normalized.get("password") or "") }]
-        result = {"tag": "proxy", "protocol": protocol, "settings": {"servers": [server]}}
+            settings["user"] = str(normalized.get("username") or "")
+            settings["pass"] = str(normalized.get("password") or "")
+        result = {"tag": "proxy", "protocol": protocol, "settings": settings}
         if scheme == "https":
             _, tls_settings = _tls_parts(normalized, host)
             result["streamSettings"] = {"security": "tls", "tlsSettings": tls_settings}
@@ -352,15 +375,14 @@ def _unique_outbounds(records: list[dict[str, Any]]) -> list[dict[str, Any]]:
     for index, record in enumerate(records, start=1):
         item = copy.deepcopy(record["xray"])
         item["tag"] = f"proxy-{index}"
-        if item.get("protocol") in {"vless", "vmess"}:
-            for server in (item.get("settings") or {}).get("vnext", []):
-                for user in server.get("users", []):
-                    user.setdefault("level", 8)
-        stream = item.get("streamSettings")
-        if isinstance(stream, dict):
-            sockopt = dict(DEFAULT_SOCKOPT)
-            sockopt.update(stream.get("sockopt") or {})
-            stream["sockopt"] = sockopt
+        if not record.get("preserve_source_fields"):
+            if isinstance(item.get("settings"), dict):
+                item["settings"].setdefault("level", 8)
+            stream = item.get("streamSettings")
+            if isinstance(stream, dict):
+                sockopt = dict(DEFAULT_SOCKOPT)
+                sockopt.update(stream.get("sockopt") or {})
+                stream["sockopt"] = sockopt
         result.append(item)
     return result
 

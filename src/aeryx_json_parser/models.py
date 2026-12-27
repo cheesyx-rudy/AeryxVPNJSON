@@ -1,7 +1,7 @@
 from __future__ import annotations
 from dataclasses import dataclass, field, asdict
 from typing import Any
-from urllib.parse import urlsplit, parse_qs, unquote
+from urllib.parse import urlsplit, unquote
 import base64, json, ipaddress
 
 SUPPORTED_SCHEMES = {
@@ -17,7 +17,9 @@ class ProxyNode:
     port: int
     name: str = ""
     source: str = ""
-    core_validation_required: bool = True
+    core_validation_required: bool = False
+    xray_outbound: dict[str, Any] | None = None
+    passthrough_xray_profile: bool = False
     endpoint_ip: str | None = None
     structural_ok: bool = True
     structural_reason: str = "ok"

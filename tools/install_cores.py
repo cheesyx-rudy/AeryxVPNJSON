@@ -438,7 +438,7 @@ def install_archive(
 def main() -> None:
     parser = argparse.ArgumentParser(
         description=(
-            "Install stable Xray-core, sing-box, and Mihomo binaries from official GitHub releases"
+            "Install official Xray-core and Mihomo binaries for syntax compatibility checks only"
         )
     )
     parser.add_argument("--platform", choices=("windows", "linux", "darwin"), default=None)
@@ -462,7 +462,6 @@ def main() -> None:
     failures = []
     targets = (
         ("xray", "XTLS/Xray-core"),
-        ("sing-box", "SagerNet/sing-box"),
         ("mihomo", "MetaCubeX/mihomo"),
     )
 
@@ -486,14 +485,8 @@ def main() -> None:
             else:
                 detail = f"{type(exc).__name__}: {exc}"
             failures.append(f"{key}: {detail}")
-            if expected.is_file():
-                metadata[key] = {
-                    "binary": expected.name,
-                    "version": "existing_not_updated",
-                    "warning": detail,
-                }
             print(
-                f"[WARN] Could not update {key} from its official release: {detail}",
+                f"[ERROR] Could not download the latest {key} release: {detail}",
                 file=sys.stderr,
             )
 
@@ -507,7 +500,6 @@ def main() -> None:
 
     required_binaries = {
         "xray": args.tools_dir / ("xray.exe" if os_name == "windows" else "xray"),
-        "sing-box": args.tools_dir / ("sing-box.exe" if os_name == "windows" else "sing-box"),
         "mihomo": args.tools_dir / ("mihomo.exe" if os_name == "windows" else "mihomo"),
     }
     missing = [
@@ -516,13 +508,13 @@ def main() -> None:
     if missing:
         details = "; ".join(failures) if failures else "no additional download diagnostics"
         raise SystemExit(
-            "Required official core binary/binaries missing or empty: "
+            "Required official Xray/Mihomo binary/binaries missing or empty: "
             + ", ".join(missing)
-            + ". Stopping before parsing; Xray, sing-box, and Mihomo are required. "
+            + ". Stopping before parsing; the latest Xray and Mihomo binaries are required. "
             + details
         )
     if failures:
-        print("[WARN] Some cores were not updated: " + ", ".join(failures), file=sys.stderr)
+        raise SystemExit("Could not install the latest official binaries: " + "; ".join(failures))
 
 
 if __name__ == "__main__":
