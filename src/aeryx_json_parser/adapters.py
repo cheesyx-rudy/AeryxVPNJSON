@@ -714,7 +714,11 @@ def extract_xray_outbounds(text: str) -> list[dict[str, Any]]:
     supported = {"vless", "vmess", "trojan", "shadowsocks", "socks", "http", "hysteria"}
     outbounds: list[dict[str, Any]] = []
 
-    def add_outbound(value: Any, source_profile_remarks: str = "") -> None:
+    def add_outbound(
+        value: Any,
+        source_profile_remarks: str = "",
+        preserve_source_profile: bool = False,
+    ) -> None:
         if not isinstance(value, dict):
             raise ValueError("Xray outbound entry is not an object")
         protocol = str(value.get("protocol") or "").lower()
@@ -729,6 +733,8 @@ def extract_xray_outbounds(text: str) -> list[dict[str, Any]]:
                 )
             if source_profile_remarks:
                 flat["_aeryx_source_profile_remarks"] = source_profile_remarks
+            if preserve_source_profile:
+                flat["_aeryx_preserve_source_profile"] = True
             outbounds.append(flat)
 
     def walk(value: Any) -> None:
@@ -741,8 +747,16 @@ def extract_xray_outbounds(text: str) -> list[dict[str, Any]]:
                 source_profile_remarks = str(
                     value.get("remarks") or value.get("name") or ""
                 ).strip()
+                preserve_source_profile = (
+                    isinstance(value.get("inbounds"), list)
+                    and isinstance(value.get("routing"), dict)
+                )
                 for item in items:
-                    add_outbound(item, source_profile_remarks)
+                    add_outbound(
+                        item,
+                        source_profile_remarks,
+                        preserve_source_profile=preserve_source_profile,
+                    )
             for key, nested in value.items():
                 if key == "outbounds":
                     continue
@@ -754,6 +768,40 @@ def extract_xray_outbounds(text: str) -> list[dict[str, Any]]:
 
     walk(root)
     return outbounds
+
+
+
+def extract_xray_profiles(text: str) -> list[dict[str, Any]]:
+    """Return complete source Xray profiles without rewriting their outer settings."""
+    try:
+        root = json.loads(text)
+    except (TypeError, ValueError):
+        try:
+            import yaml
+            root = yaml.safe_load(text)
+        except Exception:
+            return []
+
+    profiles: list[dict[str, Any]] = []
+
+    def walk(value: Any) -> None:
+        if isinstance(value, dict):
+            if (
+                isinstance(value.get("outbounds"), list)
+                and isinstance(value.get("inbounds"), list)
+                and isinstance(value.get("routing"), dict)
+            ):
+                profiles.append(copy.deepcopy(value))
+                return
+            for nested in value.values():
+                if isinstance(nested, (dict, list)):
+                    walk(nested)
+        elif isinstance(value, list):
+            for item in value:
+                walk(item)
+
+    walk(root)
+    return profiles
 
 
 
