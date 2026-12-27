@@ -122,6 +122,24 @@ class FetchTests(unittest.TestCase):
         self.assertEqual(sent["X-Device-Locale"], "ru")
         self.assertNotIn("X-HWID", sent)
 
+    def test_explicit_source_headers_override_shared_happ_profile(self):
+        url = "https://panel.example/subscription"
+        with patch("requests.Session.get", return_value=FakeResponse(url=url)) as get:
+            result = Fetcher({"retries": 0}).fetch({
+                "url": url,
+                "headers": {
+                    "user-agent": "CustomClient/9.0",
+                    "Accept": "application/yaml",
+                    "X-Device-Model": "Custom Device",
+                },
+            })
+
+        sent = get.call_args.kwargs["headers"]
+        self.assertEqual(sent["user-agent"], "CustomClient/9.0")
+        self.assertEqual(sent["Accept"], "application/yaml")
+        self.assertEqual(sent["X-Device-Model"], "Custom Device")
+        self.assertEqual(result.client_profile, "happ-android")
+
     def test_happ_profile_uses_only_explicit_hwid_secret(self):
         url = "https://panel.example/subscription"
         with patch.dict(os.environ, {"HAPP_HWID": "authorized-hwid-from-secret"}):
@@ -230,7 +248,7 @@ class FetchTests(unittest.TestCase):
 
         self.assertEqual(get.call_count, 1)
         self.assertEqual(result.status_code, 403)
-        self.assertEqual(result.client_profile, "default")
+        self.assertEqual(result.client_profile, "happ-android")
 
     def test_moshub_fallback_is_only_triggered_for_http_403(self):
         source_url = "https://hub.mos.ru/team/project/-/raw/main/sub.txt"
