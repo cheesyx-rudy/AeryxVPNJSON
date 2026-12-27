@@ -371,7 +371,7 @@ class UnifiedJSONBuilderTests(unittest.TestCase):
         self.assertEqual(stream["realitySettings"]["publicKey"], "PUBKEY")
         self.assertEqual(stream["realitySettings"]["spiderX"], "/")
         self.assertEqual(stream["network"], "ws")
-        self.assertEqual(stream["wsSettings"]["headers"]["Host"], "www.example.com")
+        self.assertEqual(stream["wsSettings"]["host"], "www.example.com")
 
     def test_converter_builds_grpc_shadowsocks_and_hysteria2(self):
         trojan = uri_to_xray_outbound("trojan://secret@de.example.org:443?sni=de.example.org&type=grpc&serviceName=svc#x")
