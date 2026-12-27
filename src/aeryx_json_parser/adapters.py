@@ -314,6 +314,23 @@ def expand_xray_outbound_to_flat(outbound: dict[str, Any]) -> list[dict[str, Any
     if not isinstance(settings, dict):
         raise ValueError(f"Xray {protocol or 'unknown'} outbound has no settings object")
 
+    if protocol == "hysteria":
+        flat = copy.deepcopy(outbound)
+        flat_settings = flat["settings"]
+        if int(flat_settings.get("version") or 0) != 2:
+            raise ValueError("Only Xray Hysteria version 2 is supported")
+        if not flat_settings.get("address") or not flat_settings.get("port"):
+            raise ValueError("Xray Hysteria settings require address and port")
+        stream = flat.get("streamSettings") or {}
+        hysteria = stream.get("hysteriaSettings") or {}
+        if str(stream.get("security") or "").lower() != "tls":
+            raise ValueError("Xray Hysteria 2 requires TLS")
+        if int(hysteria.get("version") or flat_settings.get("version") or 0) != 2:
+            raise ValueError("Xray Hysteria stream settings must use version 2")
+        if not isinstance(hysteria, dict):
+            raise ValueError("Xray Hysteria settings must be an object")
+        return [flat]
+
     if protocol in {"vless", "vmess"}:
         legacy_servers = settings.get("vnext")
         if legacy_servers is None:
@@ -419,7 +436,7 @@ def _xray_outbound_to_uri(out: dict[str, Any]) -> str | None:
     if not isinstance(out, dict):
         return None
     protocol = str(out.get("protocol") or "").lower()
-    if protocol not in {"vless", "vmess", "trojan", "shadowsocks", "socks", "http"}:
+    if protocol not in {"vless", "vmess", "trojan", "shadowsocks", "socks", "http", "hysteria"}:
         return None
     try:
         flat_items = expand_xray_outbound_to_flat(out)
@@ -441,6 +458,36 @@ def _xray_outbound_to_uri(out: dict[str, Any]) -> str | None:
         return None
     if not host or not (1 <= port <= 65535):
         return None
+
+    if protocol == "hysteria":
+        hysteria = stream.get("hysteriaSettings") or {}
+        if int(settings.get("version") or 0) != 2 or int(hysteria.get("version") or 0) != 2:
+            return None
+        if str(stream.get("security") or "").lower() != "tls":
+            return None
+        auth = str(hysteria.get("auth") or "")
+        query_parts = []
+        tls_settings = stream.get("tlsSettings") or {}
+        server_name = str(tls_settings.get("serverName") or host)
+        query_parts.append(f"sni={urllib.parse.quote(server_name, safe='')}")
+        finalmask = stream.get("finalmask") or {}
+        udp_masks = finalmask.get("udp") or []
+        if udp_masks:
+            if len(udp_masks) != 1 or str(udp_masks[0].get("type") or "").lower() != "salamander":
+                return None
+            mask_settings = udp_masks[0].get("settings") or {}
+            mask_password = str(mask_settings.get("password") or "")
+            if not mask_password:
+                return None
+            query_parts.extend([
+                "obfs=salamander",
+                f"obfs-password={urllib.parse.quote(mask_password, safe='')}",
+            ])
+        return (
+            f"hysteria2://{urllib.parse.quote(auth, safe='')}@{_hostport(host, port)}?"
+            + "&".join(query_parts)
+            + f"#{urllib.parse.quote(name, safe='')}"
+        )
 
     tls_settings = stream.get("tlsSettings") or {}
     reality = stream.get("realitySettings") or {}
@@ -626,7 +673,7 @@ def extract_xray_outbounds(text: str) -> list[dict[str, Any]]:
         except Exception:
             return []
 
-    supported = {"vless", "vmess", "trojan", "shadowsocks", "socks", "http"}
+    supported = {"vless", "vmess", "trojan", "shadowsocks", "socks", "http", "hysteria"}
     outbounds: list[dict[str, Any]] = []
 
     def add_outbound(value: Any, source_profile_remarks: str = "") -> None:
