@@ -92,6 +92,40 @@ def build_singbox_outbound(uri: str) -> dict[str, Any]:
             raise ValueError("VMess UUID missing")
         return outbound
 
+    if scheme == "ssr":
+        payload = _decode_base64(urllib.parse.unquote(parsed.netloc + parsed.path).strip("/")).decode("utf-8-sig")
+        main, _, _ = payload.partition("/?")
+        parts = main.split(":", 5)
+        if len(parts) != 6:
+            raise ValueError("SSR payload must contain server, port, protocol, cipher, obfs and password")
+        host, port_text, protocol, method, obfs, password_token = parts
+        try:
+            port = int(port_text)
+        except ValueError as exc:
+            raise ValueError("SSR port is invalid") from exc
+        password = _decode_base64(password_token).decode("utf-8")
+        if not host or not (1 <= port <= 65535) or not protocol or not method or not obfs:
+            raise ValueError("SSR payload is missing required fields")
+        params = urllib.parse.parse_qs(payload.partition("/?")[2], keep_blank_values=True)
+        outbound = {
+            "type": "ssr",
+            "tag": name,
+            "server": host.strip("[]"),
+            "server_port": port,
+            "protocol": protocol,
+            "method": method,
+            "obfs": obfs,
+            "password": password,
+        }
+        for query_key, field in (("obfsparam", "obfs_param"), ("protoparam", "protocol_param")):
+            encoded = _first(params, query_key)
+            if encoded:
+                outbound[field] = _decode_base64(encoded).decode("utf-8")
+        encoded_name = _first(params, "remarks")
+        if encoded_name:
+            outbound["tag"] = _decode_base64(encoded_name).decode("utf-8")
+        return outbound
+
     if scheme == "ss":
         method, password, host, port = _shadowsocks(uri)
         if not method or not password:
@@ -281,6 +315,9 @@ def singbox_outbound_to_mihomo(outbound: dict[str, Any]) -> dict[str, Any]:
         ("security", "cipher"), ("auth_str", "auth"),
         ("congestion_control", "congestion-controller"),
         ("udp_relay_mode", "udp-relay-mode"),
+        ("protocol", "protocol"),
+        ("protocol_param", "protocol-param"),
+        ("obfs_param", "obfs-param"),
         ("ports", "ports"),
         ("hop_interval", "hop-interval"),
     ):
