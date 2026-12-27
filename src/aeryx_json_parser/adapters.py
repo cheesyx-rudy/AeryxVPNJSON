@@ -752,9 +752,14 @@ def extract_xray_outbounds(text: str) -> list[dict[str, Any]]:
 
     def walk(value: Any) -> None:
         if isinstance(value, dict):
+            # A bare outbound may appear at the document root or inside a simple
+            # wrapper. Do not descend into profile-owned settings: inbound
+            # protocols (for example SOCKS or mixed) also have "protocol" and
+            # "settings" keys, but they are not proxy outbounds.
             if isinstance(value.get("protocol"), str) and "settings" in value:
                 add_outbound(value)
                 return
+
             items = value.get("outbounds")
             if isinstance(items, list):
                 source_profile_remarks = str(
@@ -770,8 +775,29 @@ def extract_xray_outbounds(text: str) -> list[dict[str, Any]]:
                         source_profile_remarks,
                         preserve_source_profile=preserve_source_profile,
                     )
+
+            # Inbounds, routing strategies and other Xray profile sections can
+            # contain objects that look like outbounds structurally. Only
+            # explicit "outbounds" arrays are authoritative.
+            ignored_sections = {
+                "outbounds",
+                "inbounds",
+                "routing",
+                "settings",
+                "streamsettings",
+                "tlssettings",
+                "realitysettings",
+                "hysteriaSettings".lower(),
+                "dns",
+                "policy",
+                "log",
+                "api",
+                "stats",
+                "observatory",
+                "burstobservatory",
+            }
             for key, nested in value.items():
-                if key == "outbounds":
+                if str(key).lower() in ignored_sections:
                     continue
                 if isinstance(nested, (dict, list)):
                     walk(nested)
