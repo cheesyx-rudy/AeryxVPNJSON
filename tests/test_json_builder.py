@@ -681,7 +681,20 @@ def test_complete_source_profile_is_appended_without_rewriting_outer_fields(tmp_
         "remarks": "Untouched source profile",
         "meta": {"source": "fixture"},
         "inbounds": [{"tag": "source-in", "protocol": "socks", "listen": "127.0.0.1", "port": 1080}],
-        "outbounds": [{"tag": "source-proxy", "protocol": "freedom", "settings": {}}],
+        "outbounds": [
+            {
+                "tag": "source-proxy",
+                "protocol": "vless",
+                "settings": {
+                    "address": "node.example",
+                    "port": 443,
+                    "id": "11111111-1111-4111-8111-111111111111",
+                    "encryption": "none",
+                },
+            },
+            {"tag": "source-local-socks", "protocol": "socks", "settings": {"auth": "noauth", "udp": True}},
+            {"tag": "direct", "protocol": "freedom", "settings": {}},
+        ],
         "routing": {"domainStrategy": "AsIs", "rules": [{"type": "field", "domain": ["domain:keep.example"]}]},
         "dns": {"servers": ["9.9.9.9"]},
         "unknownOuterField": {"nested": [1, {"keep": True}]},
@@ -696,14 +709,14 @@ def test_complete_source_profile_is_appended_without_rewriting_outer_fields(tmp_
     profiles = json.loads((out / "AeryxVPN.json").read_text(encoding="utf-8"))
     assert profiles[-1] == profile
     assert report["preserved_source_profile_count"] == 1
-    assert report["preserved_source_outbound_count"] == 1
-    assert report["preserved_source_proxy_outbound_count"] == 0
-    assert report["total_proxy_config_count"] == 6
+    assert report["preserved_source_outbound_count"] == 3
+    assert report["preserved_source_proxy_outbound_count"] == 1
+    assert report["total_proxy_config_count"] == 7
     metadata = json.loads((out / "AeryxVPN.metadata.json").read_text(encoding="utf-8"))["metadata"]
     assert metadata["preserved_source_profile_indices"] == [len(profiles)]
-    assert metadata["preserved_source_outbound_count"] == 1
-    assert metadata["preserved_source_proxy_outbound_count"] == 0
-    assert metadata["total_proxy_config_count"] == 6
+    assert metadata["preserved_source_outbound_count"] == 3
+    assert metadata["preserved_source_proxy_outbound_count"] == 1
+    assert metadata["total_proxy_config_count"] == 7
     from tools.validate_outputs import validate_structure
     result = validate_structure(
         out / "AeryxVPN.json",
