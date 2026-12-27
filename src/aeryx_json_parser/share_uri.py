@@ -160,15 +160,43 @@ def build_singbox_outbound(uri: str) -> dict[str, Any]:
             outbound["tls"] = tls
     elif scheme in {"hysteria2", "hy2", "hysteria"}:
         password = urllib.parse.unquote(parsed.username or "")
-        if not password:
-            raise ValueError("Hysteria password missing")
+        if scheme == "hysteria" and not password:
+            raise ValueError("Hysteria v1 authentication is missing")
         if scheme in {"hysteria2", "hy2"}:
-            outbound = {"type": "hysteria2", "tag": name, "server": host, "server_port": port, "password": password, "tls": tls}
+            outbound = {
+                "type": "hysteria2",
+                "tag": name,
+                "server": host,
+                "server_port": port,
+                "password": password,
+                "tls": tls,
+            }
+            ports = _first(query, "mport", _first(query, "ports"))
+            hop_interval = _first(query, "mportHopInt", _first(query, "hop-interval"))
+            if ports:
+                outbound["ports"] = ports
+                outbound["hop_interval"] = hop_interval or "30"
+            for query_key, field in (("up", "up_mbps"), ("down", "down_mbps")):
+                value = _first(query, query_key)
+                if value:
+                    try:
+                        outbound[field] = float(value.split()[0])
+                    except (TypeError, ValueError) as exc:
+                        raise ValueError(f"Invalid Hysteria2 {query_key} bandwidth") from exc
         else:
-            outbound = {"type": "hysteria", "tag": name, "server": host, "server_port": port, "auth_str": password, "tls": tls}
+            outbound = {
+                "type": "hysteria",
+                "tag": name,
+                "server": host,
+                "server_port": port,
+                "auth_str": password,
+                "tls": tls,
+            }
         obfs = _first(query, "obfs")
         obfs_password = _first(query, "obfs-password")
-        if obfs and obfs_password:
+        if obfs:
+            if not obfs_password:
+                raise ValueError("Hysteria obfuscation password is missing")
             outbound["obfs"] = {"type": obfs, "password": obfs_password}
     elif scheme == "tuic":
         uuid = urllib.parse.unquote(parsed.username or "")
@@ -253,6 +281,8 @@ def singbox_outbound_to_mihomo(outbound: dict[str, Any]) -> dict[str, Any]:
         ("security", "cipher"), ("auth_str", "auth"),
         ("congestion_control", "congestion-controller"),
         ("udp_relay_mode", "udp-relay-mode"),
+        ("ports", "ports"),
+        ("hop_interval", "hop-interval"),
     ):
         if outbound.get(source_key) not in (None, ""):
             proxy[target_key] = outbound[source_key]
