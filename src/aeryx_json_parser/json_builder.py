@@ -243,10 +243,11 @@ _LTE_NAME_PATTERN = re.compile(
     r"(?<!\w)white[\s_-]*lists?(?!\w)|(?<!\w)whitelist(?:s)?(?!\w)|"
     r"(?<!\w)allowlist(?:s)?(?!\w)|(?<!\w)bypass(?:ing)?(?!\w)|"
     r"(?<!\w)(?:lte|4g|5g)(?!\w)|"
-    r"(?<!\w)(?:mobile|cellular)(?:[\s_-]*(?:internet|network))?(?!\w)|"
+    r"(?<!\w)(?:mobile|cellular)[\s_-]+(?:internet|network|data)(?!\w)|"
     r"(?<!\w)anti[\s_-]*block(?:ing)?(?!\w)|"
     r"анти[\s._/-]*блок(?:ировк\w*)?|"
     r"обход[\s._/-]*(?:блокировк\w*|dpi)|"
+    r"(?<!\w)dpi[\s._/-]*обход\w*(?!\w)|"
     r"мобильн\w*[\s._/-]+(?:интернет|сет\w*|доступ|связ\w*)",
     re.IGNORECASE,
 )
