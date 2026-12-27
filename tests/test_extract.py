@@ -175,3 +175,36 @@ if __name__=="__main__": unittest.main()
         self.assertEqual(len(xray), 1)
         self.assertEqual(xray[0]["settings"]["address"], "socks.example")
         self.assertEqual(xray[0]["settings"]["port"], 1080)
+
+
+    def test_complete_xray_profile_does_not_scan_metadata_for_fake_share_uris(self):
+        import json
+        from aeryx_json_parser.pipeline import _parse_document
+
+        profile = {
+            "remarks": "source profile",
+            "inbounds": [],
+            "outbounds": [{
+                "protocol": "vless",
+                "tag": "remote-vless",
+                "settings": {
+                    "vnext": [{
+                        "address": "node.example",
+                        "port": 443,
+                        "users": [{"id": UUID, "encryption": "none"}],
+                    }]
+                },
+                "streamSettings": {"network": "tcp"},
+            }, {"protocol": "freedom", "tag": "direct", "settings": {}}],
+            "routing": {"rules": []},
+            "dns": {"servers": ["https://resolver.example/dns-query"]},
+        }
+        links, providers, xray = _parse_document(
+            json.dumps([profile]),
+            include_uri_strings=False,
+        )
+
+        self.assertEqual(links, [])
+        self.assertEqual(providers, [])
+        self.assertEqual(len(xray), 1)
+        self.assertEqual(xray[0]["protocol"], "vless")
