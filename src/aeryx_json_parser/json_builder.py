@@ -459,7 +459,10 @@ def _build_country_outputs_in_place(
                 "Protocols unavailable in Xray are counted separately here and remain in the Mihomo YAML output when supported by Mihomo. "
                 "The full output profiles are checked with the official Xray-core binary in the publishing workflow before files are published. "
                 "Generated country profiles use config/xray-profile-template.json. Complete source Xray profiles are appended without rewriting their fields, inbounds, DNS or routing. "
-                "JSON serialization normalizes whitespace, but the parsed profile objects are retained. Routing is self-contained for generated profiles and does not require external GeoSite/GeoIP files."
+                "JSON serialization normalizes whitespace, but the parsed profile objects are retained. "
+                "preserved_source_outbound_count includes every raw outbound in those profiles; preserved_source_proxy_outbound_count excludes Xray control/local outbounds. "
+                "total_proxy_config_count combines those preserved proxy outbounds with standalone generated proxy occurrences; validated_config_count retains its legacy generated-input meaning. "
+                "Routing is self-contained for generated profiles and does not require external GeoSite/GeoIP files."
             ),
         },
     }
