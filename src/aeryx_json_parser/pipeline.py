@@ -290,12 +290,36 @@ def _safe_json_shape(content: str) -> dict[str, Any]:
     collection_keys = {"outbounds", "proxies", "servers", "nodes", "configs", "items", "data", "result"}
     collection_lengths: Counter[str] = Counter()
     protocol_values: Counter[str] = Counter()
+    xray_outbound_shapes: list[dict[str, Any]] = []
     stack = [root]
     visited = 0
     while stack and visited < 50000:
         value = stack.pop()
         visited += 1
         if isinstance(value, dict):
+            protocol = str(value.get("protocol") or "").lower()
+            settings = value.get("settings")
+            if protocol and isinstance(settings, dict) and len(xray_outbound_shapes) < 40:
+                raw_port = settings.get("port")
+                try:
+                    parsed_port = int(raw_port)
+                    port_valid = 1 <= parsed_port <= 65535
+                except (TypeError, ValueError):
+                    port_valid = False
+                xray_outbound_shapes.append({
+                    "protocol": protocol if re.fullmatch(r"[a-z0-9_-]{1,32}", protocol) else "other",
+                    "settings_keys": sorted(
+                        key for key in settings.keys()
+                        if isinstance(key, str) and re.fullmatch(r"[A-Za-z0-9_-]{1,48}", key)
+                    )[:24],
+                    "has_address": bool(settings.get("address") or settings.get("server")),
+                    "port_present": raw_port not in (None, ""),
+                    "port_type": type(raw_port).__name__,
+                    "port_valid": port_valid,
+                    "has_id": bool(settings.get("id")),
+                    "vnext_count": len(settings.get("vnext", [])) if isinstance(settings.get("vnext"), list) else 0,
+                    "servers_count": len(settings.get("servers", [])) if isinstance(settings.get("servers"), list) else 0,
+                })
             for key, nested in value.items():
                 key_text = str(key).lower()
                 if key_text in {"protocol", "type"} and isinstance(nested, str):
@@ -314,6 +338,7 @@ def _safe_json_shape(content: str) -> dict[str, Any]:
         "root_keys": root_keys,
         "collection_lengths": dict(sorted(collection_lengths.items())),
         "type_values": dict(sorted(protocol_values.items())[:32]),
+        "xray_outbound_shapes": xray_outbound_shapes,
         "inspected_items": visited,
     }
 
