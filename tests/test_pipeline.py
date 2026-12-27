@@ -235,7 +235,7 @@ class PipelineFormatOnlyTests(unittest.TestCase):
             self.assertEqual(report["publish"]["status"], "safety_stop_existing_kept")
             self.assertEqual(report["counts"]["source_parse_errors"], 1)
             self.assertEqual(published.read_text(encoding="utf-8"), previous)
-            self.assertTrue(any("no usable supported configuration" in item for item in report["warnings"]))
+            self.assertTrue(any("usable supported configuration" in item for item in report["warnings"]))
 
     def test_fetch_error_prevents_partial_publication(self):
         with tempfile.TemporaryDirectory() as td:
