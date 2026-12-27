@@ -27,6 +27,10 @@ The parser collects configured sources. Main input formats are VLESS share URIs,
 
 The outer source-profile shell (inbounds, routing, DNS and presentation metadata) is replaced by Aeryx's standard template with country grouping and a global Auto profile. Legacy Xray `settings.vnext` and `settings.servers` structures are migrated to the current flat outbound schema; WebSocket `headers.Host` is moved to `wsSettings.host`. This is required for compatibility with the current Xray release, so the original JSON is not preserved byte-for-byte.
 
+Hysteria2 share URIs support Salamander obfuscation, `mport` and `mportHopInt`. Port hopping is emitted using the current Xray `udphop` UDP mask and mapped to Mihomo's native `ports` and `hop-interval` fields.
+
+The Happ subscription uses Xray's outbound format. Protocols that the current Xray core cannot represent as native outbounds (for example TUIC, AnyTLS and SSR) cannot be included in that output. Such entries are not silently removed: if any source contains an outbound that cannot be represented, the release stops and both previously published subscriptions remain unchanged.
+
 The parser performs no DNS, TCP, proxy-connectivity or tunnel-availability tests. It does not filter configurations by reachability, IP address or country. Country is used only as a display/grouping label; when it cannot be resolved, the node is placed in the Europe group.
 
 Before publication, the complete Happ profile array is checked with the official Xray-core binary using `run -test`. The complete YAML configuration is checked separately with the official Mihomo binary. These checks verify configuration syntax and compatibility, but **do not connect to servers or establish that a node is online**. If conversion fails or the final configuration does not pass validation, the workflow does not publish a partial result and retains the previous file.
