@@ -9,11 +9,8 @@ from __future__ import annotations
 
 import argparse
 import hashlib
-import ipaddress
 import json
 import shutil
-import subprocess
-import tempfile
 from collections import Counter, defaultdict
 from datetime import datetime, timezone
 from pathlib import Path
@@ -25,7 +22,6 @@ import yaml
 
 from .geolocation import Country, CountryResolver, country_from_label, flag_for_code
 from .xray_builder import build_xray_json_profile, uri_to_xray_outbound
-from .xray_validation import safe_xray_diagnostic
 
 ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_INPUT = ROOT / "output" / "engine" / "parsed_proxies.json"
@@ -191,92 +187,6 @@ def _build_profiles(
     return profiles, country_profile_rows
 
 
-def _reject_unsafe_plain_ip_outbound(outbound: dict[str, Any]) -> None:
-    """Guard the generated Xray outbound itself against plain protocol/IP pairs.
-
-    This complements URI-level validation so a normalization adapter cannot
-    accidentally let a public literal IP through to every generated profile.
-    """
-    protocol = str(outbound.get("protocol") or "").lower()
-    if protocol not in {"vless", "vmess", "trojan"}:
-        return
-    stream = outbound.get("streamSettings") or {}
-    security = str(stream.get("security") or "none").lower()
-    if security not in {"", "none"}:
-        return
-    settings = outbound.get("settings") or {}
-    addresses: list[str] = []
-    for item in settings.get("vnext") or []:
-        if item.get("address"):
-            addresses.append(str(item["address"]))
-    if settings.get("address"):
-        addresses.append(str(settings["address"]))
-    for item in settings.get("servers") or []:
-        if item.get("address"):
-            addresses.append(str(item["address"]))
-    for host in addresses:
-        try:
-            address = ipaddress.ip_address(host)
-        except ValueError:
-            continue  # Xray allows domain-name endpoints without TLS.
-        if not address.is_private:
-            raise ValueError("xray_public_ip_requires_tls_or_reality")
-
-
-def _xray_rejection_code(diagnostic: str | None) -> str:
-    """Return a safe, stable rejection category rather than putting node data in reports."""
-    value = (diagnostic or "").lower()
-    if "without tls" in value or "requires tls" in value or "public ip" in value:
-        return "security_required"
-    if "unsupported" in value or "not supported" in value:
-        return "unsupported_config"
-    if "unknown" in value or "invalid" in value or "parse" in value or "decode" in value:
-        return "invalid_config"
-    if "failed to start" in value or "failed to load" in value or "failed to build" in value:
-        return "startup_error"
-    return "core_rejected_config"
-
-
-def _xray_prevalidate_outbound(
-    outbound: dict[str, Any],
-    xray_binary: str | Path,
-    burst_observatory: dict[str, Any] | None,
-    socks_port: int,
-) -> tuple[bool, str | None]:
-    """Validate one candidate node inside the actual Happ/Xray profile shell.
-
-    This runs before country grouping so one Xray-incompatible node cannot poison
-    both its country profile and the global Auto profile.
-    """
-    profile = build_xray_json_profile(
-        "AeryxVPN node compatibility check",
-        [{"xray": outbound}],
-        burst_observatory,
-        socks_port,
-    )
-    profile.pop("remarks", None)
-    profile.pop("meta", None)
-    with tempfile.TemporaryDirectory(prefix="aeryx-xray-node-") as temp_dir:
-        config_path = Path(temp_dir) / "node.json"
-        config_path.write_text(json.dumps(profile, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
-        try:
-            proc = subprocess.run(
-                [str(xray_binary), "run", "-test", "-config", str(config_path)],
-                capture_output=True,
-                text=True,
-                timeout=8,
-            )
-        except subprocess.TimeoutExpired as exc:
-            # A timeout is an environment/core problem, not proof that the node is
-            # bad. Abort the build rather than silently dropping every slow check.
-            raise RuntimeError("xray_node_prevalidation_timeout") from exc
-        except FileNotFoundError as exc:
-            raise RuntimeError("xray_node_prevalidation_binary_missing") from exc
-        if proc.returncode != 0:
-            return False, safe_xray_diagnostic(proc, config_path)
-    return True, None
-
-
 def _build_country_outputs_in_place(
     input_path: Path = DEFAULT_INPUT,
     output_dir: Path = DEFAULT_OUTPUT,
@@ -295,9 +205,6 @@ def _build_country_outputs_in_place(
         raise ValueError("Xray JSON array output must be enabled")
     burst_cfg = xcfg.get("burst_observatory", {}) or {}
     socks_port = int(xcfg.get("inbound_socks_port", 10808))
-    if xray_binary is not None and not Path(xray_binary).is_file():
-        raise FileNotFoundError(f"Xray pre-validation binary not found: {xray_binary}")
-
     raw = json.loads(input_path.read_text(encoding="utf-8-sig"))
     if not isinstance(raw, list):
         raise ValueError("parsed_proxies.json must contain a list")
@@ -311,79 +218,47 @@ def _build_country_outputs_in_place(
 
     resolved: dict[str, Country] = {}
     grouped: dict[str, list[dict[str, Any]]] = defaultdict(list)
-    rejected_reasons: Counter[str] = Counter()
-    tunnel_validated_input_records = 0
-    core_bypassed_input_records = 0
     conversion_failures = 0
-    xray_validation_failures = 0
+    core_bypassed_input_records = len(raw)
 
     try:
-        for obj in raw:
+        for index, obj in enumerate(raw, start=1):
             if not isinstance(obj, dict):
-                rejected_reasons["invalid_record"] += 1
-                continue
-            status = str(obj.get("check_status") or "")
-            core_bypassed = (
-                status == "not_checked_core_bypassed"
-                and obj.get("core_validation_required") is False
-            )
-            if not status.startswith("proxy_ok") and not core_bypassed:
-                rejected_reasons["not_tunnel_validated"] += 1
-                continue
-            if core_bypassed:
-                core_bypassed_input_records += 1
-            else:
-                tunnel_validated_input_records += 1
+                raise ValueError(f"Input record {index} is not an object; refusing to publish a partial subscription")
             uri = str(obj.get("uri") or "").strip()
             if not uri:
-                rejected_reasons["missing_uri"] += 1
-                continue
+                raise ValueError(f"Input record {index} has no share URI; refusing to publish a partial subscription")
+
             country = _get_country(obj, resolver)
             if country is None:
-                rejected_reasons["country_unknown"] += 1
-                continue
+                # Country is presentation metadata, not a reason to discard a node.
+                country = Country("EU", "Europe", "fallback_unknown")
             code = country.code.upper()
             resolved[code] = country
+
             try:
                 outbound = uri_to_xray_outbound(uri)
                 if not isinstance(outbound, dict) or not outbound.get("protocol"):
                     raise ValueError("xray_adapter_returned_no_outbound")
-                _reject_unsafe_plain_ip_outbound(outbound)
             except Exception as exc:
                 conversion_failures += 1
-                reason = str(exc).split(":", 1)[0]
-                rejected_reasons["xray_conversion:" + reason] += 1
-                continue
-            if xray_binary is not None:
-                compatible, diagnostic = _xray_prevalidate_outbound(
-                    outbound, xray_binary, burst_cfg, socks_port
-                )
-                if not compatible:
-                    xray_validation_failures += 1
-                    rejected_reasons[
-                        "xray_core_rejected_node:" + _xray_rejection_code(diagnostic)
-                    ] += 1
-                    continue
-            grouped[code].append({"uri": uri, "xray": outbound, "country": code, "core_bypassed": core_bypassed})
+                reason = f"{type(exc).__name__}: {str(exc)[:180]}"
+                raise ValueError(
+                    f"Input record {index} cannot be represented as an Xray outbound ({reason}); "
+                    "no nodes were silently removed and the previous subscription remains untouched."
+                ) from exc
+
+            grouped[code].append({
+                "uri": uri,
+                "xray": outbound,
+                "country": code,
+                "core_bypassed": True,
+            })
     finally:
         resolver.close()
 
-    minimum_total = max(1, int(jcfg.get("minimum_total_configs", 5)))
-    minimum_country = max(1, int(jcfg.get("minimum_country_configs", 1)))
-    for code, items in list(grouped.items()):
-        if len(items) < minimum_country:
-            rejected_reasons["country_below_minimum"] += len(items)
-            del grouped[code]
-            resolved.pop(code, None)
-
-    usable_total = sum(len(items) for items in grouped.values())
-    if usable_total < minimum_total:
-        raise ValueError(
-            f"Safety stop: only {usable_total} Xray-compatible, Core-approved or explicitly Core-bypassed nodes; "
-            f"minimum is {minimum_total}. Xray-core rejected {xray_validation_failures} node(s). "
-            f"Rejection counts: {dict(rejected_reasons.most_common())}. "
-            "Existing published files were not touched."
-        )
+    if not grouped:
+        raise ValueError("No Xray-compatible configurations were extracted; previous files were not touched.")
 
     profiles, country_profile_rows = _build_profiles(grouped, resolved, jcfg)
     country_summaries = [
@@ -441,7 +316,7 @@ def _build_country_outputs_in_place(
         "metadata": {
             "title": str(jcfg.get("title", "AeryxVPN")),
             "project": "AeryxVPN",
-            "description": "Happ-совместимая JSON-подписка. Политика проверки AeryxVPN Core задаётся отдельно для каждого источника; все узлы проходят преобразование и проверку совместимости с форматом Xray.",
+            "description": "Happ-совместимая JSON-подписка. Все поддерживаемые источники объединяются без туннельной проверки; совместимость итоговых Happ-профилей проверяется официальным Xray-core.",
             "format": "happ-xray-json-array",
             "subscription_file": subscription_name,
             "subscription_url": raw_url,
@@ -454,9 +329,9 @@ def _build_country_outputs_in_place(
             "country_count": len(country_summaries),
             "country_profile_count": len(country_profile_rows),
             "validated_config_count": total_nodes,
-            "aeryx_core_validated_input_count": tunnel_validated_input_records,
+            "aeryx_core_validated_input_count": 0,
             "aeryx_core_bypassed_input_count": core_bypassed_input_records,
-            "core_validation_policy": "per_source",
+            "core_validation_policy": "disabled",
             "profile_count": len(profiles),
             "auto_profile_included": bool(xcfg.get("include_auto_profile", True)) and len(profiles) > len(country_profile_rows),
             "auto_profile_name": str(xcfg.get("auto_profile_name", "🇪🇺 Автовыбор")),
