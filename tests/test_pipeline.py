@@ -159,6 +159,50 @@ class PipelineFormatOnlyTests(unittest.TestCase):
             )
             self.assertEqual(preserved["unknownFutureField"], {"must": "be retained"})
 
+    def test_fetch_error_prevents_partial_publication(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            sources = root / "sources.txt"
+            good_url = "https://good.example/sub"
+            bad_url = "https://unavailable.example/sub"
+            sources.write_text(good_url + "\n" + bad_url + "\n", encoding="utf-8")
+            config = _settings(root)
+            output_dir = root / "out"
+            output_dir.mkdir()
+            published = output_dir / "AeryxVPN.txt"
+            previous = "vless://old@old.example:443#previous\n"
+            published.write_text(previous, encoding="utf-8")
+
+            good = _fetch_result(
+                good_url,
+                f"vless://{UUID}@good.example:443?security=tls#good",
+                "good.example",
+            )
+            bad = FetchResult(
+                url=bad_url,
+                final_url=bad_url,
+                status="error",
+                status_code=503,
+                error="HTTP 503",
+                source_name="unavailable.example",
+            )
+
+            def fake_fetch(source, deadline=None):
+                return good if source["url"] == good_url else bad
+
+            with patch.object(pipeline.Fetcher, "fetch", side_effect=fake_fetch):
+                report = pipeline.run_pipeline(
+                    config,
+                    sources,
+                    check_mode="none",
+                    refresh_routing=False,
+                )
+
+            self.assertEqual(report["publish"]["status"], "safety_stop_existing_kept")
+            self.assertEqual(report["counts"]["source_errors"], 1)
+            self.assertEqual(published.read_text(encoding="utf-8"), previous)
+            self.assertTrue(any("source(s) could not be fetched" in item for item in report["warnings"]))
+
     def test_unconvertible_entry_prevents_partial_publication(self):
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
