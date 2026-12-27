@@ -11,6 +11,7 @@ import argparse
 import copy
 import hashlib
 import json
+import re
 import shutil
 import tempfile
 from collections import defaultdict
@@ -234,64 +235,231 @@ def _country_profile_name(country: Country) -> str:
     return RUSSIAN_COUNTRY_NAMES.get(country.name, country.name)
 
 
+_BS_NAME_PATTERN = re.compile(
+    r"(?<!\w)(?:бс|bs)(?!\w)|"
+    r"бел(?:ый|ые|ых|ого|ому|ыми|ым|ую)?[\s._-]*списк\w*|"
+    r"обход[\s._/-]*(?:бс|bs|бел(?:ый|ые|ых|ого|ому|ыми|ым|ую)?[\s._-]*списк\w*)|"
+    r"(?<!\w)white[\s_-]*lists?(?!\w)|(?<!\w)whitelist(?:s)?(?!\w)|"
+    r"(?<!\w)allowlist(?:s)?(?!\w)|(?<!\w)bypass(?:ing)?(?!\w)",
+    re.IGNORECASE,
+)
+
+
+def _has_bs_label(*values: Any) -> bool:
+    """Recognize common Russian/English names for whitelist or BС bypass configs."""
+    return any(
+        _BS_NAME_PATTERN.search(str(value))
+        for value in values
+        if value is not None and str(value).strip()
+    )
+
+
+def _profile_source_records(
+    profile: dict[str, Any],
+    all_records: list[dict[str, Any]],
+) -> list[dict[str, Any]]:
+    """Find parsed nodes represented by a complete source profile's outbounds."""
+    identities: set[tuple[str, ...]] = set()
+    source_outbounds = profile.get("outbounds")
+    if isinstance(source_outbounds, list):
+        for source_item in source_outbounds:
+            if not isinstance(source_item, dict):
+                continue
+            try:
+                flattened = expand_xray_outbound_to_flat(source_item)
+            except (TypeError, ValueError, KeyError):
+                continue
+            identities.update(
+                identity for item in flattened
+                if (identity := _source_outbound_identity(item))
+            )
+    if not identities:
+        return []
+    return [
+        record for record in all_records
+        if _source_outbound_identity(record.get("xray") or {}) in identities
+    ]
+
+
+def _profile_has_bs_label(
+    profile: dict[str, Any],
+    matched_records: list[dict[str, Any]],
+) -> bool:
+    labels: list[str] = []
+    for key in ("remarks", "name", "title", "profileName", "profile_name"):
+        value = profile.get(key)
+        if value:
+            labels.append(str(value))
+    for outbound in profile.get("outbounds", []) or []:
+        if not isinstance(outbound, dict):
+            continue
+        for key in ("tag", "name", "remarks", "remark", "title"):
+            value = outbound.get(key)
+            if value:
+                labels.append(str(value))
+    return _has_bs_label(*labels) or any(
+        bool(record.get("is_bs")) for record in matched_records
+    )
+
+
+def _profile_location_name(
+    profile: dict[str, Any],
+    matched_records: list[dict[str, Any]],
+    countries: dict[str, Country],
+) -> str:
+    """Replace stock labels with a country name derived from matched node geography."""
+    codes = {
+        str(record.get("country") or "").upper()
+        for record in matched_records
+        if record.get("country")
+    }
+    if len(codes) == 1:
+        code = next(iter(codes))
+        country = countries.get(code)
+        base_name = _country_profile_name(country) if country else "Неизвестная локация"
+    elif len(codes) > 1:
+        base_name = "Разные локации"
+    else:
+        country = None
+        for key in ("remarks", "name", "title", "profileName", "profile_name"):
+            label = str(profile.get(key) or "")
+            if not label:
+                continue
+            country = country_from_label(label, method="parser_label")
+            if country:
+                break
+        base_name = _country_profile_name(country) if country else "Неизвестная локация"
+
+    if _profile_has_bs_label(profile, matched_records):
+        return f"{base_name} • БС"
+    return base_name
+
+
+def _record_has_bs_label(
+    record: dict[str, Any],
+    outbound: dict[str, Any],
+    source_profiles: list[dict[str, Any]],
+) -> bool:
+    labels = _label_candidates(record)
+    for key in ("remarks", "tag", "profile_name", "title"):
+        value = record.get(key)
+        if value:
+            labels.append(str(value))
+    if _has_bs_label(*labels):
+        return True
+
+    if not bool(record.get("passthrough_xray_profile")):
+        return False
+    profile = _find_source_profile_for_outbound(record, outbound, source_profiles)
+    if profile is None:
+        return False
+    if _profile_has_bs_label(profile, []):
+        return True
+
+    identity = _source_outbound_identity(outbound)
+    for source_item in profile.get("outbounds", []) or []:
+        if not isinstance(source_item, dict):
+            continue
+        try:
+            flattened = expand_xray_outbound_to_flat(source_item)
+        except (TypeError, ValueError, KeyError):
+            continue
+        if any(_source_outbound_identity(item) == identity for item in flattened):
+            if _has_bs_label(
+                source_item.get("tag"),
+                source_item.get("name"),
+                source_item.get("remarks"),
+                source_item.get("remark"),
+                source_item.get("title"),
+            ):
+                return True
+    return False
+
+
 def _build_profiles(
     grouped: dict[str, list[dict[str, Any]]],
     countries: dict[str, Country],
     settings: dict[str, Any],
+    source_profiles: list[dict[str, Any]] | None = None,
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     xcfg = settings.get("xray_json", {}) or {}
     burst_observatory = xcfg.get("burst_observatory", {}) or {}
     socks_port = int(xcfg.get("inbound_socks_port", 10808))
     if not isinstance(burst_observatory, dict):
         raise ValueError("json_subscription.xray_json.burst_observatory must be an object")
-    country_profiles: list[dict[str, Any]] = []
-    country_profile_rows: list[dict[str, Any]] = []
 
-    # Keep one profile per country and preserve the original input order.
-    # No Core-based prioritization or node reordering is performed.
+    source_profiles = source_profiles or []
+    all_records = [
+        record for country_records in grouped.values() for record in country_records
+    ]
     ordered_groups = sorted(
         grouped.items(),
         key=lambda item: (-len(item[1]), _country_sort(item[0])),
     )
-    all_records = [
-        record for country_records in grouped.values() for record in country_records
-    ]
+
+    country_profile_rows: list[dict[str, Any]] = []
     for code, country_records in ordered_groups:
         country = countries[code]
         if not country_records:
             continue
-        records = list(country_records)
         name = _country_profile_name(country)
-        profile = build_xray_json_profile(name, records, burst_observatory, socks_port)
-        country_profiles.append(profile)
-
-        # Legacy metadata fields remain for panel compatibility. Their values
-        # describe the disabled Core state, not a validation decision per source.
-        bypassed_count = len(records)
-        validated_count = 0
-        policy = "disabled"
         country_profile_rows.append({
             "code": code,
             "name": country.name,
             "flag": flag_for_code(code),
             "profile_name": name,
-            "node_count": len(records),
-            "core_validation_policy": policy,
-            "core_validation_required": validated_count > 0,
-            "core_bypassed_node_count": bypassed_count,
-            "core_validated_node_count": validated_count,
+            "node_count": len(country_records),
+            "core_validation_policy": "disabled",
+            "core_validation_required": False,
+            "core_bypassed_node_count": len(country_records),
+            "core_validated_node_count": 0,
             "core_bypassed_nodes_first": False,
             "balancer_tag": "balancer",
             "balancing": "burstObservatory+leastPing",
         })
 
-    # Preserve the original profile layout: global Auto first, then one profile
-    # per country. Auto keeps the same configuration occurrence order as input.
+    # One global Auto profile contains every extracted compatible node.
     profiles: list[dict[str, Any]] = []
     if all_records:
         auto_name = str(xcfg.get("auto_profile_name", "🇪🇺 Автовыбор"))
         profiles.append(build_xray_json_profile(auto_name, all_records, burst_observatory, socks_port))
-    profiles.extend(country_profiles)
+
+    # Keep complete source profiles as individual location profiles. Their original
+    # Xray fields, inbounds, DNS, routing and auxiliary outbounds remain untouched;
+    # only the visible profile name is normalized to its resolved location.
+    covered_record_ids: set[int] = set()
+    for source_profile in source_profiles:
+        matched_records = _profile_source_records(source_profile, all_records)
+        covered_record_ids.update(id(record) for record in matched_records)
+        normalized_profile = copy.deepcopy(source_profile)
+        normalized_profile["remarks"] = _profile_location_name(
+            normalized_profile, matched_records, countries
+        )
+        profiles.append(normalized_profile)
+
+    # URI-only nodes (or parsed nodes not represented in a full source profile)
+    # still need location profiles. Split BС-marked and regular nodes so one
+    # marked config does not incorrectly label every config in that country.
+    fallback_groups: dict[tuple[str, bool], list[dict[str, Any]]] = defaultdict(list)
+    for code, country_records in ordered_groups:
+        for record in country_records:
+            if id(record) not in covered_record_ids:
+                fallback_groups[(code, bool(record.get("is_bs")))].append(record)
+
+    ordered_fallback_groups = sorted(
+        fallback_groups.items(),
+        key=lambda item: (-len(item[1]), _country_sort(item[0][0]), item[0][1]),
+    )
+    for (code, is_bs), records in ordered_fallback_groups:
+        if not records:
+            continue
+        name = _country_profile_name(countries[code])
+        if is_bs:
+            name = f"{name} • БС"
+        profiles.append(
+            build_xray_json_profile(name, records, burst_observatory, socks_port)
+        )
+
     return profiles, country_profile_rows
 
 
@@ -439,6 +607,7 @@ def _build_country_outputs_in_place(
                     "xray": copy.deepcopy(outbound),
                     "dependent_outbounds": dependencies,
                     "country": code,
+                    "is_bs": _record_has_bs_label(obj, outbound, preserved_source_profiles),
                     "core_bypassed": True,
                     "preserve_source_fields": isinstance(source_outbound, dict),
                 })
@@ -446,22 +615,31 @@ def _build_country_outputs_in_place(
         resolver.close()
 
     if grouped:
-        profiles, country_profile_rows = _build_profiles(grouped, resolved, jcfg)
+        profiles, country_profile_rows = _build_profiles(
+            grouped, resolved, jcfg, preserved_source_profiles
+        )
     elif preserved_source_profiles:
-        profiles, country_profile_rows = [], []
+        # Keep a complete source profile even when no shareable Xray node could be
+        # extracted from it. Without extracted nodes there is no honest Auto profile
+        # or geolocation to synthesize.
+        profiles, country_profile_rows = copy.deepcopy(preserved_source_profiles), []
     else:
         raise ValueError(
             "No Xray-compatible configurations or complete source Xray profiles were extracted; "
             "previous files were not touched."
         )
 
-    generated_profile_count = len(profiles)
+    # Source profiles are placed immediately after the single global Auto profile
+    # when parsed nodes exist; otherwise they remain the only available profiles.
+    source_profile_start_index = 2 if grouped else 1
     preserved_source_profile_indices = list(
-        range(generated_profile_count + 1, generated_profile_count + len(preserved_source_profiles) + 1)
+        range(
+            source_profile_start_index,
+            source_profile_start_index + len(preserved_source_profiles),
+        )
     )
-    profiles.extend(preserved_source_profiles)
     # A generated proxy must never retain a dangling dialerProxy/proxySettings
-    # reference. Validate both generated and untouched source profiles before
+    # reference. Validate generated and normalized source profiles before
     # writing the publication candidate.
     for profile_index, profile in enumerate(profiles, start=1):
         try:
@@ -515,7 +693,7 @@ def _build_country_outputs_in_place(
     updated_local = moment.astimezone(tz).strftime("%d.%m.%Y %H:%M")
     raw_url = f"https://raw.githubusercontent.com/{repository}/{branch or 'main'}/{subscription_name}" if repository else subscription_name
     burst_cfg = xcfg.get("burst_observatory", {}) or {}
-    auto_profile_included = bool(country_profile_rows) and generated_profile_count > len(country_profile_rows)
+    auto_profile_included = bool(grouped)
     balancing = {
         "engine": "Xray-core",
         "per_country": "burstObservatory+leastPing",
@@ -532,7 +710,7 @@ def _build_country_outputs_in_place(
         "metadata": {
             "title": str(jcfg.get("title", "AeryxVPN")),
             "project": "AeryxVPN",
-            "description": "Happ-совместимая JSON-подписка. Совместимые конфигурации сгруппированы по географии; при наличии хотя бы одного узла создаётся единый профиль «Автовыбор». Проверки доступности туннелей не выполняются.",
+            "description": "Happ-совместимая JSON-подписка. Создаётся один общий профиль «Автовыбор», исходные профили сохраняются с названиями локаций. Проверки доступности туннелей не выполняются.",
             "format": "happ-xray-json-array",
             "subscription_file": subscription_name,
             "subscription_url": raw_url,
@@ -565,14 +743,14 @@ def _build_country_outputs_in_place(
             "core_bypassed_nodes_first": False,
             "profile_template_revision": "1.5.2",
             "note": (
-                "Metadata sidecar only. Import AeryxVPN.json; it is a JSON array of complete Xray profiles, one profile per country and, when compatible nodes exist, one global Auto profile. "
+                "Metadata sidecar only. Import AeryxVPN.json; it is a JSON array with one global Auto profile and individual source profiles renamed by resolved location. "
                 "Every Xray-compatible configuration is converted without tunnel, TCP, or DNS checks. "
                 "Protocols unavailable in Xray are counted separately here and remain in the Mihomo YAML output when supported by Mihomo. "
                 "No Xray-core, TCP, DNS, or tunnel-availability checks are performed before publication. "
-                "Generated country profiles use config/xray-profile-template.json. Complete source Xray profiles are appended without rewriting their fields, inbounds, DNS or routing; shareable outbounds are also included in generated country and global Auto profiles. "
-                "JSON serialization normalizes whitespace, but the parsed profile objects are retained. "
-                "preserved_source_outbound_count includes every raw outbound in those profiles; preserved_source_proxy_outbound_count excludes Xray control/local outbounds. "
-                "total_proxy_config_count combines those preserved proxy outbounds with standalone generated proxy occurrences; validated_config_count retains its legacy generated-input meaning. "
+                "Complete source Xray profiles retain their original Xray fields, inbounds, DNS, routing and outbounds; only the visible remarks are normalized to the resolved location and receive a БС marker when their profile/configuration names indicate whitelist bypass. "
+                "Their shareable outbounds are also included in the global Auto profile. URI-only configurations without a complete source profile are grouped by location. "
+                "preserved_source_outbound_count includes every raw outbound in source profiles; preserved_source_proxy_outbound_count excludes Xray control/local outbounds. "
+                "total_proxy_config_count combines the global Auto proxy occurrences with proxy outbounds in the individual source profiles; validated_config_count retains its legacy generated-input meaning. "
                 "Routing is self-contained for generated profiles and does not require external GeoSite/GeoIP files."
             ),
         },
@@ -606,7 +784,7 @@ def _build_country_outputs_in_place(
         "note": (
             "All Xray-compatible records were converted; no deduplication or network reachability checks were performed. "
             "Non-Xray protocols are counted in xray_omitted_protocol_counts and are retained in the separate Mihomo YAML when supported. "
-            "Complete source Xray profiles are appended without changing their parsed fields, DNS, inbounds or routing. "
+            "Complete source Xray profiles remain individual location entries; only their visible remarks are normalized. One global Auto profile contains the extracted compatible nodes. "
             "No configuration reachability or core validation is performed."
         ),
     }

@@ -699,7 +699,7 @@ def test_complete_source_profile_is_appended_without_rewriting_outer_fields(tmp_
     source, config = case._fixture(tmp_path)
     records = json.loads(source.read_text(encoding="utf-8"))
     records[0]["passthrough_xray_profile"] = True
-    records[0]["name"] = "Untouched source profile"
+    records[0]["name"] = "🇩🇪 Germany • Untouched source profile"
     records[0]["xray_outbound"] = {
         "protocol": "vless",
         "tag": "source-proxy",
@@ -749,13 +749,15 @@ def test_complete_source_profile_is_appended_without_rewriting_outer_fields(tmp_
     out = tmp_path / "publish"
     report = build_country_outputs(source, out, config, "owner/repo", "main")
     profiles = json.loads((out / "AeryxVPN.json").read_text(encoding="utf-8"))
-    assert profiles[-1] == profile
+    expected_source_profile = dict(profile)
+    expected_source_profile["remarks"] = "Германия"
+    assert profiles[1] == expected_source_profile
     assert report["preserved_source_profile_count"] == 1
     assert report["preserved_source_outbound_count"] == 4
     assert report["preserved_source_proxy_outbound_count"] == 1
     assert report["total_proxy_config_count"] == 7
     metadata = json.loads((out / "AeryxVPN.metadata.json").read_text(encoding="utf-8"))["metadata"]
-    assert metadata["preserved_source_profile_indices"] == [len(profiles)]
+    assert metadata["preserved_source_profile_indices"] == [2]
     assert metadata["preserved_source_outbound_count"] == 4
     assert metadata["preserved_source_proxy_outbound_count"] == 1
     assert metadata["total_proxy_config_count"] == 7
@@ -770,9 +772,64 @@ def test_complete_source_profile_is_appended_without_rewriting_outer_fields(tmp_
     assert auto_by_tag["fragment"]["settings"] == {
         "fragment": {"packets": "1-1", "length": "10-20", "interval": "10-20"}
     }
-    assert profiles[-1]["remarks"] == "Untouched source profile"
+    assert profiles[1]["remarks"] == "Германия"
     validate_xray_profile_outbound_dependencies(auto_profile)
-    validate_xray_profile_outbound_dependencies(profiles[-1])
+    validate_xray_profile_outbound_dependencies(profiles[1])
+
+
+def test_location_profiles_are_renamed_and_bs_labels_are_marked(tmp_path):
+    case = UnifiedJSONBuilderTests()
+    source, config = case._fixture(tmp_path)
+    records = json.loads(source.read_text(encoding="utf-8"))[:1]
+    records[0]["passthrough_xray_profile"] = True
+    records[0]["name"] = "🇩🇪 Germany • Белые списки / Обход БС"
+    outbound = uri_to_xray_outbound(records[0]["uri"])
+    outbound["tag"] = "stock-proxy"
+    records[0]["xray_outbound"] = outbound
+    source.write_text(json.dumps(records, ensure_ascii=False), encoding="utf-8")
+
+    source_profile = {
+        "remarks": "Stock provider profile",
+        "meta": {"keep": True},
+        "inbounds": [{"tag": "source-in", "protocol": "socks", "listen": "127.0.0.1", "port": 1080}],
+        "outbounds": [dict(outbound)],
+        "routing": {"rules": [{"type": "field", "domain": ["domain:preserve.example"]}]},
+        "dns": {"servers": ["9.9.9.9"]},
+    }
+    (tmp_path / "source_profiles.json").write_text(
+        json.dumps([{"source_index": 1, "profile_index": 1, "profile": source_profile}], ensure_ascii=False),
+        encoding="utf-8",
+    )
+
+    out = tmp_path / "publish"
+    report = build_country_outputs(source, out, config, "owner/repo", "main")
+    profiles = json.loads((out / "AeryxVPN.json").read_text(encoding="utf-8"))
+    assert report["profile_count"] == 2  # one global Auto + one complete source profile
+    assert [profile["remarks"] for profile in profiles] == [
+        "🇪🇺 Автовыбор",
+        "Германия • БС",
+    ]
+    auto_tags = [item["tag"] for item in profiles[0]["outbounds"] if item.get("protocol") == "vless"]
+    assert auto_tags == ["proxy-1 • БС"]
+    assert profiles[1]["meta"] == {"keep": True}
+    assert profiles[1]["routing"] == source_profile["routing"]
+    assert profiles[1]["dns"] == source_profile["dns"]
+    assert profiles[1]["outbounds"] == source_profile["outbounds"]
+
+
+def test_bs_name_detector_recognizes_common_variants():
+    for label in (
+        "БС",
+        "Польша • Белые списки",
+        "Обход БС",
+        "обход белых списков",
+        "Whitelist",
+        "White list",
+        "BС bypass",
+    ):
+        assert json_builder._has_bs_label(label), label
+    for label in ("Германия", "Польша #2", "обычная конфигурация"):
+        assert not json_builder._has_bs_label(label), label
 
 
 def test_xray_unsupported_nodes_are_counted_without_blocking_compatible_json(tmp_path):

@@ -475,7 +475,7 @@ def _unique_outbounds(
             local_aliases[original_tag] = alias
 
         _rewrite_outbound_dependency_tags(item, local_aliases)
-        item["tag"] = f"proxy-{index}"
+        item["tag"] = f"proxy-{index}" + (" • БС" if record.get("is_bs") else "")
         if not record.get("preserve_source_fields"):
             if isinstance(item.get("settings"), dict):
                 item["settings"].setdefault("level", 8)
