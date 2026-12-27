@@ -8,6 +8,7 @@ leastPing balancing. The metadata and build report are non-importable sidecars.
 from __future__ import annotations
 
 import argparse
+import copy
 import hashlib
 import json
 import shutil
@@ -237,7 +238,12 @@ def _build_country_outputs_in_place(
             resolved[code] = country
 
             try:
-                outbound = uri_to_xray_outbound(uri)
+                source_outbound = obj.get("xray_outbound")
+                outbound = (
+                    copy.deepcopy(source_outbound)
+                    if isinstance(source_outbound, dict)
+                    else uri_to_xray_outbound(uri)
+                )
                 if not isinstance(outbound, dict) or not outbound.get("protocol"):
                     raise ValueError("xray_adapter_returned_no_outbound")
             except Exception as exc:
