@@ -217,7 +217,7 @@ def main() -> int:
         "Mihomo YAML built: "
         f"{report['published_config_count']} nodes; "
         f"protocols={report['protocol_counts']}; "
-        f"skipped={report['skipped_counts']}"
+        f"conversion_failures={report['conversion_failures']}"
     )
     return 0
 
