@@ -135,7 +135,10 @@ def _happ_headers(url: str, existing: dict[str, Any], settings: dict[str, Any]) 
         os.environ.get("HAPP_DEVICE_OS", "").strip()
         or str(profile.get("device_os") or profile.get("platform") or "iOS")
     )
-    profile["platform"] = str(profile.get("platform") or profile["device_os"])
+    profile["platform"] = (
+        os.environ.get("HAPP_DEVICE_OS", "").strip()
+        or str(profile.get("platform") or profile["device_os"])
+    )
     profile["os_version"] = (
         os.environ.get("HAPP_OS_VERSION", "").strip()
         or str(profile.get("os_version") or "18.3")
