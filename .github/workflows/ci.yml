@@ -66,6 +66,7 @@ jobs:
               "vless://11111111-1111-4111-8111-111111111111@127.0.0.1:443?security=tls&sni=example.com&type=ws&host=example.com&path=%2F#vless",
               "trojan://secret@127.0.0.1:443?sni=example.com&type=grpc&serviceName=grpc#trojan",
               "ss://YWVzLTI1Ni1nY206cGFzcw@127.0.0.1:8388#shadowsocks",
+              "hysteria2://secret@127.0.0.1:443?sni=example.com&obfs=salamander&obfs-password=secret#hysteria2",
           ]
           records = [{"xray": uri_to_xray_outbound(uri)} for uri in uris]
           profile = build_xray_json_profile("Aeryx CI compatibility", records)
