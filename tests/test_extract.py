@@ -110,3 +110,68 @@ class ExtractTests(unittest.TestCase):
         self.assertNotEqual(c.identity,d.identity)
 
 if __name__=="__main__": unittest.main()
+
+
+    def test_complete_source_profile_survives_control_outbounds_and_mixed_nodes(self):
+        import json
+        from aeryx_json_parser.adapters import extract_xray_profiles
+
+        profile = {
+            "remarks": "source-profile",
+            "inbounds": [{"tag": "local-socks", "protocol": "socks", "listen": "127.0.0.1", "port": 1080}],
+            "outbounds": [
+                {
+                    "protocol": "vless",
+                    "tag": "remote-vless",
+                    "settings": {
+                        "vnext": [{
+                            "address": "node.example",
+                            "port": 443,
+                            "users": [{"id": UUID, "encryption": "none"}],
+                        }]
+                    },
+                    "streamSettings": {"network": "tcp"},
+                },
+                {"protocol": "socks", "tag": "local-socks-template", "settings": {"auth": "noauth", "udp": True}},
+                {"protocol": "mixed", "tag": "local-mixed", "settings": {"udp": True}},
+                {"protocol": "fragment", "tag": "fragment", "settings": {}},
+                {"protocol": "leastload", "tag": "auto", "settings": {}},
+                {"protocol": "leastping", "tag": "least-ping", "settings": {}},
+                {"protocol": "freedom", "tag": "direct", "settings": {}},
+            ],
+            "routing": {"domainStrategy": "AsIs", "rules": []},
+            "dns": {"servers": ["9.9.9.9"]},
+            "customField": {"mustRemain": True},
+        }
+        raw = json.dumps([profile], ensure_ascii=False)
+
+        profiles = extract_xray_profiles(raw)
+        links, providers, xray = extract_structured_nodes(raw)
+
+        self.assertEqual(profiles, [profile])
+        self.assertEqual(providers, [])
+        self.assertEqual(links, [])
+        self.assertEqual(len(xray), 1)
+        self.assertEqual(xray[0]["protocol"], "vless")
+        self.assertEqual(xray[0]["settings"]["address"], "node.example")
+
+    def test_socks_outbound_with_remote_servers_is_not_skipped(self):
+        import json
+
+        obj = {
+            "outbounds": [{
+                "protocol": "socks",
+                "tag": "remote-socks",
+                "settings": {
+                    "servers": [{
+                        "address": "socks.example",
+                        "port": 1080,
+                        "users": [{"user": "name", "pass": "password"}],
+                    }]
+                },
+            }]
+        }
+        _, _, xray = extract_structured_nodes(json.dumps(obj))
+        self.assertEqual(len(xray), 1)
+        self.assertEqual(xray[0]["settings"]["address"], "socks.example")
+        self.assertEqual(xray[0]["settings"]["port"], 1080)
