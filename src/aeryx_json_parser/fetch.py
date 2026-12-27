@@ -9,13 +9,14 @@ from .extract import extract_html_links, extract_uri_strings, decode_layers
 from .adapters import extract_structured_nodes
 from .models import SUPPORTED_SCHEMES
 from .happ_compat import (
-    build_happ_request_headers,
-    is_valid_android_hwid,
+    build_default_happ_hwid,
+    build_happ_user_agent,
+    is_valid_happ_hwid,
     parse_happ_response,
     resolve_happ_url,
 )
 
-DEFAULT_UA = "Happ/4.13.0/Android"
+DEFAULT_UA = "Happ/4.4.1/ios CFNetwork/3860.300.31 Darwin/24.3.0"
 _ENV_RE = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)\}")
 
 CLIENT_LANDING_MARKERS = (
@@ -128,42 +129,62 @@ def _safe_set_header(headers: dict[str, Any], name: str, value: str) -> None:
 
 
 def _happ_headers(url: str, existing: dict[str, Any], settings: dict[str, Any]) -> dict[str, Any]:
-    """Build the current upstream Happ request headers without synthesizing identity."""
+    """Build the exact default Happ request profile used by the supplied parser."""
     profile = dict(settings.get("happ_profile", {}) or {})
     profile["device_os"] = (
         os.environ.get("HAPP_DEVICE_OS", "").strip()
-        or str(profile.get("device_os") or profile.get("platform") or "Android")
+        or str(profile.get("device_os") or profile.get("platform") or "iOS")
     )
     profile["platform"] = str(profile.get("platform") or profile["device_os"])
     profile["os_version"] = (
         os.environ.get("HAPP_OS_VERSION", "").strip()
-        or str(profile.get("os_version") or "16")
+        or str(profile.get("os_version") or "18.3")
     )
     profile["device_model"] = (
         os.environ.get("HAPP_DEVICE_MODEL", "").strip()
-        or str(profile.get("device_model") or "")
+        or str(profile.get("device_model") or "iPhone 16 Pro Max")
+    )
+    profile["app_version"] = str(profile.get("app_version") or "4.4.1")
+    profile["user_agent"] = (
+        os.environ.get("HAPP_USER_AGENT", "").strip()
+        or str(profile.get("user_agent") or "").strip()
+        or build_happ_user_agent(profile)
     )
 
     source_hwid = next(
-        (str(value).strip() for key, value in existing.items() if str(key).lower() == "x-hwid"),
+        (
+            str(value[0] if isinstance(value, (list, tuple)) and value else value).strip()
+            for key, value in existing.items()
+            if str(key).lower() == "x-hwid"
+        ),
         "",
     )
     configured_hwid = os.environ.get("HAPP_HWID", "").strip()
     hwid = configured_hwid or source_hwid
-    if not is_valid_android_hwid(hwid):
-        hwid = ""
+    if not is_valid_happ_hwid(hwid):
+        hwid = build_default_happ_hwid()
 
-    headers: dict[str, Any] = build_happ_request_headers(profile, hwid=hwid)
+    # These are the six request headers used by the uploaded parser's Happ/iOS
+    # default profile. Keep the HWID in the UUID format it actually generates.
+    headers: dict[str, Any] = {
+        "User-Agent": profile["user_agent"],
+        "X-HWID": hwid,
+        "X-Device-OS": profile["device_os"],
+        "X-Ver-OS": profile["os_version"],
+        "X-Device-Model": profile["device_model"],
+        "Accept": "*/*",
+    }
     for name, raw_value in existing.items():
         name_text = str(name)
         if isinstance(raw_value, (list, tuple)):
             value = raw_value[0] if raw_value else ""
         else:
             value = raw_value
-        if name_text.lower() == "x-hwid" and not is_valid_android_hwid(str(value)):
+        if name_text.lower() == "x-hwid" and not is_valid_happ_hwid(str(value)):
             continue
         _safe_set_header(headers, name_text, str(value))
     return headers
+
 def _needs_happ_compatibility(url: str, result: FetchResult) -> bool:
     """Recognize provider wrappers that return a browser instruction instead of data."""
     path = urlsplit(url).path.lower()
