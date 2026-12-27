@@ -88,13 +88,38 @@ def _stream_settings(normalized: dict[str, Any], uri: str, protocol: str) -> dic
             "tlsSettings": tls_settings or {"serverName": host},
             "hysteriaSettings": {"version": 2, "auth": str(normalized.get("password") or "")},
         }
+        udp_masks: list[dict[str, Any]] = []
         obfs = normalized.get("obfs") or {}
         if obfs:
             if str(obfs.get("type", "")).lower() != "salamander" or not obfs.get("password"):
                 raise ValueError("xray_unsupported_hysteria2_obfs")
-            stream["finalmask"] = {
-                "udp": [{"type": "salamander", "settings": {"password": str(obfs["password"])}}]
-            }
+            udp_masks.append({
+                "type": "salamander",
+                "settings": {"password": str(obfs["password"])},
+            })
+
+        hop_ports = _first(query, "mport", _first(query, "ports", ""))
+        if hop_ports:
+            hop_interval = _first(query, "mportHopInt", _first(query, "hop-interval", "30"))
+            interval_parts = hop_interval.split("-")
+            try:
+                if not interval_parts or any(int(part) < 5 for part in interval_parts):
+                    raise ValueError
+            except ValueError as exc:
+                raise ValueError(
+                    "xray_hysteria2_hop_interval_must_be_at_least_5_seconds"
+                ) from exc
+            udp_masks.append({
+                "type": "udphop",
+                "settings": {
+                    "mode": "intervalremote",
+                    "interval": hop_interval,
+                    "remotePorts": hop_ports,
+                },
+            })
+
+        if udp_masks:
+            stream["finalmask"] = {"udp": udp_masks}
         return stream
 
     net = str((normalized.get("transport") or {}).get("type") or "tcp").lower()
