@@ -236,6 +236,88 @@ def _parse_link(
     )
 
 
+def _safe_parse_failure_category(exc: Exception) -> str:
+    """Map parser exceptions to non-sensitive categories; never expose raw payload values."""
+    message = str(exc)
+    if "Xray outbound entry is not an object" in message:
+        return "XRAY_OUTBOUND_ENTRY_NOT_OBJECT"
+    match = re.search(
+        r"Unsupported Xray outbound protocol:\\s*([A-Za-z0-9_-]{1,32})",
+        message,
+        re.IGNORECASE,
+    )
+    if match:
+        return f"UNSUPPORTED_XRAY_PROTOCOL_{match.group(1).upper()}"
+    if re.search(r"Xray .* outbound has no settings object", message, re.IGNORECASE):
+        return "XRAY_OUTBOUND_MISSING_SETTINGS"
+    if re.search(r"Xray .* flat settings require", message, re.IGNORECASE):
+        return "XRAY_FLAT_SETTINGS_INCOMPLETE"
+    if re.search(r"Xray .* outbound cannot be represented", message, re.IGNORECASE):
+        return "XRAY_OUTBOUND_NOT_INDEXABLE"
+    if "legacy vnext" in message.lower():
+        return "XRAY_LEGACY_VNEXT_INVALID"
+    if "legacy servers" in message.lower() or "server entry" in message.lower():
+        return "XRAY_LEGACY_SERVERS_INVALID"
+    if "hysteria" in message.lower():
+        return "XRAY_HYSTERIA_SETTINGS_INVALID"
+    if "base64" in message.lower():
+        return "INVALID_BASE64"
+    if "ipv6" in message.lower():
+        return "INVALID_IPV6"
+    if "port" in message.lower():
+        return "INVALID_PORT"
+    if "server" in message.lower() or "hostname" in message.lower():
+        return "INVALID_SERVER"
+    return type(exc).__name__.upper()
+
+
+def _safe_json_shape(content: str) -> dict[str, Any]:
+    """Summarize JSON structure without retaining hosts, credentials, IDs or config values."""
+    try:
+        root = json.loads(content)
+    except (TypeError, ValueError):
+        return {"root_type": "non-json"}
+
+    root_type = type(root).__name__
+    root_keys = (
+        sorted(
+            key for key in root.keys()
+            if isinstance(key, str) and re.fullmatch(r"[A-Za-z0-9_-]{1,48}", key)
+        )[:32]
+        if isinstance(root, dict)
+        else []
+    )
+    collection_keys = {"outbounds", "proxies", "servers", "nodes", "configs", "items", "data", "result"}
+    collection_lengths: Counter[str] = Counter()
+    protocol_values: Counter[str] = Counter()
+    stack = [root]
+    visited = 0
+    while stack and visited < 50000:
+        value = stack.pop()
+        visited += 1
+        if isinstance(value, dict):
+            for key, nested in value.items():
+                key_text = str(key).lower()
+                if key_text in {"protocol", "type"} and isinstance(nested, str):
+                    token = nested.strip().lower()
+                    if re.fullmatch(r"[a-z0-9_-]{1,32}", token):
+                        protocol_values[token] += 1
+                if key_text in collection_keys and isinstance(nested, list):
+                    collection_lengths[key_text] += len(nested)
+                if isinstance(nested, (dict, list)):
+                    stack.append(nested)
+        elif isinstance(value, list):
+            stack.extend(value[:50000])
+
+    return {
+        "root_type": root_type,
+        "root_keys": root_keys,
+        "collection_lengths": dict(sorted(collection_lengths.items())),
+        "type_values": dict(sorted(protocol_values.items())[:32]),
+        "inspected_items": visited,
+    }
+
+
 def _parse_document(content: str) -> tuple[list[str], list[dict[str, Any]], list[dict[str, Any]]]:
     """Parse URI, convertible structured formats, and original Xray outbounds separately."""
     links = extract_uri_strings(content)
@@ -432,6 +514,7 @@ def run_pipeline(config_path: Path=DEFAULT_CONFIG,sources_path: Path=DEFAULT_SOU
                     fetch_errors += 1
 
                 parse_error = ""
+                parse_diagnostic: dict[str, Any] | None = None
                 source_invalid = 0
                 links: list[str] = []
                 providers: list[dict[str, Any]] = []
@@ -446,10 +529,18 @@ def run_pipeline(config_path: Path=DEFAULT_CONFIG,sources_path: Path=DEFAULT_SOU
                                 break
                     except Exception as exc:
                         parse_error = type(exc).__name__
+                        parse_diagnostic = {
+                            "category": _safe_parse_failure_category(exc),
+                            "json_shape": _safe_json_shape(fr.content),
+                        }
+                        record["parse_diagnostic"] = parse_diagnostic
                         source_invalid += 1
                         invalid[f"{fr.source_name}:structured"] = {
                             "source": fr.source_name,
-                            "error": f"structured format conversion failed ({type(exc).__name__})",
+                            "error": (
+                                f"structured format conversion failed "
+                                f"({parse_diagnostic['category']})"
+                            ),
                         }
 
                 for profile_index, profile_document in enumerate(source_profile_documents, start=1):
@@ -539,7 +630,14 @@ def run_pipeline(config_path: Path=DEFAULT_CONFIG,sources_path: Path=DEFAULT_SOU
                                 or "FETCH_ERROR",
                             )
                 elif parse_error:
+                    safe_category = (
+                        str((parse_diagnostic or {}).get("category") or "")
+                        .strip()
+                        .upper()
+                    )
                     source_error_code = f"PARSE_ERROR_{parse_error.upper()}"
+                    if safe_category:
+                        source_error_code += f"_{safe_category}"
                 elif not source_nodes and not providers:
                     if links:
                         source_error_code = "INVALID_CONFIGS"
