@@ -24,7 +24,12 @@ import yaml
 
 from .adapters import _xray_outbound_to_uri, expand_xray_outbound_to_flat
 from .geolocation import Country, CountryResolver, RUSSIAN_COUNTRY_NAMES, country_from_label, flag_for_code
-from .xray_builder import build_xray_json_profile, uri_to_xray_outbound
+from .xray_builder import (
+    build_xray_json_profile,
+    outbound_dependency_tags,
+    uri_to_xray_outbound,
+    validate_xray_profile_outbound_dependencies,
+)
 
 ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_INPUT = ROOT / "output" / "engine" / "parsed_proxies.json"
@@ -64,6 +69,109 @@ def _source_profile_outbound_counts(
                     continue
             proxy_outbound_count += 1
     return outbound_count, proxy_outbound_count
+
+
+def _source_outbound_identity(outbound: dict[str, Any]) -> tuple[str, ...]:
+    """Identify a single remote endpoint/user across legacy and flat Xray layouts."""
+    settings = outbound.get("settings")
+    if not isinstance(settings, dict):
+        return ()
+    protocol = str(outbound.get("protocol") or "").lower()
+    fields = (
+        "address", "port", "id", "password", "method",
+        "user", "pass", "flow", "version", "auth",
+    )
+    values = [protocol]
+    for key in fields:
+        value = settings.get(key)
+        values.append("" if value is None else json.dumps(value, ensure_ascii=False, sort_keys=True))
+    return tuple(values)
+
+
+def _find_source_profile_for_outbound(
+    record: dict[str, Any],
+    outbound: dict[str, Any],
+    profiles: list[dict[str, Any]],
+) -> dict[str, Any] | None:
+    """Match the parsed node back to the untouched complete source profile."""
+    identity = _source_outbound_identity(outbound)
+    if not identity:
+        return None
+
+    source_name = str(record.get("name") or "").strip()
+    candidates = [
+        profile for profile in profiles
+        if source_name and str(profile.get("remarks") or profile.get("name") or "").strip() == source_name
+    ]
+    if not candidates:
+        candidates = profiles
+
+    for profile in candidates:
+        source_outbounds = profile.get("outbounds")
+        if not isinstance(source_outbounds, list):
+            continue
+        for source_item in source_outbounds:
+            if not isinstance(source_item, dict):
+                continue
+            try:
+                flattened = expand_xray_outbound_to_flat(source_item)
+            except (TypeError, ValueError, KeyError):
+                continue
+            if any(_source_outbound_identity(item) == identity for item in flattened):
+                return profile
+    return None
+
+
+def _source_profile_dependencies(
+    record: dict[str, Any],
+    outbound: dict[str, Any],
+    profiles: list[dict[str, Any]],
+    template_tags: set[str],
+) -> list[dict[str, Any]]:
+    """Copy the exact source outbounds required by dialer/proxy references."""
+    pending = list(outbound_dependency_tags(outbound))
+    if not pending:
+        return []
+
+    profile = _find_source_profile_for_outbound(record, outbound, profiles)
+    if profile is None:
+        raise ValueError(
+            "A complete source Xray profile could not be matched to a proxy "
+            "that references auxiliary outbounds; refusing to publish an incomplete profile."
+        )
+
+    source_outbounds = profile.get("outbounds")
+    if not isinstance(source_outbounds, list):
+        raise ValueError("A matched source Xray profile has no outbounds array")
+    by_tag: dict[str, dict[str, Any]] = {}
+    for item in source_outbounds:
+        if not isinstance(item, dict) or not item.get("tag"):
+            continue
+        tag = str(item["tag"])
+        if tag in by_tag:
+            raise ValueError(
+                f"Source profile {profile.get('remarks')!r} contains duplicate outbound tag {tag!r}"
+            )
+        by_tag[tag] = item
+
+    dependencies: list[dict[str, Any]] = []
+    visited: set[str] = set()
+    while pending:
+        tag = pending.pop(0)
+        if tag in visited:
+            continue
+        visited.add(tag)
+        dependency = by_tag.get(tag)
+        if dependency is None:
+            if tag in template_tags:
+                continue
+            raise ValueError(
+                f"Source profile {profile.get('remarks')!r} references missing "
+                f"outbound dependency {tag!r}; refusing to generate a broken config."
+            )
+        dependencies.append(copy.deepcopy(dependency))
+        pending.extend(outbound_dependency_tags(dependency))
+    return dependencies
 
 
 def _load_config(path: Path) -> dict[str, Any]:
@@ -231,6 +339,17 @@ def _build_country_outputs_in_place(
     grouped: dict[str, list[dict[str, Any]]] = defaultdict(list)
     conversion_failures = 0
     xray_omitted_protocols: dict[str, int] = {}
+    try:
+        template_document = json.loads(
+            (ROOT / "config" / "xray-profile-template.json").read_text(encoding="utf-8-sig")
+        )
+        template_tags = {
+            str(item.get("tag"))
+            for item in template_document.get("outbounds", [])
+            if isinstance(item, dict) and item.get("tag")
+        }
+    except (OSError, ValueError, AttributeError):
+        template_tags = set()
 
     try:
         for index, obj in enumerate(raw, start=1):
@@ -301,9 +420,20 @@ def _build_country_outputs_in_place(
                 code = country.code.upper()
                 resolved[code] = country
 
+                dependencies = (
+                    _source_profile_dependencies(
+                        obj,
+                        outbound,
+                        preserved_source_profiles,
+                        template_tags,
+                    )
+                    if bool(obj.get("passthrough_xray_profile"))
+                    else []
+                )
                 grouped[code].append({
                     "uri": output_uri,
                     "xray": copy.deepcopy(outbound),
+                    "dependent_outbounds": dependencies,
                     "country": code,
                     "core_bypassed": True,
                     "preserve_source_fields": isinstance(source_outbound, dict),
@@ -326,6 +456,18 @@ def _build_country_outputs_in_place(
         range(generated_profile_count + 1, generated_profile_count + len(preserved_source_profiles) + 1)
     )
     profiles.extend(preserved_source_profiles)
+    # A generated proxy must never retain a dangling dialerProxy/proxySettings
+    # reference. Validate both generated and untouched source profiles before
+    # writing the publication candidate.
+    for profile_index, profile in enumerate(profiles, start=1):
+        try:
+            validate_xray_profile_outbound_dependencies(profile)
+        except ValueError as exc:
+            remarks = str(profile.get("remarks") or f"profile-{profile_index}")
+            raise ValueError(
+                f"Happ profile {remarks!r} contains an unresolved outbound dependency: {exc}; "
+                "previous subscriptions remain untouched."
+            ) from exc
     total_nodes = sum(row["node_count"] for row in country_profile_rows)
     preserved_source_outbound_count, preserved_source_proxy_outbound_count = (
         _source_profile_outbound_counts(preserved_source_profiles)
