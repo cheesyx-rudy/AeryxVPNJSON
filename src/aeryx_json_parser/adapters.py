@@ -123,7 +123,7 @@ def clash_proxy_to_uri(proxy: dict[str, Any]) -> str | None:
     if kind in {"direct", "reject", "reject-drop", "dns", "selector", "select", "url-test", "fallback", "load-balance", "relay", "pass", "compatible", "wireguard"}:
         return None
     if not server or not str(port).isdigit() or not 1 <= int(port) <= 65535: return None
-    hp=_hostport(str(server),int(port)); query={}; scheme=kind; user=""
+    hp=_hostport(str(server),int(port)); query={}; scheme=kind
     if kind in {"ss", "shadowsocks"}:
         method=str(proxy.get("cipher") or proxy.get("method") or "")
         password=str(proxy.get("password") or "")
