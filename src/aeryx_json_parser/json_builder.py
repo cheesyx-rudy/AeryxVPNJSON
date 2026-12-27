@@ -420,6 +420,10 @@ def _build_country_outputs_in_place(
                 code = country.code.upper()
                 resolved[code] = country
 
+                # A complete source profile may have auxiliary outbounds such as
+                # freedom/fragment. Carry the exact definitions into the generated
+                # Auto/country wrappers; xray_builder deduplicates identical ones and
+                # rewrites references when source profiles use different definitions.
                 dependencies = (
                     _source_profile_dependencies(
                         obj,
