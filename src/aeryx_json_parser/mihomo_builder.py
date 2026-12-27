@@ -13,6 +13,7 @@ from typing import Any
 
 import yaml
 from .share_uri import build_singbox_outbound, singbox_outbound_to_mihomo
+from .adapters import _xray_outbound_to_uris
 
 ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_INPUT = ROOT / "output" / "engine" / "parsed_proxies.json"
@@ -62,25 +63,48 @@ def build_document(
     failures: list[str] = []
 
     for index, record in enumerate(records, start=1):
-        uri = str(record.get("uri") or "").strip() if isinstance(record, dict) else ""
-        if not uri:
-            failures.append(f"record-{index}: missing URI")
+        if not isinstance(record, dict):
+            failures.append(f"record-{index}: invalid record object")
             continue
-        try:
-            intermediate = build_singbox_outbound(uri)
-            proxy = singbox_outbound_to_mihomo(intermediate)
-            if not proxy.get("type") or not proxy.get("server") or not proxy.get("port"):
-                raise ValueError("incomplete Mihomo proxy mapping")
-            raw_name = (
-                str(record.get("name") or "").strip()
-                or str(intermediate.get("tag") or "").strip()
-                or f"{str(proxy['type']).upper()} {proxy['server']}:{proxy['port']}"
-            )
-            proxy["name"] = _unique_name(raw_name, used_names)
-            proxies.append(proxy)
-            protocols[str(proxy.get("type") or "unknown")] += 1
-        except Exception as exc:
-            failures.append(f"record-{index}: {type(exc).__name__}: {str(exc)[:160]}")
+
+        raw_outbound = record.get("xray_outbound")
+        if isinstance(raw_outbound, dict):
+            try:
+                uris = _xray_outbound_to_uris(raw_outbound)
+            except Exception as exc:
+                failures.append(f"record-{index}: {type(exc).__name__}: {str(exc)[:160]}")
+                continue
+            if not uris:
+                failures.append(f"record-{index}: original Xray outbound cannot be expanded for Mihomo")
+                continue
+        else:
+            uri = str(record.get("uri") or "").strip()
+            uris = [uri] if uri else []
+            if not uris:
+                failures.append(f"record-{index}: missing URI")
+                continue
+
+        for uri_index, uri in enumerate(uris, start=1):
+            try:
+                intermediate = build_singbox_outbound(uri)
+                proxy = singbox_outbound_to_mihomo(intermediate)
+                if not proxy.get("type") or not proxy.get("server") or not proxy.get("port"):
+                    raise ValueError("incomplete Mihomo proxy mapping")
+                raw_name = (
+                    str(record.get("name") or "").strip()
+                    or str(intermediate.get("tag") or "").strip()
+                    or f"{str(proxy['type']).upper()} {proxy['server']}:{proxy['port']}"
+                )
+                if len(uris) > 1:
+                    raw_name = f"{raw_name} [{uri_index}]"
+                proxy["name"] = _unique_name(raw_name, used_names)
+                proxies.append(proxy)
+                protocols[str(proxy.get("type") or "unknown")] += 1
+            except Exception as exc:
+                failures.append(
+                    f"record-{index}-endpoint-{uri_index}: "
+                    f"{type(exc).__name__}: {str(exc)[:160]}"
+                )
 
     if failures:
         preview = "; ".join(failures[:20])
