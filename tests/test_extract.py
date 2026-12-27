@@ -60,7 +60,7 @@ class ExtractTests(unittest.TestCase):
         self.assertEqual(links, [])
         self.assertEqual(len(xray), 1)
         self.assertEqual(xray[0]["protocol"], "vless")
-        self.assertEqual(xray[0]["settings"]["vnext"][0]["users"][0]["flow"], "xtls-rprx-vision")
+        self.assertEqual(xray[0]["settings"]["flow"], "xtls-rprx-vision")
         self.assertEqual(xray[0]["streamSettings"]["realitySettings"]["publicKey"], "abc")
 
     def test_sip008_json_export(self):
@@ -96,7 +96,7 @@ class ExtractTests(unittest.TestCase):
         links, providers, xray = _parse_document(wrapped)
         self.assertEqual(links, [])
         self.assertEqual(len(xray), 1)
-        self.assertEqual(xray[0]["settings"]["vnext"][0]["address"], "node.example")
+        self.assertEqual(xray[0]["settings"]["address"], "node.example")
         self.assertEqual(xray[0]["streamSettings"]["realitySettings"]["publicKey"], "pubkey")
         self.assertEqual(providers, [])
 
