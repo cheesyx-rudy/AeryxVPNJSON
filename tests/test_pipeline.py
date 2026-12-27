@@ -151,6 +151,37 @@ class PipelineFormatOnlyTests(unittest.TestCase):
             )
             self.assertEqual(preserved["unknownFutureField"], {"must": "be retained"})
 
+    def test_unconvertible_entry_prevents_partial_publication(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            sources = root / "sources.txt"
+            sources.write_text("https://source.example/sub\n", encoding="utf-8")
+            config = _settings(root)
+            output_dir = root / "out"
+            output_dir.mkdir()
+            published = output_dir / "AeryxVPN.txt"
+            previous = "vless://old@old.example:443#previous\n"
+            published.write_text(previous, encoding="utf-8")
+
+            content = (
+                f"vless://{UUID}@valid.example:443?security=tls#valid\n"
+                f"vless://{UUID}@invalid.example:70000?security=tls#invalid\n"
+            )
+            fake = _fetch_result("https://source.example/sub", content)
+            with patch.object(pipeline.Fetcher, "fetch", return_value=fake):
+                report = pipeline.run_pipeline(
+                    config,
+                    sources,
+                    check_mode="none",
+                    refresh_routing=False,
+                )
+
+            self.assertEqual(report["publish"]["status"], "safety_stop_existing_kept")
+            self.assertEqual(published.read_text(encoding="utf-8"), previous)
+            self.assertEqual(report["counts"]["candidate_nodes"], 1)
+            self.assertEqual(len(report["invalid_links"]), 1)
+            self.assertIn("URI conversion failed", report["invalid_links"][0]["reason"])
+
     def test_unknown_country_never_blocks_publication(self):
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
