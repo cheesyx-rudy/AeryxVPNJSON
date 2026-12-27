@@ -1,4 +1,5 @@
 import base64
+import copy
 import json
 import tempfile
 import unittest
@@ -864,6 +865,62 @@ def test_uri_only_nodes_with_lte_labels_get_a_separate_lte_profile(tmp_path):
     ]
     assert len(lte_nodes) == 1
     assert lte_nodes[0]["tag"].endswith("• LTE")
+
+
+def test_invalid_source_profile_does_not_abort_publish_and_only_dangling_node_is_omitted(tmp_path):
+    case = UnifiedJSONBuilderTests()
+    source, config = case._fixture(tmp_path)
+    records = json.loads(source.read_text(encoding="utf-8"))
+
+    broken_record = dict(records[0])
+    broken_record["passthrough_xray_profile"] = True
+    broken_outbound = uri_to_xray_outbound(broken_record["uri"])
+    broken_outbound["tag"] = "zero-proxy"
+    broken_outbound.setdefault("streamSettings", {}).setdefault("sockopt", {})["dialerProxy"] = "proxy"
+    broken_record["xray_outbound"] = broken_outbound
+    broken_record["name"] = "🇪🇺 Zero | Автовыбор"
+    records[0] = broken_record
+    source.write_text(json.dumps(records, ensure_ascii=False), encoding="utf-8")
+
+    source_profile = {
+        "remarks": "🇪🇺 Zero | Автовыбор",
+        "inbounds": [],
+        "outbounds": [copy.deepcopy(broken_outbound)],
+        "routing": {"rules": []},
+        "dns": {"servers": ["1.1.1.1"]},
+    }
+    (tmp_path / "source_profiles.json").write_text(
+        json.dumps(
+            [{"source_index": 1, "profile_index": 1, "profile": source_profile}],
+            ensure_ascii=False,
+        ),
+        encoding="utf-8",
+    )
+
+    out = tmp_path / "publish"
+    report = build_country_outputs(
+        source, out, config, "owner/repo", "main",
+        datetime(2026, 10, 27, 12, 0, tzinfo=timezone.utc),
+    )
+    profiles = json.loads((out / "AeryxVPN.json").read_text(encoding="utf-8"))
+    metadata = json.loads((out / "AeryxVPN.metadata.json").read_text(encoding="utf-8"))["metadata"]
+
+    assert report["status"] == "built"
+    assert report["invalid_source_profile_count"] == 1
+    assert report["source_dependency_omitted_config_count"] == 1
+    assert report["published_config_count"] == 5
+    assert report["preserved_source_profile_count"] == 0
+    assert all(profile["remarks"] != "🇪🇺 Zero | Автовыбор" for profile in profiles)
+    assert metadata["invalid_source_profile_count"] == 1
+    assert metadata["source_dependency_omitted_config_count"] == 1
+
+    auto = next(profile for profile in profiles if profile["remarks"] == "🇪🇺 Автовыбор")
+    proxy_nodes = [
+        item for item in auto["outbounds"]
+        if item.get("protocol") not in {"freedom", "blackhole"}
+    ]
+    assert len(proxy_nodes) == 5
+    validate_xray_profile_outbound_dependencies(auto)
 
 
 def test_xray_unsupported_nodes_are_counted_without_blocking_compatible_json(tmp_path):

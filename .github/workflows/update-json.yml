@@ -189,6 +189,8 @@ jobs:
           print(f"| Country profiles | {report.get('country_profile_count', 0)} |")
           print(f"| Total Happ profiles | {report.get('profile_count', 0)} |")
           print(f"| Preserved source profiles | {report.get('preserved_source_profile_count', 0)} |")
+          print(f"| Invalid source profiles excluded | {report.get('invalid_source_profile_count', 0)} |")
+          print(f"| Nodes omitted due to missing outbound dependencies | {report.get('source_dependency_omitted_config_count', 0)} |")
           print(f"| Xray-incompatible configurations | {report.get('xray_omitted_config_count', 0)} |")
           print()
           print("### 🌐 Country profiles")

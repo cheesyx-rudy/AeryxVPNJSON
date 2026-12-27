@@ -123,6 +123,10 @@ def _find_source_profile_for_outbound(
     return None
 
 
+class SourceProfileDependencyError(ValueError):
+    """A source proxy requires an auxiliary outbound that cannot be resolved safely."""
+
+
 def _source_profile_dependencies(
     record: dict[str, Any],
     outbound: dict[str, Any],
@@ -136,21 +140,21 @@ def _source_profile_dependencies(
 
     profile = _find_source_profile_for_outbound(record, outbound, profiles)
     if profile is None:
-        raise ValueError(
+        raise SourceProfileDependencyError(
             "A complete source Xray profile could not be matched to a proxy "
-            "that references auxiliary outbounds; refusing to publish an incomplete profile."
+            "that references auxiliary outbounds."
         )
 
     source_outbounds = profile.get("outbounds")
     if not isinstance(source_outbounds, list):
-        raise ValueError("A matched source Xray profile has no outbounds array")
+        raise SourceProfileDependencyError("A matched source Xray profile has no outbounds array")
     by_tag: dict[str, dict[str, Any]] = {}
     for item in source_outbounds:
         if not isinstance(item, dict) or not item.get("tag"):
             continue
         tag = str(item["tag"])
         if tag in by_tag:
-            raise ValueError(
+            raise SourceProfileDependencyError(
                 f"Source profile {profile.get('remarks')!r} contains duplicate outbound tag {tag!r}"
             )
         by_tag[tag] = item
@@ -166,9 +170,9 @@ def _source_profile_dependencies(
         if dependency is None:
             if tag in template_tags:
                 continue
-            raise ValueError(
+            raise SourceProfileDependencyError(
                 f"Source profile {profile.get('remarks')!r} references missing "
-                f"outbound dependency {tag!r}; refusing to generate a broken config."
+                f"outbound dependency {tag!r}."
             )
         dependencies.append(copy.deepcopy(dependency))
         pending.extend(outbound_dependency_tags(dependency))
@@ -498,11 +502,22 @@ def _build_country_outputs_in_place(
     )
     if not isinstance(source_profile_records, list):
         raise ValueError("source_profiles.json must contain a list")
+    all_source_profiles: list[dict[str, Any]] = []
     preserved_source_profiles: list[dict[str, Any]] = []
+    invalid_source_profile_count = 0
     for profile_record in source_profile_records:
         if not isinstance(profile_record, dict) or not isinstance(profile_record.get("profile"), dict):
             raise ValueError("source_profiles.json contains an invalid profile record")
-        preserved_source_profiles.append(copy.deepcopy(profile_record["profile"]))
+        source_profile = copy.deepcopy(profile_record["profile"])
+        all_source_profiles.append(source_profile)
+        try:
+            validate_xray_profile_outbound_dependencies(source_profile)
+        except ValueError:
+            # Do not publish a full source profile that is already structurally broken.
+            # Its independently shareable proxy records can still be emitted below.
+            invalid_source_profile_count += 1
+        else:
+            preserved_source_profiles.append(copy.deepcopy(source_profile))
 
     location_cfg = cfg.get("location", {}) or {}
     db_path_raw = str(location_cfg.get("database_path", "output/dbip-country-lite.mmdb"))
@@ -515,6 +530,7 @@ def _build_country_outputs_in_place(
     grouped: dict[str, list[dict[str, Any]]] = defaultdict(list)
     conversion_failures = 0
     xray_omitted_protocols: dict[str, int] = {}
+    source_dependency_omitted_config_count = 0
     try:
         template_document = json.loads(
             (ROOT / "config" / "xray-profile-template.json").read_text(encoding="utf-8-sig")
@@ -600,22 +616,29 @@ def _build_country_outputs_in_place(
                 # freedom/fragment. Carry the exact definitions into the generated
                 # Auto/country wrappers; xray_builder deduplicates identical ones and
                 # rewrites references when source profiles use different definitions.
-                dependencies = (
-                    _source_profile_dependencies(
-                        obj,
-                        outbound,
-                        preserved_source_profiles,
-                        template_tags,
+                try:
+                    dependencies = (
+                        _source_profile_dependencies(
+                            obj,
+                            outbound,
+                            all_source_profiles,
+                            template_tags,
+                        )
+                        if outbound_dependency_tags(outbound)
+                        else []
                     )
-                    if bool(obj.get("passthrough_xray_profile"))
-                    else []
-                )
+                except SourceProfileDependencyError:
+                    # This individual outbound cannot be represented without changing
+                    # its proxy chain. Skip it, but keep building every independent node.
+                    source_dependency_omitted_config_count += 1
+                    continue
+
                 grouped[code].append({
                     "uri": output_uri,
                     "xray": copy.deepcopy(outbound),
                     "dependent_outbounds": dependencies,
                     "country": code,
-                    "is_lte": _record_has_lte_label(obj, outbound, preserved_source_profiles),
+                    "is_lte": _record_has_lte_label(obj, outbound, all_source_profiles),
                     "core_bypassed": True,
                     "preserve_source_fields": isinstance(source_outbound, dict),
                 })
@@ -740,6 +763,8 @@ def _build_country_outputs_in_place(
             "auto_profile_included": auto_profile_included,
             "auto_profile_name": str(xcfg.get("auto_profile_name", "🇪🇺 Автовыбор")),
             "preserved_source_profile_count": len(preserved_source_profiles),
+            "invalid_source_profile_count": invalid_source_profile_count,
+            "source_dependency_omitted_config_count": source_dependency_omitted_config_count,
             "preserved_source_profile_indices": preserved_source_profile_indices,
             "preserved_source_outbound_count": preserved_source_outbound_count,
             "preserved_source_proxy_outbound_count": preserved_source_proxy_outbound_count,
@@ -759,6 +784,7 @@ def _build_country_outputs_in_place(
                 "Their shareable outbounds are also included in the global Auto profile. URI-only configurations without a complete source profile are grouped by location. "
                 "preserved_source_outbound_count includes every raw outbound in source profiles; preserved_source_proxy_outbound_count excludes Xray control/local outbounds. "
                 "total_proxy_config_count combines the global Auto proxy occurrences with proxy outbounds in the individual source profiles; validated_config_count retains its legacy generated-input meaning. "
+                "Structurally invalid source profiles are not preserved as standalone Happ entries; proxy nodes are retained individually only when their required outbound dependencies can be resolved without rewriting the chain. "
                 "Routing is self-contained for generated profiles and does not require external GeoSite/GeoIP files."
             ),
         },
@@ -775,6 +801,8 @@ def _build_country_outputs_in_place(
         "country_profile_count": len(country_profile_rows),
         "profile_count": len(profiles),
         "preserved_source_profile_count": len(preserved_source_profiles),
+        "invalid_source_profile_count": invalid_source_profile_count,
+        "source_dependency_omitted_config_count": source_dependency_omitted_config_count,
         "preserved_source_profile_indices": preserved_source_profile_indices,
         "preserved_source_outbound_count": preserved_source_outbound_count,
         "preserved_source_proxy_outbound_count": preserved_source_proxy_outbound_count,
@@ -793,6 +821,7 @@ def _build_country_outputs_in_place(
             "All Xray-compatible records were converted; no deduplication or network reachability checks were performed. "
             "Non-Xray protocols are counted in xray_omitted_protocol_counts and are retained in the separate Mihomo YAML when supported. "
             "Complete source Xray profiles remain individual location entries; only their visible remarks are normalized. One global Auto profile contains the extracted compatible nodes. "
+            "Source profiles with missing or duplicate outbound dependencies are excluded as standalone entries; individual proxy nodes that need unavailable dependencies are omitted rather than rewritten. "
             "No configuration reachability or core validation is performed."
         ),
     }
@@ -858,7 +887,7 @@ def main() -> int:
     except Exception as exc:
         print(json.dumps({"status": "safety_stop", "error_type": type(exc).__name__, "message": str(exc)}, ensure_ascii=False), flush=True)
         return 2
-    print(json.dumps({k: report[k] for k in ("status", "published_config_count", "country_count", "profile_count", "countries", "conversion_failures", "files_written")}, ensure_ascii=False, indent=2), flush=True)
+    print(json.dumps({k: report[k] for k in ("status", "published_config_count", "country_count", "profile_count", "invalid_source_profile_count", "source_dependency_omitted_config_count", "countries", "conversion_failures", "files_written")}, ensure_ascii=False, indent=2), flush=True)
     return 0
 
 
