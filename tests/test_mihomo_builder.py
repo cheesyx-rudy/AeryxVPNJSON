@@ -106,3 +106,45 @@ def test_build_subscription_writes_valid_yaml_and_safe_report(tmp_path: Path) ->
     assert report["subscription_sha256"] == safe_report["subscription_sha256"]
     assert report["subscription_sha256"]
     assert "uri" not in safe_report
+
+
+
+def test_raw_xray_outbound_expands_all_endpoints_and_users_for_mihomo() -> None:
+    from aeryx_json_parser.adapters import _xray_outbound_to_uri
+    from aeryx_json_parser.mihomo_builder import build_document
+
+    raw = {
+        "protocol": "vless",
+        "tag": "multi",
+        "settings": {
+            "vnext": [
+                {"address": "one.example.org", "port": 443, "users": [
+                    {"id": "11111111-1111-4111-8111-111111111111", "encryption": "none"},
+                    {"id": "22222222-2222-4222-8222-222222222222", "encryption": "none"},
+                ]},
+                {"address": "two.example.org", "port": 8443, "users": [
+                    {"id": "33333333-3333-4333-8333-333333333333", "encryption": "none"},
+                ]},
+            ]
+        },
+        "streamSettings": {
+            "network": "tcp",
+            "security": "tls",
+            "tlsSettings": {"serverName": "front.example.org"},
+        },
+    }
+    record = {
+        "uri": _xray_outbound_to_uri(raw),
+        "name": "Multi-node source",
+        "xray_outbound": raw,
+    }
+
+    document, report = build_document([record], _settings())
+
+    assert len(document["proxies"]) == 3
+    assert {proxy["server"] for proxy in document["proxies"]} == {
+        "one.example.org",
+        "two.example.org",
+    }
+    assert len({proxy["name"] for proxy in document["proxies"]}) == 3
+    assert report["published_config_count"] == 3
