@@ -237,6 +237,7 @@ class UnifiedJSONBuilderTests(unittest.TestCase):
 
             self.assertEqual(outbound["tag"], "proxy-1")
             self.assertEqual(outbound["settings"], original["settings"])
+            self.assertEqual(outbound["streamSettings"], original["streamSettings"])
             self.assertEqual(outbound["streamSettings"]["realitySettings"], original["streamSettings"]["realitySettings"])
             self.assertEqual(outbound["streamSettings"]["xhttpSettings"], original["streamSettings"]["xhttpSettings"])
             self.assertEqual(outbound["sourceSpecificField"], original["sourceSpecificField"])
