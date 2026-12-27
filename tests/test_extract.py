@@ -75,7 +75,7 @@ class ExtractTests(unittest.TestCase):
         import json
         obj={"outbounds":[{"type":"hysteria2","tag":"H2","server":"h2.example","server_port":443,"password":"pass","tls":{"enabled":True,"server_name":"h2.example"}},
                           {"type":"direct","tag":"direct"}]}
-        links,_=extract_structured_nodes(json.dumps(obj))
+        links,_,_=extract_structured_nodes(json.dumps(obj))
         self.assertEqual(len(links),1)
         self.assertTrue(links[0].startswith("hysteria2://"))
 
