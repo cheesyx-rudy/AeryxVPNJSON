@@ -9,7 +9,11 @@ from urllib.parse import quote
 
 import aeryx_json_parser.json_builder as json_builder
 from aeryx_json_parser.json_builder import build_country_outputs
-from aeryx_json_parser.xray_builder import uri_to_xray_outbound
+from aeryx_json_parser.xray_builder import (
+    build_xray_json_profile,
+    uri_to_xray_outbound,
+    validate_xray_profile_outbound_dependencies,
+)
 
 UUIDS = [
     "11111111-1111-4111-8111-111111111111",
@@ -695,10 +699,12 @@ def test_complete_source_profile_is_appended_without_rewriting_outer_fields(tmp_
     source, config = case._fixture(tmp_path)
     records = json.loads(source.read_text(encoding="utf-8"))
     records[0]["passthrough_xray_profile"] = True
+    records[0]["name"] = "Untouched source profile"
     records[0]["xray_outbound"] = {
         "protocol": "vless",
         "tag": "source-proxy",
         "settings": {"address": "node.example", "port": 443, "id": UUIDS[0], "encryption": "none"},
+        "streamSettings": {"sockopt": {"dialerProxy": "fragment"}},
     }
     source.write_text(json.dumps(records, ensure_ascii=False), encoding="utf-8")
     profile = {
@@ -714,6 +720,18 @@ def test_complete_source_profile_is_appended_without_rewriting_outer_fields(tmp_
                     "port": 443,
                     "id": "11111111-1111-4111-8111-111111111111",
                     "encryption": "none",
+                },
+                "streamSettings": {"sockopt": {"dialerProxy": "fragment"}},
+            },
+            {
+                "tag": "fragment",
+                "protocol": "freedom",
+                "settings": {
+                    "fragment": {
+                        "packets": "1-1",
+                        "length": "10-20",
+                        "interval": "10-20",
+                    }
                 },
             },
             {"tag": "source-local-socks", "protocol": "socks", "settings": {"auth": "noauth", "udp": True}},
@@ -747,7 +765,14 @@ def test_complete_source_profile_is_appended_without_rewriting_outer_fields(tmp_
         if item.get("protocol") not in {"freedom", "blackhole"}
     ]
     assert len(auto_nodes) == 6
+    auto_by_tag = {item["tag"]: item for item in auto_profile["outbounds"]}
+    assert auto_by_tag["proxy-1"]["streamSettings"]["sockopt"]["dialerProxy"] == "fragment"
+    assert auto_by_tag["fragment"]["settings"] == {
+        "fragment": {"packets": "1-1", "length": "10-20", "interval": "10-20"}
+    }
     assert profiles[-1]["remarks"] == "Untouched source profile"
+    validate_xray_profile_outbound_dependencies(auto_profile)
+    validate_xray_profile_outbound_dependencies(profiles[-1])
 
 
 def test_xray_unsupported_nodes_are_counted_without_blocking_compatible_json(tmp_path):
@@ -789,3 +814,108 @@ def test_xray_unsupported_nodes_are_counted_without_blocking_compatible_json(tmp
     metadata = json.loads((out / "AeryxVPN.metadata.json").read_text(encoding="utf-8"))["metadata"]
     assert metadata["xray_omitted_config_count"] == 3
     assert metadata["validated_config_count"] == 6
+
+
+
+def test_auto_profile_keeps_distinct_fragment_dependencies_for_each_source_proxy():
+    fragment_default = {
+        "tag": "fragment",
+        "protocol": "freedom",
+        "settings": {
+            "fragment": {
+                "packets": "1-1",
+                "length": "10-20",
+                "interval": "10-20",
+            }
+        },
+    }
+    fragment_russia = {
+        "tag": "fragment",
+        "protocol": "freedom",
+        "settings": {
+            "fragment": {
+                "packets": "1-1",
+                "length": "10-20",
+                "interval": "10-20",
+                "maxSplit": 3,
+            }
+        },
+    }
+
+    def source_record(index: int, fragment: dict) -> dict:
+        return {
+            "xray": {
+                "tag": "source-proxy",
+                "protocol": "vless",
+                "settings": {
+                    "address": f"node-{index}.example",
+                    "port": 443,
+                    "id": UUIDS[index - 1],
+                    "encryption": "none",
+                },
+                "streamSettings": {"sockopt": {"dialerProxy": "fragment"}},
+            },
+            "dependent_outbounds": [fragment],
+            "preserve_source_fields": True,
+        }
+
+    profile = build_xray_json_profile(
+        "🇪🇺 Автовыбор",
+        [source_record(1, fragment_default), source_record(2, fragment_russia)],
+    )
+    by_tag = {item["tag"]: item for item in profile["outbounds"]}
+
+    assert by_tag["proxy-1"]["streamSettings"]["sockopt"]["dialerProxy"] == "fragment"
+    assert by_tag["proxy-2"]["streamSettings"]["sockopt"]["dialerProxy"] == "fragment-2"
+    assert by_tag["fragment"]["settings"] == fragment_default["settings"]
+    assert by_tag["fragment-2"]["settings"] == fragment_russia["settings"]
+    assert len(by_tag) == len(profile["outbounds"])
+    validate_xray_profile_outbound_dependencies(profile)
+
+
+def test_identical_source_dependencies_are_deduplicated_in_generated_profiles():
+    fragment = {
+        "tag": "fragment",
+        "protocol": "freedom",
+        "settings": {"fragment": {"packets": "1-1", "length": "10-20", "interval": "10-20"}},
+    }
+    records = []
+    for index in (1, 2):
+        records.append({
+            "xray": {
+                "tag": "source-proxy",
+                "protocol": "vless",
+                "settings": {
+                    "address": f"node-{index}.example",
+                    "port": 443,
+                    "id": UUIDS[index - 1],
+                    "encryption": "none",
+                },
+                "streamSettings": {"sockopt": {"dialerProxy": "fragment"}},
+            },
+            "dependent_outbounds": [fragment],
+            "preserve_source_fields": True,
+        })
+    profile = build_xray_json_profile("Germany", records)
+    fragment_outbounds = [item for item in profile["outbounds"] if item.get("tag", "").startswith("fragment")]
+    assert [item["tag"] for item in fragment_outbounds] == ["fragment"]
+    assert all(
+        item["streamSettings"]["sockopt"]["dialerProxy"] == "fragment"
+        for item in profile["outbounds"]
+        if item.get("tag", "").startswith("proxy-")
+    )
+    validate_xray_profile_outbound_dependencies(profile)
+
+
+def test_profile_dependency_validation_rejects_dangling_dialer_proxy_reference():
+    broken = {
+        "remarks": "broken fixture",
+        "outbounds": [{
+            "tag": "proxy-1",
+            "protocol": "vless",
+            "settings": {},
+            "streamSettings": {"sockopt": {"dialerProxy": "missing-fragment"}},
+        }],
+    }
+    with unittest.TestCase().assertRaisesRegex(ValueError, "missing-fragment"):
+        validate_xray_profile_outbound_dependencies(broken)
