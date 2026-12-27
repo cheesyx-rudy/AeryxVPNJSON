@@ -463,11 +463,17 @@ def run_pipeline(config_path: Path=DEFAULT_CONFIG,sources_path: Path=DEFAULT_SOU
 
                 for outbound in xray_outbounds:
                     try:
-                        link = _xray_outbound_to_uri(outbound)
+                        source_outbound = dict(outbound)
+                        source_profile_remarks = str(
+                            source_outbound.pop("_aeryx_source_profile_remarks", "") or ""
+                        ).strip()
+                        link = _xray_outbound_to_uri(source_outbound)
                         if not link:
                             raise ValueError("Xray outbound cannot be represented for indexing")
                         node = _parse_link(link, fr.source_name, check_via_core=False)
-                        node.xray_outbound = outbound
+                        if source_profile_remarks:
+                            node.name = source_profile_remarks
+                        node.xray_outbound = source_outbound
                         raw_links.append(node)
                         source_nodes.append(node)
                     except Exception as exc:
