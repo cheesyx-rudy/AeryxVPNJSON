@@ -64,9 +64,18 @@ def _parse_txt_source(
     parts = [part.strip() for part in line.split("|")]
     url = parts[0]
     # A complete URL may live in an Actions secret so a public sources.txt never exposes tokens.
+    lower_url = url.lower()
     is_env_url = bool(re.fullmatch(r"\$\{[A-Za-z_][A-Za-z0-9_]*\}", url))
-    if not url.lower().startswith(("http://", "https://")) and not is_env_url:
-        raise ValueError(f"sources.txt line {index}: expected an absolute HTTP(S) URL or a full ${{SECRET_NAME}} URL reference")
+    is_happ_url = lower_url.startswith((
+        "happ://add/",
+        "happ://crypt/",
+        "happ://crypt2/",
+        "happ://crypt3/",
+        "happ://crypt4/",
+        "happ://crypt5/",
+    ))
+    if not lower_url.startswith(("http://", "https://")) and not is_env_url and not is_happ_url:
+        raise ValueError(f"sources.txt line {index}: expected an absolute HTTP(S) URL, supported Happ add/crypt deep link, or a full ${{SECRET_NAME}} URL reference")
     headers: dict[str, str] = {}
     for raw_header in parts[1:]:
         if not raw_header:

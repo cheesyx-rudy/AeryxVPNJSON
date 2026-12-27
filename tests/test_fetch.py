@@ -114,7 +114,7 @@ class FetchTests(unittest.TestCase):
             "#profile-title: Body title\n"
             "#subscription-userinfo: upload=1; download=22; total=100; expire=1800000000\n"
             "# provider comment\n"
-            "happ://routing/onadd/opaque-payload\n"
+            "happ://routing/off\n"
             "vless://11111111-1111-4111-8111-111111111111@node.example:443#node\n"
         )
         response = FakeResponse(content=body.encode(), url=url, headers={
@@ -158,10 +158,10 @@ class FetchTests(unittest.TestCase):
         with patch("requests.Session.get", return_value=FakeResponse(url=url)) as get:
             Fetcher({"retries": 0}).fetch({
                 "url": url,
-                "headers": {"X-HWID": "actual-device-token", "X-Device-Model": "Configured device"},
+                "headers": {"X-HWID": "0123456789abcdef", "X-Device-Model": "Configured device"},
             })
         sent = get.call_args.kwargs["headers"]
-        self.assertEqual(sent["X-HWID"], "actual-device-token")
+        self.assertEqual(sent["X-HWID"], "0123456789abcdef")
         self.assertEqual(sent["X-Device-Model"], "Configured device")
         self.assertEqual(sent["X-Device-OS"], "Android")
 
@@ -177,6 +177,17 @@ class FetchTests(unittest.TestCase):
             build_happ_user_agent({"app_version": "4.14.0", "user_agent_suffix": "custom"}),
             "Happ/4.14.0/Android/custom",
         )
+
+    def test_happ_add_deeplink_is_resolved_before_http_fetch(self):
+        target = "https://provider.example/subscription?token=hidden"
+        with patch("requests.Session.get", return_value=FakeResponse(url=target)) as get:
+            result = Fetcher({"retries": 0}).fetch({
+                "name": "happ-add",
+                "url": "happ://add/" + target,
+            })
+        self.assertEqual(result.status, "ok")
+        self.assertEqual(get.call_args.args[0], target)
+        self.assertNotIn("hidden", result.url)
 
     def test_happ_profile_is_sent_on_the_first_source_request(self):
         url = "https://panel.example/subscription"
@@ -195,9 +206,9 @@ class FetchTests(unittest.TestCase):
         self.assertEqual(sent["Connection"], "close")
         self.assertEqual(sent["Accept-Encoding"], "gzip")
         self.assertEqual(sent["X-Device-Locale"], "ru")
-        self.assertNotIn("X-Device-OS", sent)
-        self.assertNotIn("X-Device-Model", sent)
-        self.assertNotIn("X-Ver-OS", sent)
+        self.assertEqual(sent["X-Device-OS"], "Android")
+        self.assertEqual(sent["X-Ver-OS"], "16")
+        self.assertIn("X-Device-model", sent)
         self.assertNotIn("X-HWID", sent)
 
     def test_explicit_source_headers_override_shared_happ_profile(self):
@@ -215,21 +226,30 @@ class FetchTests(unittest.TestCase):
         sent = get.call_args.kwargs["headers"]
         self.assertEqual(sent["user-agent"], "CustomClient/9.0")
         self.assertEqual(sent["Accept"], "application/yaml")
-        self.assertNotIn("X-Device-Model", sent)
+        self.assertEqual(sent["X-Device-Model"], "Custom Device")
         self.assertEqual(result.client_profile, "custom-user-agent")
 
     def test_happ_profile_uses_only_explicit_hwid_secret(self):
         url = "https://panel.example/subscription"
-        with patch.dict(os.environ, {"HAPP_HWID": "authorized-hwid-from-secret"}):
+        with patch.dict(os.environ, {"HAPP_HWID": "0123456789abcdef"}):
             with patch("requests.Session.get", return_value=FakeResponse(url=url)) as get:
                 result = Fetcher({"retries": 0}).fetch({"name": "source", "url": url})
 
         self.assertEqual(get.call_count, 1)
         self.assertEqual(result.status, "ok")
         sent = get.call_args.kwargs["headers"]
-        self.assertEqual(sent["X-HWID"], "authorized-hwid-from-secret")
+        self.assertEqual(sent["X-HWID"], "0123456789abcdef")
         self.assertEqual(sent["X-Device-OS"], "Android")
         self.assertEqual(sent["X-Ver-OS"], "16")
+
+    def test_invalid_hwid_is_never_sent_as_a_device_identifier(self):
+        url = "https://panel.example/subscription"
+        with patch.dict(os.environ, {"HAPP_HWID": "not-a-real-android-id"}):
+            with patch("requests.Session.get", return_value=FakeResponse(url=url)) as get:
+                Fetcher({"retries": 0}).fetch({"name": "source", "url": url})
+        sent = get.call_args.kwargs["headers"]
+        self.assertNotIn("X-HWID", sent)
+        self.assertEqual(sent["X-Device-OS"], "Android")
 
     def test_happ_profile_resolves_source_url_from_github_secret(self):
         url = "https://panel.example/subscription?token=hidden-value"

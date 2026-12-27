@@ -23,11 +23,11 @@ GitHub Actions builds both formats when the parser run succeeds. In FlClash, add
 
 ## Happ request compatibility
 
-Source downloads use the observable Happ 4.13 Android HTTP request shape: the Happ User-Agent, locale, connection and gzip headers. Device identity headers are added only when an actual HWID is supplied through the `HAPP_HWID` GitHub Secret or a per-source `X-HWID` header; Aeryx does not invent an ID. When no device ID is configured, only the User-Agent and locale identity fields are sent, matching the inspected client implementation.
+Source downloads use the pinned upstream `happ-sub` implementation, which builds the current Happ 4.13 Android request profile and handles the corresponding request headers. Device-information headers follow Happ's observed defaults. An `X-HWID` is sent only when a valid 16-character hexadecimal Android SSAID is explicitly supplied through the `HAPP_HWID` GitHub Secret or a per-source `X-HWID`; Aeryx does not invent an identifier. No Happ device-registration, licensing, telemetry or cloud-sync endpoints are called.
 
-The response parser reads recognized Happ metadata from HTTP response headers and `#key: value` body directives, removes directives and comments before extracting the subscription payload, and decodes a plain Base64-wrapped payload once. Body metadata overrides matching header metadata. Routing deep links are detected for diagnostics but are not executed or injected into Aeryx routing. Encrypted bodies marked with `Encrypt-Tag` and encrypted `happ://crypt*` URLs are not decrypted by this parser; it retains the encrypted response rather than pretending it contains plaintext nodes. TLS certificate verification remains enabled.
+The same library unwraps supported `happ://add` and `happ://crypt` … `crypt5` subscription URLs, decrypts supported AES-GCM response bodies when the URL key and `Encrypt-Tag` indicate encryption, and parses body directives, response metadata, Base64-wrapped payloads, Xray JSON, sing-box JSON and JSON arrays. The subscription body is then passed to Aeryx's own proxy-format adapters. Provider routing and other trust-boundary directives are detected but are not executed or applied to Aeryx's routing/DNS policy. TLS certificate verification remains enabled.
 
-This is a compatible subscription fetch/parser, not a byte-for-byte clone of the Happ application: it does not register devices, call Happ licensing services, or reproduce private app backends.
+The integration uses the upstream `happ-sub` crate, pinned to commit `981ef4a6b7c2b9d51f35b178dfef4147d0198b56`; see `THIRD_PARTY_NOTICES.md` and `third_party/licenses/`.
 
 ## Processing and compatibility
 

@@ -18,14 +18,14 @@ fetch:
   happ_profile:
     app_version: "4.13.0"
     platform: Android
-    # Optional exact override; blank uses the current Happ/4.13 Android request shape.
+    # Optional exact User-Agent override; otherwise happ-sub builds the pinned current release UA.
     user_agent: ""
     user_agent_suffix: ""
     device_os: Android
     device_model: ""
     os_version: "16"
     locale: ru
-    # Device headers are sent only with HAPP_HWID or a per-source X-HWID. No ID is fabricated.
+    # Device headers follow Happ defaults. X-HWID is sent only when a valid 16-hex SSAID is configured.
 
 check:
   mode: none  # legacy CLI setting; no network or tunnel checks are performed

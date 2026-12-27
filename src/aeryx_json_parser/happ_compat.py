@@ -3,7 +3,7 @@ from __future__ import annotations
 import base64
 import binascii
 import re
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timezone
 from typing import Any
 from urllib.parse import urlsplit, urlunsplit
 
@@ -35,6 +35,7 @@ _SAFE_META_FIELDS = (
     "support-url",
     "announce",
     "announce-url",
+    "sub-info-color",
 )
 
 
@@ -157,7 +158,7 @@ def _safe_url(value: str) -> str:
             return urlunsplit((parsed.scheme, netloc, "", "", ""))[:240]
     except ValueError:
         pass
-    return value[:160]
+    return ""
 
 
 def parse_subscription_userinfo(value: str) -> dict[str, int]:

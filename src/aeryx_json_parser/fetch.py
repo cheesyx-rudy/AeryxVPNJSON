@@ -8,7 +8,13 @@ from .models import FetchResult
 from .extract import extract_html_links, extract_uri_strings, decode_layers
 from .adapters import extract_structured_nodes
 from .models import SUPPORTED_SCHEMES
-from .happ_compat import build_happ_user_agent, parse_happ_response
+from .happ_compat import (
+    build_happ_request_headers,
+    build_happ_user_agent,
+    is_valid_android_hwid,
+    parse_happ_response,
+    resolve_happ_url,
+)
 
 DEFAULT_UA = "Happ/4.13.0/Android"
 _ENV_RE = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)\}")
@@ -123,46 +129,38 @@ def _safe_set_header(headers: dict[str, Any], name: str, value: str) -> None:
 
 
 def _happ_headers(url: str, existing: dict[str, Any], settings: dict[str, Any]) -> dict[str, Any]:
-    """Build the observable Happ Android request shape without fabricating a device ID."""
-    profile = settings.get("happ_profile", {}) or {}
-    configured_hwid = os.environ.get("HAPP_HWID", "").strip()
+    """Build the current upstream Happ request headers without synthesizing identity."""
+    profile = dict(settings.get("happ_profile", {}) or {})
+    profile["device_os"] = (
+        os.environ.get("HAPP_DEVICE_OS", "").strip()
+        or str(profile.get("device_os") or profile.get("platform") or "Android")
+    )
+    profile["platform"] = str(profile.get("platform") or profile["device_os"])
+    profile["os_version"] = (
+        os.environ.get("HAPP_OS_VERSION", "").strip()
+        or str(profile.get("os_version") or "16")
+    )
+    profile["device_model"] = (
+        os.environ.get("HAPP_DEVICE_MODEL", "").strip()
+        or str(profile.get("device_model") or "")
+    )
+
     source_hwid = next(
         (str(value).strip() for key, value in existing.items() if str(key).lower() == "x-hwid"),
         "",
     )
-    has_device = bool(configured_hwid or source_hwid)
+    configured_hwid = os.environ.get("HAPP_HWID", "").strip()
+    hwid = configured_hwid or source_hwid
+    if not is_valid_android_hwid(hwid):
+        hwid = ""
 
-    headers: dict[str, Any] = {}
-    defaults = (
-        ("Connection", "close"),
-        ("User-Agent", build_happ_user_agent(profile)),
-        ("X-Device-Locale", str(profile.get("locale", "ru"))),
-        ("Accept-Encoding", "gzip"),
-    )
-    for name, value in defaults:
-        _safe_set_header(headers, name, value)
-
-    if has_device:
-        device_defaults = {
-            "X-HWID": configured_hwid or source_hwid,
-            "X-Device-OS": str(profile.get("device_os", "Android")),
-            "X-Ver-OS": str(profile.get("os_version", "16")),
-            "X-Device-model": str(profile.get("device_model", "")),
-        }
-        for name, value in device_defaults.items():
-            if str(value).strip():
-                _safe_set_header(headers, name, value)
-
-    # Per-source headers have highest priority. Without a real device ID, match
-    # Happ behavior and do not send device identity fields from custom headers.
-    device_header_names = {"x-hwid", "x-device-os", "x-ver-os", "x-device-model"}
+    headers: dict[str, Any] = build_happ_request_headers(profile, hwid=hwid)
     for name, value in existing.items():
         name_text = str(name)
-        if not has_device and name_text.lower() in device_header_names:
+        if name_text.lower() == "x-hwid" and not is_valid_android_hwid(str(value)):
             continue
-        _safe_set_header(headers, name_text, value)
+        _safe_set_header(headers, name_text, str(value))
     return headers
-
 def _needs_happ_compatibility(url: str, result: FetchResult) -> bool:
     """Recognize provider wrappers that return a browser instruction instead of data."""
     path = urlsplit(url).path.lower()
@@ -347,14 +345,20 @@ class Fetcher:
         raw_url = str(source.get("url") or "").strip()
         try:
             url = str(resolve_env(raw_url)).strip() if raw_url else ""
-        except Exception:
-            return self._fetch_once(source, deadline)
+            url = resolve_happ_url(url) if url.lower().startswith("happ://") else url
+        except Exception as exc:
+            return FetchResult(
+                url=redact_url(raw_url) if raw_url else "<local-file>",
+                source_name=str(source.get("name") or "source"),
+                error=f"Happ URL resolution failed ({type(exc).__name__})",
+            )
 
         original_headers = source.get("headers") or {}
         if not isinstance(original_headers, dict):
             original_headers = {}
 
         compatible_source = dict(source)
+        compatible_source["url"] = url
         compatible_source["headers"] = _happ_headers(
             url,
             original_headers,
@@ -465,7 +469,7 @@ class Fetcher:
                 if not path.is_file(): raise FileNotFoundError(path)
                 if path.stat().st_size>self.max_bytes: raise ValueError(f"local file exceeds max_source_bytes ({self.max_bytes})")
                 raw=path.read_bytes(); content=raw.decode("utf-8-sig",errors="replace")
-                result.content, result.response_metadata = parse_happ_response(content)
+                result.content, result.response_metadata = parse_happ_response(content, url="https://local.invalid/")
                 result.status="ok"; result.bytes_downloaded=len(raw); result.final_url=f"file://{path.resolve()}"
                 result.content_type=mimetypes.guess_type(path.name)[0] or "text/plain"
                 result.elapsed_ms=round((time.monotonic()-start)*1000)
@@ -517,7 +521,7 @@ class Fetcher:
                     raw=b"".join(chunks)
                     # BOM/Windows text and subscription responses are common.
                     content=raw.decode("utf-8-sig",errors="replace")
-                    content, result.response_metadata = parse_happ_response(content, response.headers, max_decoded_bytes=self.max_bytes)
+                    content, result.response_metadata = parse_happ_response(content, response.headers, url=url, max_decoded_bytes=self.max_bytes)
                     result.status="ok"; result.bytes_downloaded=size; result.content=content
                     if self.follow_pages and ("html" in result.content_type.lower() or "<html" in content[:4096].lower() or "<!doctype html" in content[:4096].lower()):
                         original_host=(urlsplit(response.url).hostname or "").lower()

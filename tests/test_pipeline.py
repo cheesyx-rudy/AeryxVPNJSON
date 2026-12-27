@@ -367,6 +367,19 @@ class PipelineFormatOnlyTests(unittest.TestCase):
         ):
             self.assertEqual(parser_main.main(), 1)
 
+    def test_sources_txt_accepts_happ_add_and_crypt_urls(self):
+        with tempfile.TemporaryDirectory() as td:
+            sources = Path(td) / "sources.txt"
+            sources.write_text(
+                "happ://add/https://provider.example/sub\n"
+                "happ://crypt5/opaque-payload\n",
+                encoding="utf-8",
+            )
+            loaded = pipeline.load_sources(sources)
+        self.assertEqual(len(loaded), 2)
+        self.assertTrue(loaded[0]["url"].startswith("happ://add/"))
+        self.assertTrue(loaded[1]["url"].startswith("happ://crypt5/"))
+
     def test_legacy_core_headings_are_comments_and_do_not_create_validation_policies(self):
         with tempfile.TemporaryDirectory() as td:
             sources = Path(td) / "sources.txt"

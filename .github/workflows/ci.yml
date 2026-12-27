@@ -29,6 +29,19 @@ jobs:
           cache: pip
           cache-dependency-path: pyproject.toml
 
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Rust dependencies
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: tools/happ_envelope -> target
+
+      - name: Test and build Happ protocol adapter
+        run: |
+          cargo test --manifest-path tools/happ_envelope/Cargo.toml
+          cargo build --release --manifest-path tools/happ_envelope/Cargo.toml
+
       - name: Install JSON parser and test dependencies
         run: python -m pip install --disable-pip-version-check -e '.[dev]'
 

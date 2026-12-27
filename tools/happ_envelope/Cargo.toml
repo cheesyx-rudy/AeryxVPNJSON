@@ -1,0 +1,15 @@
+[package]
+name = "aeryx-happ-envelope"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+base64 = "0.22"
+serde_json = "1.0"
+happ-sub = {
+    git = "https://github.com/loss-and-quick/happ-sub",
+    rev = "981ef4a6b7c2b9d51f35b178dfef4147d0198b56",
+    default-features = false,
+    features = ["body-crypt", "happ-request", "url-crypt", "builtin-url-keys"]
+}
