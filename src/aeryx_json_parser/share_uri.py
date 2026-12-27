@@ -275,8 +275,10 @@ def build_singbox_outbound(uri: str) -> dict[str, Any]:
                 "mode": _first(query, "mode"),
                 "extra": _first(query, "extra"),
             }
-        elif network not in {"tcp", ""}:
+        elif network not in {"tcp", "raw", ""}:
             raise ValueError(f"unsupported transport for Mihomo conversion: {network}")
+        # Xray's legacy "raw" transport is equivalent to TCP. Mihomo defaults
+        # to TCP, so the proxy mapping does not need a network override.
     return outbound
 
 
