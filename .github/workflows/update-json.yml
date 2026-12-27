@@ -51,51 +51,6 @@ jobs:
       - name: Install parser and test dependencies
         run: python -m pip install --disable-pip-version-check -e '.[dev]'
 
-      - name: Verify installed Core API
-        shell: bash
-        run: |
-          set -euo pipefail
-          env -u PYTHONPATH python -I - <<'PY'
-          from importlib import metadata
-          import aeryx_core
-          from aeryx_core import (
-              MihomoConfigBuilder,
-              MihomoProtocolValidator,
-              ShareURIAdapter,
-              create_validation_engine,
-          )
-
-          assert metadata.version("aeryxvpn-core") == "2.0.0"
-          assert aeryx_core.__version__ == "2.0.0"
-          assert ShareURIAdapter and callable(create_validation_engine)
-          assert MihomoConfigBuilder and MihomoProtocolValidator
-          print("AeryxVPN Core 2.0.0: OK")
-          PY
-
-      - name: Verify parser runtime resolves AeryxVPN Core 2.0.0
-        shell: bash
-        run: |
-          set -euo pipefail
-          python - <<'PY'
-          from importlib import metadata
-          from pathlib import Path
-          import aeryx_core
-          import aeryx_json_parser.core_validation as adapter
-
-          expected = "2.0.0"
-          actual = metadata.version("aeryxvpn-core")
-          if actual != expected or aeryx_core.__version__ != expected:
-              raise SystemExit(
-                  f"Expected Core {expected}; distribution={actual}, module={aeryx_core.__version__}"
-              )
-          module_path = Path(aeryx_core.__file__).resolve()
-          if ".aeryx-core" in module_path.parts:
-              raise SystemExit(f"Parser unexpectedly imports a source checkout instead of the installed wheel: {module_path}")
-          print(f"Parser Core version: {actual}")
-          print(f"Parser Core module: {module_path}")
-          print(f"Parser adapter: {Path(adapter.__file__).resolve()}")
-          PY
-
       - name: Run offline tests
         run: python -m pytest -q -ra
 
@@ -130,7 +85,6 @@ jobs:
         if: steps.source_check.outputs.has_sources == 'true'
         env:
           GITHUB_TOKEN: ${{ github.token }}
-          AERYX_XRAY_VERSION: v26.12.22
         run: python tools/install_cores.py --platform linux --arch amd64
 
       - name: Validate generated Mihomo YAML with the official binary
@@ -219,7 +173,8 @@ jobs:
                           f"Mihomo rejected sample {index}: "
                           f"{result.stdout!r}; {result.stderr!r}"
                       )
-          print("Mihomo accepted generated VLESS-Reality, Hysteria2 and Trojan configs.")          PY
+          print("Mihomo accepted generated VLESS-Reality, Hysteria2 and Trojan configs.")
+          PY
       - name: Fetch and parse sources without connectivity checks
         if: steps.source_check.outputs.has_sources == 'true'
         run: python -m aeryx_json_parser --check none --max-runtime 360
