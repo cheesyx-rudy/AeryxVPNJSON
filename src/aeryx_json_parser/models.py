@@ -1,7 +1,7 @@
 from __future__ import annotations
 from dataclasses import dataclass, field, asdict
 from typing import Any
-from urllib.parse import urlsplit, parse_qs, unquote
+from urllib.parse import urlsplit, unquote
 import base64, json, ipaddress
 
 SUPPORTED_SCHEMES = {
