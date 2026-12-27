@@ -127,7 +127,6 @@ def _load_sources_with_stats(path: Path) -> tuple[list[dict[str, Any]], dict[str
             if not line or line.startswith(";"):
                 continue
             if line.startswith("#"):
-                heading = " ".join(line[1:].strip().casefold().split())
                 # Old Core section headings are now ordinary comments.
                 continue
 
