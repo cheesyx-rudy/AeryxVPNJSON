@@ -233,15 +233,23 @@ class UnifiedJSONBuilderTests(unittest.TestCase):
             report = build_country_outputs(source, out, config, "owner/repo", "main")
             profiles = json.loads((out / "AeryxVPN.json").read_text(encoding="utf-8"))
             country_profile = next(profile for profile in profiles if profile["remarks"] == "🇩🇪 Германия")
-            outbound = next(item for item in country_profile["outbounds"] if item.get("protocol") == "vless")
-
-            self.assertEqual(outbound["tag"], "proxy-1")
-            self.assertEqual(outbound["settings"], original["settings"])
-            self.assertEqual(outbound["streamSettings"], original["streamSettings"])
-            self.assertEqual(outbound["streamSettings"]["realitySettings"], original["streamSettings"]["realitySettings"])
-            self.assertEqual(outbound["streamSettings"]["xhttpSettings"], original["streamSettings"]["xhttpSettings"])
-            self.assertEqual(outbound["sourceSpecificField"], original["sourceSpecificField"])
-            self.assertEqual(report["published_config_count"], 6)
+            outbounds = [item for item in country_profile["outbounds"] if item.get("protocol") == "vless"]
+            self.assertEqual(len(outbounds), 3)
+            self.assertEqual([item["tag"] for item in outbounds], ["proxy-1", "proxy-2", "proxy-3"])
+            self.assertEqual(
+                [(item["settings"]["address"], item["settings"]["port"], item["settings"]["id"]) for item in outbounds],
+                [
+                    ("one.example.org", 443, UUIDS[0]),
+                    ("one.example.org", 443, UUIDS[1]),
+                    ("two.example.org", 8443, UUIDS[2]),
+                ],
+            )
+            for outbound in outbounds:
+                self.assertEqual(outbound["streamSettings"], original["streamSettings"])
+                self.assertEqual(outbound["streamSettings"]["realitySettings"], original["streamSettings"]["realitySettings"])
+                self.assertEqual(outbound["streamSettings"]["xhttpSettings"], original["streamSettings"]["xhttpSettings"])
+                self.assertEqual(outbound["sourceSpecificField"], original["sourceSpecificField"])
+            self.assertEqual(report["published_config_count"], 8)
 
     def test_all_parsed_occurrences_are_kept_without_network_validation(self):
         with tempfile.TemporaryDirectory() as td:
@@ -332,8 +340,8 @@ class UnifiedJSONBuilderTests(unittest.TestCase):
             auto_nodes = proxy_nodes(auto)
             self.assertEqual(len(germany_nodes), 5)
             self.assertEqual(len(auto_nodes), 7)
-            self.assertEqual(germany_nodes[-1]["settings"]["vnext"][0]["address"], "de6.example.org")
-            self.assertEqual(auto_nodes[4]["settings"]["vnext"][0]["address"], "de6.example.org")
+            self.assertEqual(germany_nodes[-1]["settings"]["address"], "de6.example.org")
+            self.assertEqual(auto_nodes[4]["settings"]["address"], "de6.example.org")
             self.assertEqual(
                 [item["tag"] for item in germany_nodes],
                 [f"proxy-{index}" for index in range(1, 6)],
@@ -357,7 +365,7 @@ class UnifiedJSONBuilderTests(unittest.TestCase):
         )
         out = uri_to_xray_outbound(uri)
         self.assertEqual(out["protocol"], "vless")
-        self.assertEqual(out["settings"]["vnext"][0]["users"][0]["encryption"], "none")
+        self.assertEqual(out["settings"]["encryption"], "none")
         stream = out["streamSettings"]
         self.assertEqual(stream["security"], "reality")
         self.assertEqual(stream["realitySettings"]["publicKey"], "PUBKEY")
@@ -372,7 +380,7 @@ class UnifiedJSONBuilderTests(unittest.TestCase):
         ss_uri = "ss://" + base64.urlsafe_b64encode(b"aes-256-gcm:secret").decode().rstrip("=") + "@de.example.org:8388#x"
         ss = uri_to_xray_outbound(ss_uri)
         self.assertEqual(ss["protocol"], "shadowsocks")
-        self.assertEqual(ss["settings"]["servers"][0]["method"], "aes-256-gcm")
+        self.assertEqual(ss["settings"]["method"], "aes-256-gcm")
         hy2 = uri_to_xray_outbound("hy2://secret@de.example.org:443?sni=de.example.org&obfs=salamander&obfs-password=mask#x")
         self.assertEqual(hy2["protocol"], "hysteria")
         self.assertEqual(hy2["settings"]["version"], 2)
@@ -508,11 +516,11 @@ class UnifiedJSONBuilderTests(unittest.TestCase):
         self.assertEqual(vmess["protocol"], "vmess")
         self.assertEqual(vmess["streamSettings"]["network"], "ws")
         self.assertEqual(vmess["streamSettings"]["wsSettings"]["path"], "/socket")
-        self.assertEqual(vmess["streamSettings"]["wsSettings"]["headers"]["Host"], "cdn.example.org")
+        self.assertEqual(vmess["streamSettings"]["wsSettings"]["host"], "cdn.example.org")
 
         socks = uri_to_xray_outbound("socks://user:pass@de.example.org:1080#Germany")
         self.assertEqual(socks["protocol"], "socks")
-        self.assertEqual(socks["settings"]["servers"][0]["users"][0], {"user": "user", "pass": "pass"})
+        self.assertEqual({k: socks["settings"][k] for k in ("user", "pass")}, {"user": "user", "pass": "pass"})
 
         upgrade = uri_to_xray_outbound("vless://11111111-1111-4111-8111-111111111111@de.example.org:443?security=tls&type=httpupgrade&host=cdn.example.org&path=%2Fconnect&sni=de.example.org#Germany")
         self.assertEqual(upgrade["streamSettings"]["network"], "httpupgrade")
@@ -541,7 +549,7 @@ class UnifiedJSONBuilderTests(unittest.TestCase):
         uri = "vless://11111111-1111-4111-8111-111111111111@8.8.8.8:443?encryption=none&type=tcp#Plain IP"
         outbound = uri_to_xray_outbound(uri)
         self.assertEqual(outbound["protocol"], "vless")
-        self.assertEqual(outbound["settings"]["vnext"][0]["address"], "8.8.8.8")
+        self.assertEqual(outbound["settings"]["address"], "8.8.8.8")
 
     def test_unsupported_xray_protocols_are_rejected_instead_of_published_broken(self):
         for uri in [
