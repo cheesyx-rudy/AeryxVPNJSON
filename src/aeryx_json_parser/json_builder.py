@@ -259,6 +259,7 @@ def _build_country_outputs_in_place(
                 "xray": outbound,
                 "country": code,
                 "core_bypassed": True,
+                "preserve_source_fields": isinstance(source_outbound, dict),
             })
     finally:
         resolver.close()
