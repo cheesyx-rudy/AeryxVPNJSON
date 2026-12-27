@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Any
 
 import yaml
-from aeryx_core import MihomoConfigBuilder, ShareURIAdapter
+from .share_uri import build_singbox_outbound, singbox_outbound_to_mihomo
 
 ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_INPUT = ROOT / "output" / "engine" / "parsed_proxies.json"
@@ -46,80 +46,50 @@ def build_document(
     records: list[dict[str, Any]],
     settings: dict[str, Any],
 ) -> tuple[dict[str, Any], dict[str, Any]]:
-    """Convert only tunnel-validated records into one complete Mihomo config."""
+    """Convert every parsed share URI to a Mihomo proxy mapping.
+
+    This is format conversion only. No tunnel, TCP, DNS, or reachability checks run.
+    Any unsupported conversion fails the YAML build instead of silently dropping a node.
+    """
     section = settings.get("mihomo_subscription", {}) or {}
     if not bool(section.get("enabled", True)):
         raise ValueError("Mihomo subscription generation is disabled")
 
     build_cfg = section.get("config", {}) or {}
-    minimum = max(1, int(section.get("minimum_total_configs", 5)))
-    adapter = ShareURIAdapter()
-    builder = MihomoConfigBuilder()
     proxies: list[dict[str, Any]] = []
     used_names: set[str] = set()
-    skipped: Counter[str] = Counter()
     protocols: Counter[str] = Counter()
-    validated_input = 0
-    core_bypassed_input = 0
+    failures: list[str] = []
 
-    for record in records:
-        if not isinstance(record, dict):
-            skipped["invalid_record"] += 1
-            continue
-        status = str(record.get("check_status") or "")
-        core_bypassed = (
-            status == "not_checked_core_bypassed"
-            and record.get("core_validation_required") is False
-        )
-        if not status.startswith("proxy_ok") and not core_bypassed:
-            skipped["not_tunnel_validated"] += 1
-            continue
-        if core_bypassed:
-            core_bypassed_input += 1
-        else:
-            validated_input += 1
-
-        uri = str(record.get("uri") or "").strip()
+    for index, record in enumerate(records, start=1):
+        uri = str(record.get("uri") or "").strip() if isinstance(record, dict) else ""
         if not uri:
-            skipped["missing_uri"] += 1
+            failures.append(f"record-{index}: missing URI")
             continue
-
         try:
-            candidates = adapter.parse(uri, source_name="AeryxVPN")
-            if not candidates:
-                skipped["share_uri_parse_failed"] += 1
-                continue
-
-            for candidate in candidates:
-                # Core owns protocol conversion. Only its Mihomo-compatible output
-                # is reused; the isolated local listener/group shell is discarded.
-                isolated = builder.build(candidate, LOCAL_BUILDER_PORT)
-                isolated_proxies = isolated.get("proxies")
-                if not isinstance(isolated_proxies, list) or len(isolated_proxies) != 1:
-                    skipped["invalid_core_output"] += 1
-                    continue
-
-                proxy = dict(isolated_proxies[0])
-                raw_name = (
-                    str(record.get("name") or "").strip()
-                    or str(candidate.label or "").strip()
-                    or f"{candidate.protocol.value.upper()} "
-                       f"{candidate.endpoint.host}:{candidate.endpoint.port}"
-                )
-                proxy["name"] = _unique_name(raw_name, used_names)
-                proxies.append(proxy)
-                protocols[str(proxy.get("type") or candidate.protocol.value)] += 1
+            intermediate = build_singbox_outbound(uri)
+            proxy = singbox_outbound_to_mihomo(intermediate)
+            if not proxy.get("type") or not proxy.get("server") or not proxy.get("port"):
+                raise ValueError("incomplete Mihomo proxy mapping")
+            raw_name = (
+                str(record.get("name") or "").strip()
+                or str(intermediate.get("tag") or "").strip()
+                or f"{str(proxy['type']).upper()} {proxy['server']}:{proxy['port']}"
+            )
+            proxy["name"] = _unique_name(raw_name, used_names)
+            proxies.append(proxy)
+            protocols[str(proxy.get("type") or "unknown")] += 1
         except Exception as exc:
-            # Never include the raw share URI or credentials in build reports.
-            skipped[type(exc).__name__] += 1
+            failures.append(f"record-{index}: {type(exc).__name__}: {str(exc)[:160]}")
 
-    if len(proxies) < minimum:
+    if failures:
+        preview = "; ".join(failures[:20])
         raise ValueError(
-            "Safety stop: only "
-            f"{len(proxies)} Mihomo-compatible, tunnel-validated nodes; "
-            f"minimum is {minimum}. The previous YAML subscription was not touched. "
-            f"Skipped records: {dict(skipped)}"
+            f"Mihomo conversion failed for {len(failures)} of {len(records)} records; "
+            f"no partial YAML will be generated. {preview}"
         )
+    if not proxies:
+        raise ValueError("No supported nodes were available for Mihomo YAML generation")
 
     node_names = [proxy["name"] for proxy in proxies]
     auto_name = str(build_cfg.get("auto_group_name", "♻️ Авто")).strip() or "♻️ Авто"
@@ -128,15 +98,11 @@ def build_document(
         or "🚀 Выбор сервера"
     )
     if auto_name == selector_name or auto_name in node_names or selector_name in node_names:
-        raise ValueError(
-            "Mihomo proxy-group names must be unique and separate from proxy names"
-        )
-    test_url = str(
-        build_cfg.get("auto_test_url", "https://www.gstatic.com/generate_204")
-    )
+        raise ValueError("Mihomo proxy-group names must be unique and separate from proxy names")
+
+    test_url = str(build_cfg.get("auto_test_url", "https://www.gstatic.com/generate_204"))
     interval = max(60, int(build_cfg.get("auto_test_interval_seconds", 300)))
     tolerance = max(0, int(build_cfg.get("auto_test_tolerance", 50)))
-
     document: dict[str, Any] = {
         "mixed-port": int(build_cfg.get("mixed_port", 7890)),
         "allow-lan": False,
@@ -146,9 +112,7 @@ def build_document(
         "ipv6": bool(build_cfg.get("ipv6", False)),
         "unified-delay": True,
         "tcp-concurrent": True,
-        "profile": {
-            "store-selected": True,
-        },
+        "profile": {"store-selected": True},
         "proxies": proxies,
         "proxy-groups": [
             {
@@ -167,29 +131,19 @@ def build_document(
         ],
         "rules": [f"MATCH,{selector_name}"],
     }
-
     report = {
         "status": "built",
-        "generated_at": datetime.now(UTC).isoformat(timespec="seconds").replace(
-            "+00:00", "Z"
-        ),
+        "generated_at": datetime.now(UTC).isoformat(timespec="seconds").replace("+00:00", "Z"),
         "input_records": len(records),
-        "tunnel_validated_input_records": validated_input,
-        "core_bypassed_input_records": core_bypassed_input,
         "published_config_count": len(proxies),
         "protocol_counts": dict(sorted(protocols.items())),
-        "skipped_counts": dict(sorted(skipped.items())),
-        "subscription_sha256": "",
+        "conversion_failures": 0,
         "note": (
-            "Complete Mihomo/Clash YAML profile. Core-assigned nodes must pass "
-            "AeryxVPN Core tunnel validation; explicitly bypassed records skip only "
-            "that stage. Every published node must still be supported by the Mihomo "
-            "adapter and the complete YAML is checked by the official Mihomo binary. "
-            "No raw source URLs or rejected share links are written to this report."
+            "Mihomo YAML was generated from every input URI. This stage performs "
+            "format conversion only; the official Mihomo binary checks YAML syntax."
         ),
     }
     return document, report
-
 
 def _atomic_write(path: Path, content: str) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
