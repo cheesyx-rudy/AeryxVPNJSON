@@ -129,13 +129,13 @@ def _happ_headers(url: str, existing: dict[str, Any], settings: dict[str, Any]) 
     """
     headers = dict(existing)
     profile = settings.get("happ_profile", {}) or {}
-    _safe_set_header(headers, "User-Agent", str(profile.get("user_agent", "Happ/3.23.0")))
+    _safe_set_header(headers, "User-Agent", str(profile.get("user_agent", "Happ/4.11.2/Android/17839452147361875676")))
     _safe_set_header(headers, "Accept", str(profile.get("accept", "text/plain, application/json, */*")))
     defaults = {
         "X-Device-OS": str(profile.get("device_os", "Android")),
-        "X-Device-Model": str(profile.get("device_model", "AeryxJSON-Parser")),
-        "X-Ver-OS": str(profile.get("os_version", "14")),
-        "X-Device-Locale": str(profile.get("locale", "ru_RU")),
+        "X-Device-Model": str(profile.get("device_model", "Samsung SM-S948B")),
+        "X-Ver-OS": str(profile.get("os_version", "16")),
+        "X-Device-Locale": str(profile.get("locale", "ru")),
     }
     configured_hwid = os.environ.get("HAPP_HWID", "").strip()
     source_header_names = {str(k).lower() for k in existing}
