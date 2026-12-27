@@ -235,7 +235,6 @@ jobs:
           --output output/publish
           --repository "$GITHUB_REPOSITORY"
           --branch main
-          --xray tools/xray
 
       - name: Build FlClash Mihomo YAML subscription
         if: steps.source_check.outputs.has_sources == 'true'
