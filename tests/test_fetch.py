@@ -118,7 +118,7 @@ class FetchTests(unittest.TestCase):
         self.assertEqual(sent["User-Agent"], "Happ/4.11.2/Android/17839452147361875676")
         self.assertEqual(sent["X-Device-OS"], "Android")
         self.assertEqual(sent["X-Device-Model"], "Samsung SM-S948B")
-        self.assertEqual(sent["X-Ver-Os"], "16")
+        self.assertEqual(sent["X-Ver-OS"], "16")
         self.assertEqual(sent["X-Device-Locale"], "ru")
         self.assertNotIn("X-HWID", sent)
 
