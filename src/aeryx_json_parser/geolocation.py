@@ -214,13 +214,18 @@ class CountryResolver:
             self.reader = None
 
 
+def country_label(country: Country) -> str:
+    """Return the client-visible country label used by AeryxVPN profiles."""
+    return f"{flag_for_code(country.code)} {country.name} • AeryxVPN"
+
+
 def set_node_name(node: Any, country: Country) -> str:
     """Set client-visible naming for URI types with both outer and embedded names."""
     import base64
     import json
     from urllib.parse import parse_qsl, quote, urlencode, urlsplit, urlunsplit
 
-    label = f"{flag_for_code(country.code)} {country.name} • AeryxVPN"
+    label = country_label(country)
     parsed = urlsplit(node.uri)
 
     if parsed.scheme.lower() == "vmess":
