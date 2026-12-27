@@ -1,5 +1,5 @@
 from __future__ import annotations
-import base64, json, urllib.parse, ipaddress
+import base64, copy, json, urllib.parse, ipaddress
 from typing import Any
 
 
@@ -465,50 +465,115 @@ def _xray_outbound_to_uris(out: dict[str, Any]) -> list[str]:
     return links
 
 
-def extract_structured_nodes(text: str) -> tuple[list[str], list[dict[str, Any]]]:
-    """Parse supported structured formats. Returns (share-links, discovered provider URLs)."""
+_XRAY_NON_PROXY_PROTOCOLS = {
+    "freedom", "blackhole", "dns", "loopback", "api", "observatory",
+    "balancer", "selector", "direct",
+}
+
+
+def extract_xray_outbounds(text: str) -> list[dict[str, Any]]:
+    """Extract original Xray proxy outbounds without normalizing their contents.
+
+    The output Happ profiles use the project's standard inbound/routing shell, but
+    each supported source outbound is carried forward as-is (except its profile tag
+    and a few template-required defaults added later). Unsupported proxy protocols
+    fail the source conversion rather than being silently dropped.
+    """
     try:
         import yaml
-        obj=yaml.safe_load(text)
+        root = yaml.safe_load(text)
     except Exception:
-        obj=None
-    links: list[str]=[]; discovered=[]
-    def walk(value):
-        if isinstance(value,dict):
-            if isinstance(value.get("proxies"),list):
+        return []
+
+    supported = {"vless", "vmess", "trojan", "shadowsocks", "socks", "http"}
+    outbounds: list[dict[str, Any]] = []
+
+    def add_outbound(value: Any) -> None:
+        if not isinstance(value, dict):
+            raise ValueError("Xray outbound entry is not an object")
+        protocol = str(value.get("protocol") or "").lower()
+        if not protocol or protocol in _XRAY_NON_PROXY_PROTOCOLS:
+            return
+        if protocol not in supported:
+            raise ValueError(f"Unsupported Xray outbound protocol: {protocol}")
+        if not isinstance(value.get("settings"), dict):
+            raise ValueError(f"Xray {protocol} outbound has no settings object")
+        # A share URI is needed for the pipeline's existing label/report path only.
+        # The final Happ JSON uses the untouched source outbound below.
+        if not _xray_outbound_to_uri(value):
+            raise ValueError(f"Xray {protocol} outbound cannot be represented as a supported node")
+        outbounds.append(copy.deepcopy(value))
+
+    def walk(value: Any) -> None:
+        if isinstance(value, dict):
+            if isinstance(value.get("protocol"), str) and "settings" in value:
+                add_outbound(value)
+                return
+            items = value.get("outbounds")
+            if isinstance(items, list):
+                for item in items:
+                    add_outbound(item)
+            for key, nested in value.items():
+                if key == "outbounds":
+                    continue
+                if isinstance(nested, (dict, list)):
+                    walk(nested)
+        elif isinstance(value, list):
+            for item in value:
+                walk(item)
+
+    walk(root)
+    return outbounds
+
+
+def extract_structured_nodes(text: str) -> tuple[list[str], list[dict[str, Any]], list[dict[str, Any]]]:
+    """Parse non-Xray structured formats and return original Xray outbounds separately."""
+    try:
+        import yaml
+        obj = yaml.safe_load(text)
+    except Exception:
+        obj = None
+    links: list[str] = []
+    discovered: list[dict[str, Any]] = []
+    xray_outbounds = extract_xray_outbounds(text)
+
+    def walk(value: Any) -> None:
+        if isinstance(value, dict):
+            if isinstance(value.get("proxies"), list):
                 for item in value["proxies"]:
-                    uri=clash_proxy_to_uri(item)
-                    if uri: links.append(uri)
-            providers=value.get("proxy-providers") or value.get("proxy_providers")
-            if isinstance(providers,dict):
-                for name,spec in providers.items():
-                    if isinstance(spec,dict) and str(spec.get("type","http")).lower()=="http" and spec.get("url"):
-                        discovered.append({"url":str(spec["url"]),"name":f"provider:{name}","headers":spec.get("header") or spec.get("headers") or {}})
+                    uri = clash_proxy_to_uri(item)
+                    if uri:
+                        links.append(uri)
+            providers = value.get("proxy-providers") or value.get("proxy_providers")
+            if isinstance(providers, dict):
+                for name, spec in providers.items():
+                    if isinstance(spec, dict) and str(spec.get("type", "http")).lower() == "http" and spec.get("url"):
+                        discovered.append({
+                            "url": str(spec["url"]),
+                            "name": f"provider:{name}",
+                            "headers": spec.get("header") or spec.get("headers") or {},
+                        })
             outs = value.get("outbounds")
             if isinstance(outs, list):
-                for out in outs:
-                    if not isinstance(out, dict):
+                for outbound in outs:
+                    if not isinstance(outbound, dict):
                         continue
-                    singbox_uri = _singbox_outbound_to_uri(out)
-                    if singbox_uri:
-                        links.append(singbox_uri)
-                    else:
-                        links.extend(_xray_outbound_to_uris(out))
-
-            # A source may be a bare Xray or sing-box outbound object, or an
-            # array containing such objects rather than a full profile wrapper.
-            if isinstance(value.get("protocol"), str) and isinstance(value.get("settings"), dict):
-                links.extend(_xray_outbound_to_uris(value))
-            elif (
+                    # Xray outbounds are preserved separately by extract_xray_outbounds.
+                    # Only sing-box outbounds are normalized into URI records here.
+                    if "protocol" in outbound:
+                        continue
+                    uri = _singbox_outbound_to_uri(outbound)
+                    if uri:
+                        links.append(uri)
+            # Bare sing-box outbound object.
+            if (
                 isinstance(value.get("type"), str)
                 and (value.get("server") or value.get("address"))
                 and (value.get("server_port") or value.get("port"))
             ):
-                singbox_uri = _singbox_outbound_to_uri(value)
-                if singbox_uri:
-                    links.append(singbox_uri)
-
-            # SIP008/ShadowsocksD exports commonly store an array of server records.
+                uri = _singbox_outbound_to_uri(value)
+                if uri:
+                    links.append(uri)
             sip_uri = None if ("type" in value or "protocol" in value or "outbounds" in value) else _sip008_to_uri(value)
             if sip_uri:
                 links.append(sip_uri)
@@ -517,7 +582,10 @@ def extract_structured_nodes(text: str) -> tuple[list[str], list[dict[str, Any]]
                     continue
                 if isinstance(nested, (dict, list)):
                     walk(nested)
-        elif isinstance(value,list):
-            for v in value: walk(v)
-    if obj is not None: walk(obj)
-    return links,discovered
+        elif isinstance(value, list):
+            for item in value:
+                walk(item)
+
+    if obj is not None:
+        walk(obj)
+    return links, discovered, xray_outbounds
