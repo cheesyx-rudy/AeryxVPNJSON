@@ -3,32 +3,44 @@
   "metadata": {
     "title": "AeryxVPN",
     "project": "AeryxVPN",
-    "description": "Happ-совместимая JSON-подписка. Все поддерживаемые источники объединяются без туннельной проверки; совместимость итоговых Happ-профилей проверяется официальным Xray-core.",
+    "description": "Happ-совместимая JSON-подписка. Совместимые конфигурации сгруппированы по географии; при наличии хотя бы одного узла создаётся единый профиль «Автовыбор». Проверки доступности туннелей не выполняются.",
     "format": "happ-xray-json-array",
     "subscription_file": "AeryxVPN.json",
     "subscription_url": "https://raw.githubusercontent.com/cheesyx-rudy/AeryxVPNJSON/main/AeryxVPN.json",
     "support_url": "https://t.me/cheesyx",
     "website_url": "https://t.me/AeryxVPN",
-    "generated_at": "2026-12-27T12:01:17Z",
-    "updated_at_local": "27.12.2026 13:01",
+    "generated_at": "2026-12-27T13:23:31Z",
+    "updated_at_local": "27.12.2026 14:23",
     "timezone": "Europe/Berlin",
     "update_interval_hours": 6,
-    "country_count": 1,
-    "country_profile_count": 1,
-    "validated_config_count": 6,
+    "country_count": 9,
+    "country_profile_count": 9,
+    "validated_config_count": 11,
     "xray_omitted_config_count": 0,
     "xray_omitted_protocol_counts": {},
     "aeryx_core_validated_input_count": 0,
-    "aeryx_core_bypassed_input_count": 6,
+    "aeryx_core_bypassed_input_count": 11,
     "core_validation_policy": "disabled",
-    "profile_count": 2,
+    "profile_count": 21,
     "auto_profile_included": true,
     "auto_profile_name": "🇪🇺 Автовыбор",
-    "preserved_source_profile_count": 0,
-    "preserved_source_profile_indices": [],
-    "preserved_source_outbound_count": 0,
-    "preserved_source_proxy_outbound_count": 0,
-    "total_proxy_config_count": 6,
+    "preserved_source_profile_count": 11,
+    "preserved_source_profile_indices": [
+      11,
+      12,
+      13,
+      14,
+      15,
+      16,
+      17,
+      18,
+      19,
+      20,
+      21
+    ],
+    "preserved_source_outbound_count": 56,
+    "preserved_source_proxy_outbound_count": 11,
+    "total_proxy_config_count": 22,
     "balancing": {
       "engine": "Xray-core",
       "per_country": "burstObservatory+leastPing",
@@ -40,31 +52,239 @@
       "timeout": "2s",
       "method": "client-side; each profile measures its own nodes"
     },
-    "profile_sha256": "1888540bc8cf9fe626efb0cd34958d1f70c7e51f5e9ced68b9054718f86de3ab",
+    "profile_sha256": "d108d82fb788dc6c75fe04b250a083a31dcb8e2fac23fb9a4c7ab10686c714f0",
     "countries": [
       {
-        "code": "EU",
-        "name": "Europe",
-        "flag": "🇪🇺",
-        "profile_name": "🇪🇺 Europe",
+        "code": "DE",
+        "name": "Germany",
+        "flag": "🇩🇪",
+        "profile_name": "Германия",
         "profile_names": [
-          "🇪🇺 Europe"
+          "Германия"
         ],
-        "node_count": 6,
+        "node_count": 2,
         "core_validated_node_count": 0,
-        "core_bypassed_node_count": 6
+        "core_bypassed_node_count": 2
+      },
+      {
+        "code": "PL",
+        "name": "Poland",
+        "flag": "🇵🇱",
+        "profile_name": "Польша",
+        "profile_names": [
+          "Польша"
+        ],
+        "node_count": 2,
+        "core_validated_node_count": 0,
+        "core_bypassed_node_count": 2
+      },
+      {
+        "code": "AT",
+        "name": "Austria",
+        "flag": "🇦🇹",
+        "profile_name": "Австрия",
+        "profile_names": [
+          "Австрия"
+        ],
+        "node_count": 1,
+        "core_validated_node_count": 0,
+        "core_bypassed_node_count": 1
+      },
+      {
+        "code": "CZ",
+        "name": "Czechia",
+        "flag": "🇨🇿",
+        "profile_name": "Чехия",
+        "profile_names": [
+          "Чехия"
+        ],
+        "node_count": 1,
+        "core_validated_node_count": 0,
+        "core_bypassed_node_count": 1
+      },
+      {
+        "code": "FR",
+        "name": "France",
+        "flag": "🇫🇷",
+        "profile_name": "Франция",
+        "profile_names": [
+          "Франция"
+        ],
+        "node_count": 1,
+        "core_validated_node_count": 0,
+        "core_bypassed_node_count": 1
+      },
+      {
+        "code": "GB",
+        "name": "United Kingdom",
+        "flag": "🇬🇧",
+        "profile_name": "Великобритания",
+        "profile_names": [
+          "Великобритания"
+        ],
+        "node_count": 1,
+        "core_validated_node_count": 0,
+        "core_bypassed_node_count": 1
+      },
+      {
+        "code": "NL",
+        "name": "Netherlands",
+        "flag": "🇳🇱",
+        "profile_name": "Нидерланды",
+        "profile_names": [
+          "Нидерланды"
+        ],
+        "node_count": 1,
+        "core_validated_node_count": 0,
+        "core_bypassed_node_count": 1
+      },
+      {
+        "code": "RU",
+        "name": "Russia",
+        "flag": "🇷🇺",
+        "profile_name": "Россия",
+        "profile_names": [
+          "Россия"
+        ],
+        "node_count": 1,
+        "core_validated_node_count": 0,
+        "core_bypassed_node_count": 1
+      },
+      {
+        "code": "US",
+        "name": "United States",
+        "flag": "🇺🇸",
+        "profile_name": "США",
+        "profile_names": [
+          "США"
+        ],
+        "node_count": 1,
+        "core_validated_node_count": 0,
+        "core_bypassed_node_count": 1
       }
     ],
     "country_profiles": [
       {
-        "code": "EU",
-        "name": "Europe",
-        "flag": "🇪🇺",
-        "profile_name": "🇪🇺 Europe",
-        "node_count": 6,
+        "code": "DE",
+        "name": "Germany",
+        "flag": "🇩🇪",
+        "profile_name": "Германия",
+        "node_count": 2,
         "core_validation_policy": "disabled",
         "core_validation_required": false,
-        "core_bypassed_node_count": 6,
+        "core_bypassed_node_count": 2,
+        "core_validated_node_count": 0,
+        "core_bypassed_nodes_first": false,
+        "balancer_tag": "balancer",
+        "balancing": "burstObservatory+leastPing"
+      },
+      {
+        "code": "PL",
+        "name": "Poland",
+        "flag": "🇵🇱",
+        "profile_name": "Польша",
+        "node_count": 2,
+        "core_validation_policy": "disabled",
+        "core_validation_required": false,
+        "core_bypassed_node_count": 2,
+        "core_validated_node_count": 0,
+        "core_bypassed_nodes_first": false,
+        "balancer_tag": "balancer",
+        "balancing": "burstObservatory+leastPing"
+      },
+      {
+        "code": "AT",
+        "name": "Austria",
+        "flag": "🇦🇹",
+        "profile_name": "Австрия",
+        "node_count": 1,
+        "core_validation_policy": "disabled",
+        "core_validation_required": false,
+        "core_bypassed_node_count": 1,
+        "core_validated_node_count": 0,
+        "core_bypassed_nodes_first": false,
+        "balancer_tag": "balancer",
+        "balancing": "burstObservatory+leastPing"
+      },
+      {
+        "code": "CZ",
+        "name": "Czechia",
+        "flag": "🇨🇿",
+        "profile_name": "Чехия",
+        "node_count": 1,
+        "core_validation_policy": "disabled",
+        "core_validation_required": false,
+        "core_bypassed_node_count": 1,
+        "core_validated_node_count": 0,
+        "core_bypassed_nodes_first": false,
+        "balancer_tag": "balancer",
+        "balancing": "burstObservatory+leastPing"
+      },
+      {
+        "code": "FR",
+        "name": "France",
+        "flag": "🇫🇷",
+        "profile_name": "Франция",
+        "node_count": 1,
+        "core_validation_policy": "disabled",
+        "core_validation_required": false,
+        "core_bypassed_node_count": 1,
+        "core_validated_node_count": 0,
+        "core_bypassed_nodes_first": false,
+        "balancer_tag": "balancer",
+        "balancing": "burstObservatory+leastPing"
+      },
+      {
+        "code": "GB",
+        "name": "United Kingdom",
+        "flag": "🇬🇧",
+        "profile_name": "Великобритания",
+        "node_count": 1,
+        "core_validation_policy": "disabled",
+        "core_validation_required": false,
+        "core_bypassed_node_count": 1,
+        "core_validated_node_count": 0,
+        "core_bypassed_nodes_first": false,
+        "balancer_tag": "balancer",
+        "balancing": "burstObservatory+leastPing"
+      },
+      {
+        "code": "NL",
+        "name": "Netherlands",
+        "flag": "🇳🇱",
+        "profile_name": "Нидерланды",
+        "node_count": 1,
+        "core_validation_policy": "disabled",
+        "core_validation_required": false,
+        "core_bypassed_node_count": 1,
+        "core_validated_node_count": 0,
+        "core_bypassed_nodes_first": false,
+        "balancer_tag": "balancer",
+        "balancing": "burstObservatory+leastPing"
+      },
+      {
+        "code": "RU",
+        "name": "Russia",
+        "flag": "🇷🇺",
+        "profile_name": "Россия",
+        "node_count": 1,
+        "core_validation_policy": "disabled",
+        "core_validation_required": false,
+        "core_bypassed_node_count": 1,
+        "core_validated_node_count": 0,
+        "core_bypassed_nodes_first": false,
+        "balancer_tag": "balancer",
+        "balancing": "burstObservatory+leastPing"
+      },
+      {
+        "code": "US",
+        "name": "United States",
+        "flag": "🇺🇸",
+        "profile_name": "США",
+        "node_count": 1,
+        "core_validation_policy": "disabled",
+        "core_validation_required": false,
+        "core_bypassed_node_count": 1,
         "core_validated_node_count": 0,
         "core_bypassed_nodes_first": false,
         "balancer_tag": "balancer",
@@ -73,6 +293,6 @@
     ],
     "core_bypassed_nodes_first": false,
     "profile_template_revision": "1.5.2",
-    "note": "Metadata sidecar only. Import AeryxVPN.json; it is a JSON array of complete Xray profiles, one profile per country, plus optional global Auto. Every Xray-compatible configuration is converted without tunnel, TCP, or DNS checks. Protocols unavailable in Xray are counted separately here and remain in the Mihomo YAML output when supported by Mihomo. The full output profiles are checked with the official Xray-core binary in the publishing workflow before files are published. Generated country profiles use config/xray-profile-template.json. Complete source Xray profiles are appended without rewriting their fields, inbounds, DNS or routing. JSON serialization normalizes whitespace, but the parsed profile objects are retained. preserved_source_outbound_count includes every raw outbound in those profiles; preserved_source_proxy_outbound_count excludes Xray control/local outbounds. total_proxy_config_count combines those preserved proxy outbounds with standalone generated proxy occurrences; validated_config_count retains its legacy generated-input meaning. Routing is self-contained for generated profiles and does not require external GeoSite/GeoIP files."
+    "note": "Metadata sidecar only. Import AeryxVPN.json; it is a JSON array of complete Xray profiles, one profile per country and, when compatible nodes exist, one global Auto profile. Every Xray-compatible configuration is converted without tunnel, TCP, or DNS checks. Protocols unavailable in Xray are counted separately here and remain in the Mihomo YAML output when supported by Mihomo. No Xray-core, TCP, DNS, or tunnel-availability checks are performed before publication. Generated country profiles use config/xray-profile-template.json. Complete source Xray profiles are appended without rewriting their fields, inbounds, DNS or routing; shareable outbounds are also included in generated country and global Auto profiles. JSON serialization normalizes whitespace, but the parsed profile objects are retained. preserved_source_outbound_count includes every raw outbound in those profiles; preserved_source_proxy_outbound_count excludes Xray control/local outbounds. total_proxy_config_count combines those preserved proxy outbounds with standalone generated proxy occurrences; validated_config_count retains its legacy generated-input meaning. Routing is self-contained for generated profiles and does not require external GeoSite/GeoIP files."
   }
 }
