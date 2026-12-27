@@ -896,7 +896,14 @@ def extract_structured_nodes(text: str) -> tuple[list[str], list[dict[str, Any]]
             if sip_uri:
                 links.append(sip_uri)
             for key, nested in value.items():
-                if key in {"outbounds", "proxies"}:
+                # Inbound listeners and routing rules are not subscription nodes.
+                # Do not reinterpret nested config objects as sing-box/SIP008 data.
+                if str(key).lower() in {
+                    "outbounds", "proxies", "inbounds", "routing",
+                    "settings", "streamsettings", "tlssettings", "realitysettings",
+                    "dns", "policy", "log", "api", "stats", "observatory",
+                    "burstobservatory",
+                }:
                     continue
                 if isinstance(nested, (dict, list)):
                     walk(nested)
