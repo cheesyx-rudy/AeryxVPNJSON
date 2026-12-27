@@ -211,15 +211,17 @@ def _stream_settings(normalized: dict[str, Any], uri: str, protocol: str) -> dic
         extra = _first(query, "extra", "")
         if extra:
             parsed_extra = None
-            # parse_qs decodes query parameters once. Some providers encode the
-            # JSON payload twice, so retry one additional URL decode only when
-            # the original value is not a JSON object. Valid JSON strings that
-            # contain literal percent sequences remain untouched.
-            for candidate in (extra, unquote(extra)):
+            # parse_qs decodes query parameters once. Some providers apply
+            # several additional URL-encoding layers to the JSON payload.
+            # Decode incrementally, stopping as soon as a JSON object is found.
+            # This leaves valid JSON (including literal percent sequences)
+            # untouched and bounds work for malformed input.
+            candidate = extra
+            for _ in range(6):
                 try:
                     parsed_candidate = json.loads(candidate)
                 except (TypeError, ValueError):
-                    continue
+                    parsed_candidate = None
                 if isinstance(parsed_candidate, str):
                     try:
                         nested_candidate = json.loads(parsed_candidate)
@@ -230,6 +232,10 @@ def _stream_settings(normalized: dict[str, Any], uri: str, protocol: str) -> dic
                 if isinstance(parsed_candidate, dict):
                     parsed_extra = parsed_candidate
                     break
+                decoded = unquote(candidate)
+                if decoded == candidate:
+                    break
+                candidate = decoded
             if parsed_extra is None:
                 raise ValueError("xray_invalid_xhttp_extra")
             merged_extra.update(parsed_extra)
