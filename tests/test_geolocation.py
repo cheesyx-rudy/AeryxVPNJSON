@@ -1,4 +1,4 @@
-from aeryx_core.geolocation import (
+from aeryx_json_parser.geolocation import (
     Country,
     CountryResolver,
     country_from_label,
