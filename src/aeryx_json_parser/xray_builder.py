@@ -369,11 +369,112 @@ def _load_profile_template() -> dict[str, Any]:
     return template
 
 
-def _unique_outbounds(records: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Assign proxy-N tags exactly like the sample profiles; `proxy` matches the prefix."""
-    result: list[dict[str, Any]] = []
+def outbound_dependency_tags(outbound: dict[str, Any]) -> list[str]:
+    """Return outbound tags referenced by an outbound's proxy/dialer settings."""
+    references: set[str] = set()
+
+    def walk(value: Any) -> None:
+        if isinstance(value, dict):
+            for key, child in value.items():
+                normalized = str(key).lower()
+                if normalized == "dialerproxy" and isinstance(child, str) and child:
+                    references.add(child)
+                elif normalized == "proxysettings" and isinstance(child, dict):
+                    tag = child.get("tag")
+                    if isinstance(tag, str) and tag:
+                        references.add(tag)
+                walk(child)
+        elif isinstance(value, list):
+            for child in value:
+                walk(child)
+
+    walk(outbound)
+    own_tag = str(outbound.get("tag") or "")
+    references.discard(own_tag)
+    return sorted(references)
+
+
+def _rewrite_outbound_dependency_tags(
+    outbound: dict[str, Any],
+    aliases: dict[str, str],
+) -> None:
+    """Rewrite references when a dependency needs a unique tag in a merged profile."""
+    def walk(value: Any) -> None:
+        if isinstance(value, dict):
+            for key, child in list(value.items()):
+                normalized = str(key).lower()
+                if normalized == "dialerproxy" and isinstance(child, str):
+                    value[key] = aliases.get(child, child)
+                elif normalized == "proxysettings" and isinstance(child, dict):
+                    tag = child.get("tag")
+                    if isinstance(tag, str):
+                        child["tag"] = aliases.get(tag, tag)
+                walk(value[key])
+        elif isinstance(value, list):
+            for child in value:
+                walk(child)
+
+    walk(outbound)
+
+
+def _outbound_signature(outbound: dict[str, Any]) -> str:
+    value = copy.deepcopy(outbound)
+    value.pop("tag", None)
+    return json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+
+
+def _unique_outbounds(
+    records: list[dict[str, Any]],
+    template_outbounds: list[dict[str, Any]] | None = None,
+) -> list[dict[str, Any]]:
+    """Assign proxy-N tags and carry along every referenced source dependency."""
+    template_outbounds = template_outbounds or []
+    reserved_by_tag = {
+        str(item.get("tag")): _outbound_signature(item)
+        for item in template_outbounds
+        if isinstance(item, dict) and item.get("tag")
+    }
+    used_tags = set(reserved_by_tag)
+    used_tags.update(f"proxy-{index}" for index in range(1, len(records) + 1))
+
+    signature_to_tag = {
+        signature: tag for tag, signature in reserved_by_tag.items()
+    }
+    dependency_outbounds: dict[str, dict[str, Any]] = {}
+    proxy_outbounds: list[dict[str, Any]] = []
+
     for index, record in enumerate(records, start=1):
         item = copy.deepcopy(record["xray"])
+        local_aliases: dict[str, str] = {}
+
+        dependencies = record.get("dependent_outbounds") or []
+        if not isinstance(dependencies, list):
+            raise ValueError("source dependent_outbounds must be an array")
+
+        for dependency in dependencies:
+            if not isinstance(dependency, dict) or not dependency.get("protocol"):
+                raise ValueError("source dependency outbound must be a protocol object")
+            original_tag = str(dependency.get("tag") or "").strip()
+            if not original_tag:
+                raise ValueError("source dependency outbound has no tag")
+
+            signature = _outbound_signature(dependency)
+            alias = signature_to_tag.get(signature)
+            if alias is None:
+                alias = original_tag
+                suffix = 2
+                while alias in used_tags:
+                    alias = f"{original_tag}-{suffix}"
+                    suffix += 1
+                signature_to_tag[signature] = alias
+                used_tags.add(alias)
+                dependency_copy = copy.deepcopy(dependency)
+                dependency_copy["tag"] = alias
+                dependency_outbounds[alias] = dependency_copy
+
+            local_aliases[original_tag] = alias
+
+        _rewrite_outbound_dependency_tags(item, local_aliases)
         item["tag"] = f"proxy-{index}"
         if not record.get("preserve_source_fields"):
             if isinstance(item.get("settings"), dict):
@@ -383,8 +484,41 @@ def _unique_outbounds(records: list[dict[str, Any]]) -> list[dict[str, Any]]:
                 sockopt = dict(DEFAULT_SOCKOPT)
                 sockopt.update(stream.get("sockopt") or {})
                 stream["sockopt"] = sockopt
-        result.append(item)
-    return result
+        proxy_outbounds.append(item)
+
+    return proxy_outbounds + list(dependency_outbounds.values())
+
+
+def validate_xray_profile_outbound_dependencies(profile: dict[str, Any]) -> None:
+    """Refuse to publish a profile whose proxy references a missing outbound tag."""
+    outbounds = profile.get("outbounds")
+    if not isinstance(outbounds, list):
+        raise ValueError("Xray profile outbounds must be an array")
+
+    tags = [
+        str(item.get("tag"))
+        for item in outbounds
+        if isinstance(item, dict) and item.get("tag")
+    ]
+    duplicates = sorted({tag for tag in tags if tags.count(tag) > 1})
+    if duplicates:
+        raise ValueError(
+            "Xray profile contains duplicate outbound tags: " + ", ".join(duplicates)
+        )
+    available = set(tags)
+    for outbound in outbounds:
+        if not isinstance(outbound, dict):
+            continue
+        missing = [
+            tag for tag in outbound_dependency_tags(outbound)
+            if tag not in available
+        ]
+        if missing:
+            name = str(outbound.get("tag") or outbound.get("protocol") or "outbound")
+            raise ValueError(
+                f"Xray outbound {name!r} references missing dependency tag(s): "
+                + ", ".join(missing)
+            )
 
 
 def build_xray_json_profile(
@@ -399,7 +533,8 @@ def build_xray_json_profile(
 
     profile = copy.deepcopy(_load_profile_template())
     profile["remarks"] = remarks
-    profile["outbounds"] = _unique_outbounds(records) + copy.deepcopy(profile["outbounds"])
+    template_outbounds = copy.deepcopy(profile["outbounds"])
+    profile["outbounds"] = _unique_outbounds(records, template_outbounds) + template_outbounds
 
     inbounds = profile.get("inbounds") or []
     socks = next((item for item in inbounds if item.get("tag") == "socks"), None)
