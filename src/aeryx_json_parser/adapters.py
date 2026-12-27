@@ -593,6 +593,22 @@ def _xray_outbound_to_uris(out: dict[str, Any]) -> list[str]:
 
 
 
+
+def _sip008_to_uri(item: dict[str, Any]) -> str | None:
+    server=str(item.get("server") or item.get("address") or "")
+    port=item.get("server_port") or item.get("server-port") or item.get("port")
+    method=str(item.get("method") or item.get("cipher") or "")
+    password=str(item.get("password") or "")
+    name=str(item.get("remarks") or item.get("name") or item.get("tag") or f"ss-{server}:{port}")
+    if not server or not method or not password: return None
+    try: p=int(port)
+    except (TypeError,ValueError): return None
+    if not 1<=p<=65535: return None
+    return clash_proxy_to_uri({"type":"ss","server":server,"port":p,"cipher":method,"password":password,
+                               "name":name,"plugin":item.get("plugin"),"plugin-opts":item.get("plugin_opts") or item.get("plugin-opts")})
+
+
+
 _XRAY_NON_PROXY_PROTOCOLS = {
     "freedom", "blackhole", "dns", "loopback", "api", "observatory",
     "balancer", "selector", "direct",
@@ -602,10 +618,13 @@ _XRAY_NON_PROXY_PROTOCOLS = {
 def extract_xray_outbounds(text: str) -> list[dict[str, Any]]:
     """Extract and migrate Xray JSON outbounds to the current flat schema."""
     try:
-        import yaml
-        root = yaml.safe_load(text)
-    except Exception:
-        return []
+        root = json.loads(text)
+    except (TypeError, ValueError):
+        try:
+            import yaml
+            root = yaml.safe_load(text)
+        except Exception:
+            return []
 
     supported = {"vless", "vmess", "trojan", "shadowsocks", "socks", "http"}
     outbounds: list[dict[str, Any]] = []
