@@ -214,6 +214,7 @@ def _build_country_outputs_in_place(
     resolved: dict[str, Country] = {}
     grouped: dict[str, list[dict[str, Any]]] = defaultdict(list)
     conversion_failures = 0
+    xray_omitted_protocols: dict[str, int] = {}
 
     try:
         for index, obj in enumerate(raw, start=1):
@@ -231,12 +232,24 @@ def _build_country_outputs_in_place(
                     outbound_items = [uri_to_xray_outbound(uri)]
                 if not outbound_items:
                     raise ValueError("xray_adapter_returned_no_outbound")
+            except ValueError as exc:
+                reason_text = str(exc)
+                if reason_text.startswith("xray_protocol_unsupported:"):
+                    protocol = str(obj.get("scheme") or uri.partition(":")[0] or "unknown").lower()
+                    xray_omitted_protocols[protocol] = xray_omitted_protocols.get(protocol, 0) + 1
+                    continue
+                conversion_failures += 1
+                reason = f"{type(exc).__name__}: {reason_text[:180]}"
+                raise ValueError(
+                    f"Input record {index} cannot be represented as an Xray outbound ({reason}); "
+                    "the previous subscription remains untouched."
+                ) from exc
             except Exception as exc:
                 conversion_failures += 1
                 reason = f"{type(exc).__name__}: {str(exc)[:180]}"
                 raise ValueError(
                     f"Input record {index} cannot be represented as an Xray outbound ({reason}); "
-                    "no nodes were silently removed and the previous subscription remains untouched."
+                    "the previous subscription remains untouched."
                 ) from exc
 
             for outbound_index, outbound in enumerate(outbound_items, start=1):
@@ -352,6 +365,8 @@ def _build_country_outputs_in_place(
             "country_count": len(country_summaries),
             "country_profile_count": len(country_profile_rows),
             "validated_config_count": total_nodes,
+            "xray_omitted_config_count": sum(xray_omitted_protocols.values()),
+            "xray_omitted_protocol_counts": dict(sorted(xray_omitted_protocols.items())),
             "aeryx_core_validated_input_count": 0,
             "aeryx_core_bypassed_input_count": total_nodes,
             "core_validation_policy": "disabled",
@@ -366,7 +381,8 @@ def _build_country_outputs_in_place(
             "profile_template_revision": "1.5.2",
             "note": (
                 "Metadata sidecar only. Import AeryxVPN.json; it is a JSON array of complete Xray profiles, one profile per country, plus optional global Auto. "
-                "All extracted supported configurations are converted into Xray outbounds without tunnel, TCP, or DNS checks. "
+                "Every Xray-compatible configuration is converted without tunnel, TCP, or DNS checks. "
+                "Protocols unavailable in Xray are counted separately here and remain in the Mihomo YAML output when supported by Mihomo. "
                 "The full output profiles are checked with the official Xray-core binary in the publishing workflow before files are published. "
                 "The shared profile shell follows config/xray-profile-template.json. Routing is self-contained and does not require external GeoSite/GeoIP files."
             ),
@@ -387,12 +403,15 @@ def _build_country_outputs_in_place(
         "country_profiles": country_profile_rows,
         "core_bypassed_nodes_first": False,
         "conversion_failures": conversion_failures,
+        "xray_omitted_config_count": sum(xray_omitted_protocols.values()),
+        "xray_omitted_protocol_counts": dict(sorted(xray_omitted_protocols.items())),
         "xray_validation_required_after_build": True,
         "files_written": [subscription_name, metadata_name, "build-report.json"],
         "subscription_sha256": profile_hash,
         "balancing": balancing,
         "note": (
-            "All input records were converted; no deduplication or network reachability checks were performed. "
+            "All Xray-compatible records were converted; no deduplication or network reachability checks were performed. "
+            "Non-Xray protocols are counted in xray_omitted_protocol_counts and are retained in the separate Mihomo YAML when supported. "
             "The publishing workflow validates the complete profile array with official Xray-core. The profile routing is self-contained and does not require external GeoSite/GeoIP files."
         ),
     }
