@@ -354,28 +354,49 @@ def _profile_location_name(
     matched_records: list[dict[str, Any]],
     countries: dict[str, Country],
 ) -> str:
-    """Replace stock labels with a country name derived from matched node geography."""
-    codes = {
-        str(record.get("country") or "").upper()
-        for record in matched_records
-        if record.get("country")
-    }
-    if len(codes) == 1:
-        code = next(iter(codes))
-        country = countries.get(code)
-        base_name = _country_profile_name(country) if country else "🌐 Неизвестная локация"
-    elif len(codes) > 1:
-        base_name = "🌐 Разные локации"
-    else:
-        country = None
-        for key in ("remarks", "name", "title", "profileName", "profile_name"):
-            label = str(profile.get(key) or "")
-            if not label:
-                continue
+    """Prefer an explicit country in the source JSON name; preserve its LTE marker."""
+    country = None
+    # The source profile's own name is authoritative. A profile can contain
+    # endpoints in several countries while its original JSON remarks still
+    # intentionally identify the country/region the provider assigned it.
+    for key in ("remarks", "name", "title", "profileName", "profile_name"):
+        label = str(profile.get(key) or "").strip()
+        if label:
             country = country_from_label(label, method="parser_label")
             if country:
                 break
-        base_name = _country_profile_name(country) if country else "🌐 Неизвестная локация"
+
+    # Some feeds put the country only in outbound names/tags, not at profile level.
+    if country is None:
+        for outbound in profile.get("outbounds", []) or []:
+            if not isinstance(outbound, dict):
+                continue
+            for key in ("name", "remarks", "remark", "title", "tag"):
+                label = str(outbound.get(key) or "").strip()
+                if label:
+                    country = country_from_label(label, method="parser_label")
+                    if country:
+                        break
+            if country:
+                break
+
+    # If the source supplied no country label, fall back to parsed endpoint geography.
+    if country is not None:
+        base_name = _country_profile_name(country)
+    else:
+        codes = {
+            str(record.get("country") or "").upper()
+            for record in matched_records
+            if record.get("country")
+        }
+        if len(codes) == 1:
+            code = next(iter(codes))
+            country = countries.get(code)
+            base_name = _country_profile_name(country) if country else "🌐 Неизвестная локация"
+        elif len(codes) > 1:
+            base_name = "🌐 Разные локации"
+        else:
+            base_name = "🌐 Неизвестная локация"
 
     if _profile_has_lte_label(profile, matched_records):
         return f"{base_name} • LTE"
