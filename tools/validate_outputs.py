@@ -88,6 +88,7 @@ def validate_structure(subscription_path: Path, metadata_path: Path, report_path
     if int(meta.get("country_profile_count", len(country_profile_rows))) != len(country_profile_rows):
         raise ValueError("metadata country_profile_count does not match country profile rows")
 
+    core_validation_disabled = str(meta.get("core_validation_policy") or "") == "disabled"
     row_by_name: dict[str, dict[str, Any]] = {}
     for row in country_profile_rows:
         if not isinstance(row, dict):
@@ -99,15 +100,25 @@ def validate_structure(subscription_path: Path, metadata_path: Path, report_path
             raise ValueError("country profile names in metadata are missing or duplicated")
         if code not in country_codes:
             raise ValueError(f"{profile_name}: country profile references an unknown country")
-        if policy not in {"bypassed", "validated", "mixed"}:
-            raise ValueError(f"{profile_name}: unknown Core-validation policy")
         bypassed_count = int(row.get("core_bypassed_node_count", 0))
         validated_count = int(row.get("core_validated_node_count", 0))
         if bypassed_count + validated_count != int(row.get("node_count", -1)):
-            raise ValueError(f"{profile_name}: Core policy node counts do not match node_count")
-        expected_policy = "mixed" if bypassed_count and validated_count else "bypassed" if bypassed_count else "validated"
-        if policy != expected_policy or row.get("core_bypassed_nodes_first") is not True:
-            raise ValueError(f"{profile_name}: Core-bypassed nodes must be ordered first inside the country profile")
+            raise ValueError(f"{profile_name}: legacy Core metadata counts do not match node_count")
+        if core_validation_disabled:
+            if (
+                policy != "disabled"
+                or validated_count != 0
+                or bypassed_count != int(row.get("node_count", -1))
+                or row.get("core_validation_required") is not False
+                or row.get("core_bypassed_nodes_first") is not False
+            ):
+                raise ValueError(f"{profile_name}: disabled Core metadata is inconsistent")
+        else:
+            if policy not in {"bypassed", "validated", "mixed"}:
+                raise ValueError(f"{profile_name}: unknown legacy Core-validation policy")
+            expected_policy = "mixed" if bypassed_count and validated_count else "bypassed" if bypassed_count else "validated"
+            if policy != expected_policy or row.get("core_bypassed_nodes_first") is not True:
+                raise ValueError(f"{profile_name}: legacy Core-bypassed node ordering is inconsistent")
         row_by_name[profile_name] = row
 
     country_profile_names = set(row_by_name)
@@ -270,9 +281,12 @@ def validate_structure(subscription_path: Path, metadata_path: Path, report_path
         auto_proxy_nodes = [item for item in auto_profile["outbounds"] if item.get("protocol") not in SPECIAL_PROTOCOLS]
         bypassed_total = sum(int(row.get("core_bypassed_node_count", 0)) for row in country_profile_rows)
         if int(meta.get("aeryx_core_bypassed_input_count", -1)) < bypassed_total:
-            raise ValueError("metadata Core-bypassed count is lower than published bypassed nodes")
-        if meta.get("core_bypassed_nodes_first") is not True:
-            raise ValueError("metadata must declare Core-bypassed-first node ordering")
+            raise ValueError("metadata legacy Core-bypass count is lower than published nodes")
+        if core_validation_disabled:
+            if meta.get("core_bypassed_nodes_first") is not False:
+                raise ValueError("disabled Core metadata must not claim bypassed-first ordering")
+        elif meta.get("core_bypassed_nodes_first") is not True:
+            raise ValueError("legacy metadata must declare Core-bypassed-first node ordering")
     actual_hash = hashlib.sha256(subscription_path.read_bytes()).hexdigest()
     if actual_hash != meta.get("profile_sha256"):
         raise ValueError("metadata profile SHA-256 does not match subscription")
