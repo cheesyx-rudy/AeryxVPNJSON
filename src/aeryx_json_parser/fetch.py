@@ -38,8 +38,8 @@ def has_supported_payload(content: str) -> bool:
         except Exception:
             pass
         try:
-            links, _ = extract_structured_nodes(layer)
-            if links:
+            links, _, xray_outbounds = extract_structured_nodes(layer)
+            if links or xray_outbounds:
                 return True
         except Exception:
             pass
