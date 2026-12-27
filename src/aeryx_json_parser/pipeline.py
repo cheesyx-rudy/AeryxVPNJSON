@@ -546,12 +546,16 @@ def run_pipeline(config_path: Path=DEFAULT_CONFIG,sources_path: Path=DEFAULT_SOU
                 xray_outbounds: list[dict[str, Any]] = []
                 source_profile_documents: list[dict[str, Any]] = []
                 if fr.status == "ok" and fr.content:
+                    # Preserve complete Happ/Xray documents before attempting to
+                    # index their individual outbounds for the parallel Mihomo YAML.
+                    # A non-shareable control outbound must not prevent raw JSON
+                    # profile retention.
+                    for layer in decode_layers(fr.content):
+                        source_profile_documents = extract_xray_profiles(layer)
+                        if source_profile_documents:
+                            break
                     try:
                         links, providers, xray_outbounds = _parse_document(fr.content)
-                        for layer in decode_layers(fr.content):
-                            source_profile_documents = extract_xray_profiles(layer)
-                            if source_profile_documents:
-                                break
                     except Exception as exc:
                         parse_error = type(exc).__name__
                         parse_diagnostic = {
@@ -620,6 +624,7 @@ def run_pipeline(config_path: Path=DEFAULT_CONFIG,sources_path: Path=DEFAULT_SOU
                         )
 
                 protocol_counts = dict(sorted(Counter(node.scheme for node in source_nodes).items()))
+                record["source_profiles_preserved"] = len(source_profile_documents)
                 record["links_extracted"] = len(links) + len(xray_outbounds)
                 record["parsed_nodes"] = len(source_nodes)
                 record["protocol_counts"] = protocol_counts
