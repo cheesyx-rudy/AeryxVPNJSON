@@ -16,16 +16,17 @@ fetch:
   # Retry HTTP 403 responses from hub.mos.ru through documented public GitLab file API routes.
   moshub_compatibility_fallback: true
   happ_profile:
-    app_version: "4.13.0"
-    platform: Android
-    # Optional exact User-Agent override; otherwise happ-sub builds the pinned current release UA.
+    app_version: "4.4.1"
+    platform: iOS
+    # Empty means use the same platform-specific Happ User-Agent as the supplied parser.
     user_agent: ""
-    user_agent_suffix: ""
-    device_os: Android
-    device_model: ""
-    os_version: "16"
+    device_os: iOS
+    device_model: "iPhone 16 Pro Max"
+    os_version: "18.3"
     locale: ru
-    # Device headers follow Happ defaults. X-HWID is sent only when a valid 16-hex SSAID is configured.
+    cfnetwork_version: "3860.300.31"
+    darwin_version: "24.3.0"
+    # HAPP_HWID may override the stable UUID-shaped default; Android 16-hex IDs are also accepted.
 
 check:
   mode: none  # legacy CLI setting; no network or tunnel checks are performed
