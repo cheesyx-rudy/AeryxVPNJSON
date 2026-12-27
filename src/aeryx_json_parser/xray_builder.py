@@ -325,15 +325,16 @@ def _unique_outbounds(records: list[dict[str, Any]]) -> list[dict[str, Any]]:
     for index, record in enumerate(records, start=1):
         item = copy.deepcopy(record["xray"])
         item["tag"] = f"proxy-{index}"
-        if item.get("protocol") in {"vless", "vmess"}:
-            for server in (item.get("settings") or {}).get("vnext", []):
-                for user in server.get("users", []):
-                    user.setdefault("level", 8)
-        stream = item.get("streamSettings")
-        if isinstance(stream, dict):
-            sockopt = dict(DEFAULT_SOCKOPT)
-            sockopt.update(stream.get("sockopt") or {})
-            stream["sockopt"] = sockopt
+        if not record.get("preserve_source_fields"):
+            if item.get("protocol") in {"vless", "vmess"}:
+                for server in (item.get("settings") or {}).get("vnext", []):
+                    for user in server.get("users", []):
+                        user.setdefault("level", 8)
+            stream = item.get("streamSettings")
+            if isinstance(stream, dict):
+                sockopt = dict(DEFAULT_SOCKOPT)
+                sockopt.update(stream.get("sockopt") or {})
+                stream["sockopt"] = sockopt
         result.append(item)
     return result
 
