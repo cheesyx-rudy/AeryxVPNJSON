@@ -549,6 +549,25 @@ class UnifiedJSONBuilderTests(unittest.TestCase):
         self.assertEqual(tls["pinnedPeerCertSha256"], pin)
         self.assertEqual(tls["verifyPeerCertByName"], "de.example.org")
 
+    def test_hysteria2_maps_to_native_xray_hysteria_outbound(self):
+        uri = (
+            "hysteria2://secret@hy2.example.org:443?sni=front.example.org"
+            "&obfs=salamander&obfs-password=mask-secret#hy2"
+        )
+        outbound = uri_to_xray_outbound(uri)
+
+        self.assertEqual(outbound["protocol"], "hysteria")
+        self.assertEqual(outbound["settings"]["version"], 2)
+        self.assertEqual(outbound["settings"]["address"], "hy2.example.org")
+        self.assertEqual(outbound["settings"]["port"], 443)
+        self.assertEqual(outbound["streamSettings"]["network"], "hysteria")
+        self.assertEqual(outbound["streamSettings"]["method"], "hysteria")
+        self.assertEqual(outbound["streamSettings"]["hysteriaSettings"]["version"], 2)
+        self.assertEqual(
+            outbound["streamSettings"]["finalmask"]["udp"][0]["settings"]["password"],
+            "mask-secret",
+        )
+
     def test_public_ip_without_tls_is_converted_without_pre_filtering(self):
         uri = "vless://11111111-1111-4111-8111-111111111111@8.8.8.8:443?encryption=none&type=tcp#Plain IP"
         outbound = uri_to_xray_outbound(uri)
