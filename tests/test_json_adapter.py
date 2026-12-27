@@ -174,6 +174,41 @@ def test_happ_profile_remarks_are_carried_as_separate_grouping_metadata() -> Non
     assert raw[0]["streamSettings"]["wsSettings"]["host"] == "cdn.example.org"
 
 
+def test_xray_hysteria2_json_outbound_is_preserved_and_projected() -> None:
+    original = {
+        "tag": "hy2-source",
+        "protocol": "hysteria",
+        "settings": {
+            "version": 2,
+            "address": "hy2.example.org",
+            "port": 443,
+        },
+        "streamSettings": {
+            "network": "hysteria",
+            "method": "hysteria",
+            "security": "tls",
+            "tlsSettings": {"serverName": "front.example.org"},
+            "hysteriaSettings": {"version": 2, "auth": "secret"},
+            "finalmask": {
+                "udp": [{"type": "salamander", "settings": {"password": "mask-secret"}}]
+            },
+        },
+        "sourceSpecificField": {"keep": True},
+    }
+
+    links, providers, raw = extract_structured_nodes(json.dumps({"outbounds": [original]}))
+
+    assert links == []
+    assert providers == []
+    assert len(raw) == 1
+    assert raw[0] == original
+    from aeryx_json_parser.adapters import _xray_outbound_to_uris
+    uri = _xray_outbound_to_uris(raw[0])[0]
+    assert uri.startswith("hysteria2://secret@hy2.example.org:443")
+    assert "obfs=salamander" in uri
+    assert "obfs-password=mask-secret" in uri
+
+
 def test_malformed_non_proxy_outbound_does_not_create_a_phantom_proxy() -> None:
     document = {
         "outbounds": [
