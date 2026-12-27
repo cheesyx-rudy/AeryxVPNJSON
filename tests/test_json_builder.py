@@ -447,6 +447,44 @@ class UnifiedJSONBuilderTests(unittest.TestCase):
                     extra,
                 )
 
+    def test_xhttp_extra_scalar_is_omitted_without_dropping_proxy(self):
+        uri = (
+            f"vless://{UUIDS[0]}@de.example.org:443"
+            "?security=tls&type=xhttp&path=%2Fedge&mode=packet-up&extra=1#x"
+        )
+        diagnostics = []
+
+        outbound = uri_to_xray_outbound(uri, diagnostics=diagnostics)
+        settings = outbound["streamSettings"]["xhttpSettings"]
+
+        self.assertEqual(outbound["protocol"], "vless")
+        self.assertEqual(outbound["settings"]["address"], "de.example.org")
+        self.assertEqual(settings["path"], "/edge")
+        self.assertEqual(settings["mode"], "packet-up")
+        self.assertNotIn("extra", settings)
+        self.assertEqual(
+            diagnostics,
+            [{"field": "xhttp.extra", "reason": "valid_json_not_object"}],
+        )
+
+    def test_xhttp_extra_invalid_text_is_omitted_and_reported(self):
+        uri = (
+            f"vless://{UUIDS[0]}@de.example.org:443"
+            "?security=tls&type=xhttp&path=%2Fedge&extra=invalid#x"
+        )
+        diagnostics = []
+
+        outbound = uri_to_xray_outbound(uri, diagnostics=diagnostics)
+
+        self.assertEqual(
+            outbound["streamSettings"]["xhttpSettings"]["path"],
+            "/edge",
+        )
+        self.assertEqual(
+            diagnostics,
+            [{"field": "xhttp.extra", "reason": "invalid_json"}],
+        )
+
     def test_xhttp_extra_survives_xray_json_uri_round_trip(self):
         from aeryx_json_parser.adapters import _xray_outbound_to_uri
 
