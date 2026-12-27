@@ -586,6 +586,8 @@ def _build_country_outputs_in_place(
     grouped: dict[str, list[dict[str, Any]]] = defaultdict(list)
     conversion_failures = 0
     xray_omitted_protocols: dict[str, int] = {}
+    xhttp_extra_omitted_count = 0
+    xhttp_extra_omission_reasons: dict[str, int] = {}
     source_dependency_omitted_config_count = 0
     try:
         template_document = json.loads(
@@ -608,13 +610,14 @@ def _build_country_outputs_in_place(
             # Index shareable outbounds from complete source profiles too. The
             # original profile is appended below unchanged; these generated entries
             # make its proxy nodes available in country profiles and global Auto.
+            record_xhttp_diagnostics: list[dict[str, str]] = []
             try:
                 if isinstance(source_outbound, dict):
                     outbound_items = expand_xray_outbound_to_flat(source_outbound)
                 else:
                     if not uri:
                         raise ValueError("input record has no share URI or raw Xray outbound")
-                    outbound_items = [uri_to_xray_outbound(uri)]
+                    outbound_items = [uri_to_xray_outbound(uri, diagnostics=record_xhttp_diagnostics)]
                 if not outbound_items:
                     raise ValueError("xray_adapter_returned_no_outbound")
             except ValueError as exc:
@@ -676,6 +679,13 @@ def _build_country_outputs_in_place(
                     f"Input record {index} cannot be represented as an Xray outbound ({reason}); "
                     "the previous subscription remains untouched."
                 ) from exc
+
+            for diagnostic in record_xhttp_diagnostics:
+                xhttp_extra_omitted_count += 1
+                reason_code = str(diagnostic.get("reason") or "unknown")
+                xhttp_extra_omission_reasons[reason_code] = (
+                    xhttp_extra_omission_reasons.get(reason_code, 0) + 1
+                )
 
             for outbound_index, outbound in enumerate(outbound_items, start=1):
                 if not isinstance(outbound, dict) or not outbound.get("protocol"):
@@ -907,6 +917,8 @@ def _build_country_outputs_in_place(
         "country_profiles": country_profile_rows,
         "core_bypassed_nodes_first": False,
         "conversion_failures": conversion_failures,
+        "xhttp_extra_omitted_count": xhttp_extra_omitted_count,
+        "xhttp_extra_omission_reasons": dict(sorted(xhttp_extra_omission_reasons.items())),
         "xray_omitted_config_count": sum(xray_omitted_protocols.values()),
         "xray_omitted_protocol_counts": dict(sorted(xray_omitted_protocols.items())),
         "xray_validation_required_after_build": False,
@@ -918,6 +930,7 @@ def _build_country_outputs_in_place(
             "Non-Xray protocols are counted in xray_omitted_protocol_counts and are retained in the separate Mihomo YAML when supported. "
             "Complete source Xray profiles remain individual location entries; only their visible remarks are normalized. One global Auto profile contains the extracted compatible nodes. "
             "Source profiles with missing or duplicate outbound dependencies are excluded as standalone entries; individual proxy nodes that need unavailable dependencies are omitted rather than rewritten. "
+            "Malformed optional XHTTP extra objects are omitted without removing their proxy nodes; omissions are counted in xhttp_extra_omitted_count. "
             "No configuration reachability or core validation is performed."
         ),
     }
@@ -983,7 +996,7 @@ def main() -> int:
     except Exception as exc:
         print(json.dumps({"status": "safety_stop", "error_type": type(exc).__name__, "message": str(exc)}, ensure_ascii=False), flush=True)
         return 2
-    print(json.dumps({k: report[k] for k in ("status", "published_config_count", "country_count", "profile_count", "invalid_source_profile_count", "source_dependency_omitted_config_count", "countries", "conversion_failures", "files_written")}, ensure_ascii=False, indent=2), flush=True)
+    print(json.dumps({k: report[k] for k in ("status", "published_config_count", "country_count", "profile_count", "invalid_source_profile_count", "source_dependency_omitted_config_count", "countries", "conversion_failures", "xhttp_extra_omitted_count", "xhttp_extra_omission_reasons", "files_written")}, ensure_ascii=False, indent=2), flush=True)
     return 0
 
 
