@@ -563,7 +563,7 @@ class UnifiedJSONBuilderTests(unittest.TestCase):
     def test_hysteria2_maps_to_native_xray_hysteria_outbound(self):
         uri = (
             "hysteria2://secret@hy2.example.org:443?sni=front.example.org"
-            "&obfs=salamander&obfs-password=mask-secret#hy2"
+            "&obfs=salamander&obfs-password=mask-secret&mport=20000-50000&mportHopInt=15-30#hy2"
         )
         outbound = uri_to_xray_outbound(uri)
 
@@ -574,10 +574,15 @@ class UnifiedJSONBuilderTests(unittest.TestCase):
         self.assertEqual(outbound["streamSettings"]["network"], "hysteria")
         self.assertEqual(outbound["streamSettings"]["method"], "hysteria")
         self.assertEqual(outbound["streamSettings"]["hysteriaSettings"]["version"], 2)
-        self.assertEqual(
-            outbound["streamSettings"]["finalmask"]["udp"][0]["settings"]["password"],
-            "mask-secret",
-        )
+        masks = outbound["streamSettings"]["finalmask"]["udp"]
+        self.assertEqual(masks[0]["type"], "salamander")
+        self.assertEqual(masks[0]["settings"]["password"], "mask-secret")
+        self.assertEqual(masks[1]["type"], "udphop")
+        self.assertEqual(masks[1]["settings"], {
+            "mode": "intervalremote",
+            "interval": "15-30",
+            "remotePorts": "20000-50000",
+        })
 
     def test_public_ip_without_tls_is_converted_without_pre_filtering(self):
         uri = "vless://11111111-1111-4111-8111-111111111111@8.8.8.8:443?encryption=none&type=tcp#Plain IP"
