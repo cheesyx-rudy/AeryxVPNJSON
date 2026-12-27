@@ -429,6 +429,7 @@ def run_pipeline(config_path: Path=DEFAULT_CONFIG,sources_path: Path=DEFAULT_SOU
                     fetch_errors+=1
 
                 parse_error = ""
+                source_invalid = 0
                 links: list[str] = []
                 providers: list[dict[str, Any]] = []
                 xray_outbounds: list[dict[str, Any]] = []
@@ -444,7 +445,6 @@ def run_pipeline(config_path: Path=DEFAULT_CONFIG,sources_path: Path=DEFAULT_SOU
                         }
 
                 source_nodes: list[ProxyNode] = []
-                source_invalid = 0
                 for link in links:
                     try:
                         node = _parse_link(
@@ -478,7 +478,7 @@ def run_pipeline(config_path: Path=DEFAULT_CONFIG,sources_path: Path=DEFAULT_SOU
                         )
 
                 protocol_counts = dict(sorted(Counter(node.scheme for node in source_nodes).items()))
-                record["links_extracted"] = len(links)
+                record["links_extracted"] = len(links) + len(xray_outbounds)
                 record["parsed_nodes"] = len(source_nodes)
                 record["protocol_counts"] = protocol_counts
                 record["invalid_links"] = source_invalid
