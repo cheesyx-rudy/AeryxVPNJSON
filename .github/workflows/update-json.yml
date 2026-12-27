@@ -193,34 +193,19 @@ jobs:
 
       - name: Build FlClash Mihomo YAML subscription
         if: steps.source_check.outputs.has_sources == 'true'
-        shell: bash
-        run: |
-          set -euo pipefail
-          if python -m aeryx_json_parser.mihomo_builder \
-            --input output/engine/parsed_proxies.json \
-            --output output/publish/AeryxVPN.yaml; then
-            echo "FlClash Mihomo YAML generated."
-          else
-            echo "::warning::Mihomo YAML was not regenerated; the previously published YAML will be kept."
-            rm -f output/publish/AeryxVPN.yaml output/publish/mihomo-build-report.json
-          fi
+        run: >-
+          python -m aeryx_json_parser.mihomo_builder
+          --input output/engine/parsed_proxies.json
+          --output output/publish/AeryxVPN.yaml
 
       - name: Validate FlClash YAML with official Mihomo
         if: steps.source_check.outputs.has_sources == 'true'
-        shell: bash
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/aeryx-mihomo-config"
-          if [[ -s output/publish/AeryxVPN.yaml ]]; then
-            if tools/mihomo -t -f output/publish/AeryxVPN.yaml -d "$RUNNER_TEMP/aeryx-mihomo-config"; then
-              echo "Official Mihomo accepted AeryxVPN.yaml."
-            else
-              echo "::warning::Official Mihomo rejected the generated YAML; the previously published YAML will be kept."
-              rm -f output/publish/AeryxVPN.yaml output/publish/mihomo-build-report.json
-            fi
-          else
-            echo "No new YAML file was generated; existing published YAML is unchanged."
-          fi
+          test -s output/publish/AeryxVPN.yaml
+          tools/mihomo -t -f output/publish/AeryxVPN.yaml -d "$RUNNER_TEMP/aeryx-mihomo-config"
+          echo "Official Mihomo accepted AeryxVPN.yaml."
 
       - name: Validate every Happ profile with Xray-core
         if: steps.source_check.outputs.has_sources == 'true'
