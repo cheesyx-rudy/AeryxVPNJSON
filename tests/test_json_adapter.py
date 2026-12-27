@@ -190,7 +190,14 @@ def test_xray_hysteria2_json_outbound_is_preserved_and_projected() -> None:
             "tlsSettings": {"serverName": "front.example.org"},
             "hysteriaSettings": {"version": 2, "auth": "secret"},
             "finalmask": {
-                "udp": [{"type": "salamander", "settings": {"password": "mask-secret"}}]
+                "udp": [
+                    {"type": "salamander", "settings": {"password": "mask-secret"}},
+                    {"type": "udphop", "settings": {
+                        "mode": "intervalremote",
+                        "interval": "15-30",
+                        "remotePorts": "20000-50000",
+                    }},
+                ]
             },
         },
         "sourceSpecificField": {"keep": True},
@@ -207,6 +214,8 @@ def test_xray_hysteria2_json_outbound_is_preserved_and_projected() -> None:
     assert uri.startswith("hysteria2://secret@hy2.example.org:443")
     assert "obfs=salamander" in uri
     assert "obfs-password=mask-secret" in uri
+    assert "mport=20000-50000" in uri
+    assert "mportHopInt=15-30" in uri
 
 
 def test_malformed_non_proxy_outbound_does_not_create_a_phantom_proxy() -> None:
