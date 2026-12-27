@@ -155,7 +155,7 @@ def _load_sources_with_stats(path: Path) -> tuple[list[dict[str, Any]], dict[str
             entry["url"] = str(entry.get("url") or "").strip()
             if not (entry["url"] or entry.get("file") or entry.get("path")):
                 continue
-            check_via_core = entry.get("check_via_core", True)
+            check_via_core = False
             if not isinstance(check_via_core, bool):
                 raise ValueError(
                     f"source YAML entry {i + 1}: 'check_via_core' must be true or false"
@@ -533,6 +533,9 @@ def run_pipeline(config_path: Path=DEFAULT_CONFIG,sources_path: Path=DEFAULT_SOU
                     "error_code": source_error_code or None,
                     "invalid": source_invalid,
                     "providers": len(providers),
+                    "status_code": fr.status_code,
+                    "content_type": fr.content_type,
+                    "bytes_downloaded": fr.bytes_downloaded,
                 })
                 if depth<max_depth and time.monotonic()<deadline:
                     for child in fr.discovered_urls+providers:
@@ -540,7 +543,7 @@ def run_pipeline(config_path: Path=DEFAULT_CONFIG,sources_path: Path=DEFAULT_SOU
                         if child_url:
                             child_source = dict(child)
                             child_source.setdefault(
-                                "check_via_core", bool(source.get("check_via_core", True))
+                                "check_via_core", False
                             )
                             pending.append((child_source, depth + 1, 0, False))
             for event in sorted(batch_progress_events, key=lambda item: item["source_index"]):
@@ -553,6 +556,9 @@ def run_pipeline(config_path: Path=DEFAULT_CONFIG,sources_path: Path=DEFAULT_SOU
                     providers=event["providers"],
                     source_index=event["source_index"],
                     source_total=event["source_total"],
+                    status_code=event["status_code"],
+                    content_type=event["content_type"],
+                    bytes_downloaded=event["bytes_downloaded"],
                 )
         progress.emit("fetch_batch", "Завершён пакет источников", {"sources_done":len(source_results),"parsed_nodes_so_far":len(raw_links),"fetch_errors":fetch_errors})
         if submitted_count>=max_sources and pending: report["warnings"].append(f"Nested source discovery capped at {max_sources} URLs")
