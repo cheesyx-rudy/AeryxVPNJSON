@@ -97,6 +97,17 @@ class UnifiedJSONBuilderTests(unittest.TestCase):
             self.assertEqual(metadata["country_count"], 2)
             self.assertEqual(metadata["profile_count"], 3)
             self.assertEqual(metadata["profile_template_revision"], "1.5.2")
+            self.assertEqual(metadata["core_validation_policy"], "disabled")
+            self.assertEqual(metadata["aeryx_core_validated_input_count"], 0)
+            self.assertEqual(metadata["aeryx_core_bypassed_input_count"], 6)
+            self.assertFalse(metadata["core_bypassed_nodes_first"])
+            self.assertTrue(all(
+                row["core_validation_policy"] == "disabled"
+                and row["core_validated_node_count"] == 0
+                and row["core_bypassed_node_count"] == row["node_count"]
+                and row["core_bypassed_nodes_first"] is False
+                for row in metadata["country_profiles"]
+            ))
             self.assertIn("does not require external GeoSite/GeoIP files", metadata["note"])
             self.assertEqual(metadata["generated_at"], "2026-10-27T12:00:00Z")
             self.assertIn("https://raw.githubusercontent.com/cheesyx-rudy/aeryx-json-parser/main/AeryxVPN.json", metadata["subscription_url"])
