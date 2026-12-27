@@ -234,17 +234,21 @@ class UnifiedJSONBuilderTests(unittest.TestCase):
             profiles = json.loads((out / "AeryxVPN.json").read_text(encoding="utf-8"))
             country_profile = next(profile for profile in profiles if profile["remarks"] == "🇩🇪 Германия")
             outbounds = [item for item in country_profile["outbounds"] if item.get("protocol") == "vless"]
-            self.assertEqual(len(outbounds), 3)
-            self.assertEqual([item["tag"] for item in outbounds], ["proxy-1", "proxy-2", "proxy-3"])
+            self.assertEqual(len(outbounds), 5)
+            expanded_source_outbounds = outbounds[:3]
             self.assertEqual(
-                [(item["settings"]["address"], item["settings"]["port"], item["settings"]["id"]) for item in outbounds],
+                [item["tag"] for item in expanded_source_outbounds],
+                ["proxy-1", "proxy-2", "proxy-3"],
+            )
+            self.assertEqual(
+                [(item["settings"]["address"], item["settings"]["port"], item["settings"]["id"]) for item in expanded_source_outbounds],
                 [
                     ("one.example.org", 443, UUIDS[0]),
                     ("one.example.org", 443, UUIDS[1]),
                     ("two.example.org", 8443, UUIDS[2]),
                 ],
             )
-            for outbound in outbounds:
+            for outbound in expanded_source_outbounds:
                 self.assertEqual(outbound["streamSettings"], original["streamSettings"])
                 self.assertEqual(outbound["streamSettings"]["realitySettings"], original["streamSettings"]["realitySettings"])
                 self.assertEqual(outbound["streamSettings"]["xhttpSettings"], original["streamSettings"]["xhttpSettings"])
