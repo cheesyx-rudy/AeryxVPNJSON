@@ -413,7 +413,7 @@ class FetchTests(unittest.TestCase):
         with patch('requests.Session.get', return_value=FakeResponse()) as get:
             result = Fetcher({'retries': 0}).fetch({'url': 'https://panel.example/sub'})
         self.assertEqual(result.status, 'ok')
-        self.assertEqual(result.client_profile, 'happ-android')
+        self.assertEqual(result.client_profile, 'happ-ios')
         self.assertEqual(get.call_count, 1)
 
     def test_local_file_source_load_and_fetch(self):
