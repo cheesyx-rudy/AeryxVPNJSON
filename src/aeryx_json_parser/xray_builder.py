@@ -73,7 +73,12 @@ def _tls_parts(normalized: dict[str, Any], host: str) -> tuple[str, dict[str, An
     return "none", {}
 
 
-def _stream_settings(normalized: dict[str, Any], uri: str, protocol: str) -> dict[str, Any]:
+def _stream_settings(
+    normalized: dict[str, Any],
+    uri: str,
+    protocol: str,
+    diagnostics: list[dict[str, str]] | None = None,
+) -> dict[str, Any]:
     host = str(normalized.get("server") or "")
     query = parse_qs(urlsplit(uri).query, keep_blank_values=True)
     if protocol == "hysteria":
@@ -211,6 +216,7 @@ def _stream_settings(normalized: dict[str, Any], uri: str, protocol: str) -> dic
         extra = _first(query, "extra", "")
         if extra:
             parsed_extra = None
+            saw_valid_json = False
             # parse_qs decodes query parameters once. Some providers apply
             # several additional URL-encoding layers to the JSON payload.
             # Decode incrementally, stopping as soon as a JSON object is found.
@@ -220,11 +226,13 @@ def _stream_settings(normalized: dict[str, Any], uri: str, protocol: str) -> dic
             for _ in range(6):
                 try:
                     parsed_candidate = json.loads(candidate)
+                    saw_valid_json = True
                 except (TypeError, ValueError):
                     parsed_candidate = None
                 if isinstance(parsed_candidate, str):
                     try:
                         nested_candidate = json.loads(parsed_candidate)
+                        saw_valid_json = True
                     except (TypeError, ValueError):
                         pass
                     else:
@@ -237,8 +245,17 @@ def _stream_settings(normalized: dict[str, Any], uri: str, protocol: str) -> dic
                     break
                 candidate = decoded
             if parsed_extra is None:
-                raise ValueError("xray_invalid_xhttp_extra")
-            merged_extra.update(parsed_extra)
+                # Xray's extra field is an optional JSON object. A provider may
+                # accidentally emit a scalar (for example extra=1) or malformed
+                # text. Keep the underlying proxy and its required XHTTP settings,
+                # but omit only this unusable extension and report the omission.
+                if diagnostics is not None:
+                    diagnostics.append({
+                        "field": "xhttp.extra",
+                        "reason": "valid_json_not_object" if saw_valid_json else "invalid_json",
+                    })
+            else:
+                merged_extra.update(parsed_extra)
         # Older panels put the same tuning knobs directly in the share link
         # (?xPaddingBytes=..., ?noSSEHeader=1, ?xmux=...). Xray only accepts them
         # inside `extra`, so fold them in without overwriting explicit extra JSON.
@@ -262,7 +279,10 @@ def _stream_settings(normalized: dict[str, Any], uri: str, protocol: str) -> dic
 
 
 
-def uri_to_xray_outbound(uri: str) -> dict[str, Any]:
+def uri_to_xray_outbound(
+    uri: str,
+    diagnostics: list[dict[str, str]] | None = None,
+) -> dict[str, Any]:
     """Convert a supported URI to an Xray outbound, rejecting non-equivalent mappings."""
     parsed = urlsplit(uri)
     scheme = parsed.scheme.lower()
@@ -278,7 +298,7 @@ def uri_to_xray_outbound(uri: str) -> dict[str, Any]:
             raise ValueError("xray_vless_uuid_missing")
         if normalized.get("flow"):
             user["flow"] = str(normalized["flow"])
-        stream = _stream_settings(normalized, uri, "vless")
+        stream = _stream_settings(normalized, uri, "vless", diagnostics)
         payload: dict[str, Any] = {
             "tag": "proxy",
             "protocol": "vless",
@@ -302,7 +322,7 @@ def uri_to_xray_outbound(uri: str) -> dict[str, Any]:
         }
         if not user["id"]:
             raise ValueError("xray_vmess_uuid_missing")
-        stream = _stream_settings(normalized, uri, "vmess")
+        stream = _stream_settings(normalized, uri, "vmess", diagnostics)
         return {
             "tag": "proxy",
             "protocol": "vmess",
@@ -320,7 +340,7 @@ def uri_to_xray_outbound(uri: str) -> dict[str, Any]:
         password = str(normalized.get("password") or "")
         if not password:
             raise ValueError("xray_trojan_password_missing")
-        stream = _stream_settings(normalized, uri, "trojan")
+        stream = _stream_settings(normalized, uri, "trojan", diagnostics)
         return {
             "tag": "proxy", "protocol": "trojan",
             "settings": {
