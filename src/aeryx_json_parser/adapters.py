@@ -322,13 +322,15 @@ def expand_xray_outbound_to_flat(outbound: dict[str, Any]) -> list[dict[str, Any
         if not flat_settings.get("address") or not flat_settings.get("port"):
             raise ValueError("Xray Hysteria settings require address and port")
         stream = flat.get("streamSettings") or {}
+        if not isinstance(stream, dict):
+            raise ValueError("Xray Hysteria streamSettings must be an object")
         hysteria = stream.get("hysteriaSettings") or {}
+        if not isinstance(hysteria, dict):
+            raise ValueError("Xray Hysteria settings must be an object")
         if str(stream.get("security") or "").lower() != "tls":
             raise ValueError("Xray Hysteria 2 requires TLS")
         if int(hysteria.get("version") or flat_settings.get("version") or 0) != 2:
             raise ValueError("Xray Hysteria stream settings must use version 2")
-        if not isinstance(hysteria, dict):
-            raise ValueError("Xray Hysteria settings must be an object")
         return [flat]
 
     if protocol in {"vless", "vmess"}:
@@ -472,10 +474,21 @@ def _xray_outbound_to_uri(out: dict[str, Any]) -> str | None:
         query_parts.append(f"sni={urllib.parse.quote(server_name, safe='')}")
         finalmask = stream.get("finalmask") or {}
         udp_masks = finalmask.get("udp") or []
-        if udp_masks:
-            if len(udp_masks) != 1 or str(udp_masks[0].get("type") or "").lower() != "salamander":
-                return None
-            mask_settings = udp_masks[0].get("settings") or {}
+        salamander_masks = [
+            mask for mask in udp_masks
+            if str(mask.get("type") or "").lower() == "salamander"
+        ]
+        hop_masks = [
+            mask for mask in udp_masks
+            if str(mask.get("type") or "").lower() == "udphop"
+        ]
+        if len(salamander_masks) > 1 or len(hop_masks) > 1:
+            return None
+        known_mask_count = len(salamander_masks) + len(hop_masks)
+        if known_mask_count != len(udp_masks):
+            return None
+        if salamander_masks:
+            mask_settings = salamander_masks[0].get("settings") or {}
             mask_password = str(mask_settings.get("password") or "")
             if not mask_password:
                 return None
@@ -483,6 +496,31 @@ def _xray_outbound_to_uri(out: dict[str, Any]) -> str | None:
                 "obfs=salamander",
                 f"obfs-password={urllib.parse.quote(mask_password, safe='')}",
             ])
+        if hop_masks:
+            hop_settings = hop_masks[0].get("settings") or {}
+            mode = str(hop_settings.get("mode") or "")
+            remote_ports = str(hop_settings.get("remotePorts") or "")
+            if "intervalremote" not in {part.strip() for part in mode.split(",")} or not remote_ports:
+                return None
+            query_parts.append(f"mport={urllib.parse.quote(remote_ports, safe=',-')}")
+            if hop_settings.get("interval") not in (None, ""):
+                query_parts.append(
+                    f"mportHopInt={urllib.parse.quote(str(hop_settings['interval']), safe='-')}"
+                )
+        quic_params = finalmask.get("quicParams") or {}
+        legacy_hop = quic_params.get("udpHop") or {}
+        if legacy_hop and not hop_masks:
+            ports = str(legacy_hop.get("ports") or "")
+            if ports:
+                query_parts.append(f"mport={urllib.parse.quote(ports, safe=',-')}")
+            if legacy_hop.get("interval") not in (None, ""):
+                query_parts.append(
+                    f"mportHopInt={urllib.parse.quote(str(legacy_hop['interval']), safe='-')}"
+                )
+        if quic_params.get("brutalUp") not in (None, "", 0):
+            query_parts.append(f"up={urllib.parse.quote(str(quic_params['brutalUp']), safe=' ')}")
+        if quic_params.get("brutalDown") not in (None, "", 0):
+            query_parts.append(f"down={urllib.parse.quote(str(quic_params['brutalDown']), safe=' ')}")
         return (
             f"hysteria2://{urllib.parse.quote(auth, safe='')}@{_hostport(host, port)}?"
             + "&".join(query_parts)
