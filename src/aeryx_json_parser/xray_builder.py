@@ -138,7 +138,8 @@ def _stream_settings(normalized: dict[str, Any], uri: str, protocol: str) -> dic
         headers = transport.get("headers") or {}
         host_header = headers.get("Host") or headers.get("host") or _first(query, "host", "")
         if host_header:
-            ws["headers"] = {"Host": str(host_header)}
+            # Xray 26.12.22+ moved the WebSocket Host value out of headers.
+            ws["host"] = str(host_header)
         stream["wsSettings"] = ws
     elif net == "grpc":
         grpc: dict[str, Any] = {"serviceName": str(transport.get("service_name") or _first(query, "serviceName", _first(query, "path", "")))}
@@ -244,9 +245,11 @@ def uri_to_xray_outbound(uri: str) -> dict[str, Any]:
         return payload
 
     if scheme == "vmess":
+        alter_id = int(normalized.get("alter_id") or 0)
+        if alter_id != 0:
+            raise ValueError("xray_vmess_nonzero_alter_id_not_supported_by_current_core")
         user = {
             "id": str(normalized.get("uuid") or ""),
-            "alterId": int(normalized.get("alter_id") or 0),
             "security": str(normalized.get("security") or "auto"),
             "level": 8,
         }
@@ -348,10 +351,8 @@ def _unique_outbounds(records: list[dict[str, Any]]) -> list[dict[str, Any]]:
         item = copy.deepcopy(record["xray"])
         item["tag"] = f"proxy-{index}"
         if not record.get("preserve_source_fields"):
-            if item.get("protocol") in {"vless", "vmess"}:
-                for server in (item.get("settings") or {}).get("vnext", []):
-                    for user in server.get("users", []):
-                        user.setdefault("level", 8)
+            if isinstance(item.get("settings"), dict):
+                item["settings"].setdefault("level", 8)
             stream = item.get("streamSettings")
             if isinstance(stream, dict):
                 sockopt = dict(DEFAULT_SOCKOPT)
