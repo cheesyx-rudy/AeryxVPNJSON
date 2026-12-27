@@ -668,3 +668,82 @@ def test_exact_duplicate_uri_occurrences_are_kept_in_happ_json(tmp_path):
     assert report["published_config_count"] == 7
     metadata = json.loads((out / "AeryxVPN.metadata.json").read_text(encoding="utf-8"))
     assert metadata["metadata"]["validated_config_count"] == 7
+
+
+
+def test_complete_source_profile_is_appended_without_rewriting_outer_fields(tmp_path):
+    case = UnifiedJSONBuilderTests()
+    source, config = case._fixture(tmp_path)
+    records = json.loads(source.read_text(encoding="utf-8"))
+    records[0]["passthrough_xray_profile"] = True
+    source.write_text(json.dumps(records, ensure_ascii=False), encoding="utf-8")
+    profile = {
+        "remarks": "Untouched source profile",
+        "meta": {"source": "fixture"},
+        "inbounds": [{"tag": "source-in", "protocol": "socks", "listen": "127.0.0.1", "port": 1080}],
+        "outbounds": [{"tag": "source-proxy", "protocol": "freedom", "settings": {}}],
+        "routing": {"domainStrategy": "AsIs", "rules": [{"type": "field", "domain": ["domain:keep.example"]}]},
+        "dns": {"servers": ["9.9.9.9"]},
+        "unknownOuterField": {"nested": [1, {"keep": True}]},
+    }
+    (tmp_path / "source_profiles.json").write_text(
+        json.dumps([{"source_index": 1, "profile_index": 1, "profile": profile}], ensure_ascii=False),
+        encoding="utf-8",
+    )
+
+    out = tmp_path / "publish"
+    report = build_country_outputs(source, out, config, "owner/repo", "main")
+    profiles = json.loads((out / "AeryxVPN.json").read_text(encoding="utf-8"))
+    assert profiles[-1] == profile
+    assert report["preserved_source_profile_count"] == 1
+    metadata = json.loads((out / "AeryxVPN.metadata.json").read_text(encoding="utf-8"))["metadata"]
+    assert metadata["preserved_source_profile_indices"] == [len(profiles)]
+    from tools.validate_outputs import validate_structure
+    result = validate_structure(
+        out / "AeryxVPN.json",
+        out / "AeryxVPN.metadata.json",
+        out / "build-report.json",
+    )
+    assert len(result["profiles"]) == len(profiles)
+    assert result["profile_names"][-1] == "Untouched source profile"
+
+
+def test_xray_unsupported_nodes_are_counted_without_blocking_compatible_json(tmp_path):
+    case = UnifiedJSONBuilderTests()
+    source, config = case._fixture(tmp_path)
+    records = json.loads(source.read_text(encoding="utf-8"))
+    records.extend([
+        {
+            "uri": "tuic://11111111-1111-4111-8111-111111111111:secret@tuic.example.org:443?sni=example.org",
+            "scheme": "tuic",
+            "host": "tuic.example.org",
+            "port": 443,
+            "name": "TUIC",
+        },
+        {
+            "uri": "anytls://secret@anytls.example.org:443?sni=example.org",
+            "scheme": "anytls",
+            "host": "anytls.example.org",
+            "port": 443,
+            "name": "AnyTLS",
+        },
+        {
+            "uri": "hysteria://secret@hy.example.org:443?sni=example.org",
+            "scheme": "hysteria",
+            "host": "hy.example.org",
+            "port": 443,
+            "name": "Hysteria v1",
+        },
+    ])
+    source.write_text(json.dumps(records, ensure_ascii=False), encoding="utf-8")
+    out = tmp_path / "publish"
+    report = build_country_outputs(source, out, config, "owner/repo", "main")
+    assert report["xray_omitted_config_count"] == 3
+    assert report["xray_omitted_protocol_counts"] == {
+        "anytls": 1,
+        "hysteria": 1,
+        "tuic": 1,
+    }
+    metadata = json.loads((out / "AeryxVPN.metadata.json").read_text(encoding="utf-8"))["metadata"]
+    assert metadata["xray_omitted_config_count"] == 3
+    assert metadata["validated_config_count"] == 6
