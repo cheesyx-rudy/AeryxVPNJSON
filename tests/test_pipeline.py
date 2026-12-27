@@ -457,3 +457,56 @@ class PipelineFormatOnlyTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+
+def test_complete_source_xray_profile_is_preserved_in_sidecar(tmp_path: Path) -> None:
+    sources = tmp_path / "sources.txt"
+    sources.write_text("https://source.example/profile.json\n", encoding="utf-8")
+    config = _settings(tmp_path)
+    profile = {
+        "remarks": "Original source profile",
+        "meta": {"owner": "original"},
+        "inbounds": [{"tag": "original-inbound", "protocol": "socks", "listen": "127.0.0.1", "port": 1080}],
+        "outbounds": [
+            {
+                "tag": "original-proxy",
+                "protocol": "vless",
+                "settings": {
+                    "vnext": [{
+                        "address": "node.example.org",
+                        "port": 443,
+                        "users": [{"id": UUID, "encryption": "none"}],
+                    }]
+                },
+                "streamSettings": {"network": "tcp"},
+                "unknownFutureField": {"preserve": [1, 2, 3]},
+            },
+            {"tag": "direct", "protocol": "freedom", "settings": {}},
+        ],
+        "routing": {"domainStrategy": "AsIs", "rules": [{"type": "field", "domain": ["domain:example.org"]}]},
+        "dns": {"servers": ["9.9.9.9"]},
+        "customExtension": {"mustRemain": True},
+    }
+    fake = _fetch_result(
+        "https://source.example/profile.json",
+        json.dumps(profile, ensure_ascii=False),
+    )
+
+    with patch.object(pipeline.Fetcher, "fetch", return_value=fake):
+        report = pipeline.run_pipeline(
+            config,
+            sources,
+            check_mode="none",
+            refresh_routing=False,
+        )
+
+    assert report["publish"]["status"] == "published"
+    structured = json.loads((tmp_path / "out" / "parsed.json").read_text(encoding="utf-8"))
+    assert len(structured) == 1
+    assert structured[0]["passthrough_xray_profile"] is True
+    preserved = json.loads(
+        (tmp_path / "out" / "source_profiles.json").read_text(encoding="utf-8")
+    )
+    assert len(preserved) == 1
+    assert preserved[0]["profile"] == profile
