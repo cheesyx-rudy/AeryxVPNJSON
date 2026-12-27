@@ -418,52 +418,48 @@ def _sip008_to_uri(item: dict[str, Any]) -> str | None:
 
 
 def _xray_outbound_to_uris(out: dict[str, Any]) -> list[str]:
-    """Expand every Xray endpoint/user tuple into its own share URI.
-
-    Xray allows a single outbound to contain multiple vnext/servers entries and
-    multiple users. Exporting only index zero silently loses those configurations.
-    """
+    """Expand every endpoint/user combination for the secondary Mihomo format."""
     if not isinstance(out, dict):
-        return []
+        raise ValueError("Xray outbound must be an object")
     protocol = str(out.get("protocol") or "").lower()
     settings = out.get("settings")
     if not isinstance(settings, dict):
-        return []
+        raise ValueError("Xray outbound settings must be an object")
 
     endpoint_key = "vnext" if protocol in {"vless", "vmess"} else "servers"
     endpoints = settings.get(endpoint_key)
     if not isinstance(endpoints, list) or not endpoints:
         uri = _xray_outbound_to_uri(out)
-        return [uri] if uri else []
+        if not uri:
+            raise ValueError(f"Xray {protocol} outbound cannot be converted to a share URI")
+        return [uri]
 
     links: list[str] = []
-    for endpoint in endpoints:
+    for endpoint_index, endpoint in enumerate(endpoints, start=1):
         if not isinstance(endpoint, dict):
-            continue
+            raise ValueError(f"Xray {protocol} endpoint {endpoint_index} is not an object")
         users = endpoint.get("users")
-        if isinstance(users, list) and users:
-            for user in users:
-                if not isinstance(user, dict):
-                    continue
-                clone = dict(out)
-                clone_settings = dict(settings)
-                clone_endpoint = dict(endpoint)
+        endpoint_users = users if isinstance(users, list) and users else [None]
+        for user_index, user in enumerate(endpoint_users, start=1):
+            if user is not None and not isinstance(user, dict):
+                raise ValueError(
+                    f"Xray {protocol} endpoint {endpoint_index} user {user_index} is not an object"
+                )
+            clone = copy.deepcopy(out)
+            clone_settings = copy.deepcopy(settings)
+            clone_endpoint = copy.deepcopy(endpoint)
+            if user is not None:
                 clone_endpoint["users"] = [user]
-                clone_settings[endpoint_key] = [clone_endpoint]
-                clone["settings"] = clone_settings
-                uri = _xray_outbound_to_uri(clone)
-                if uri:
-                    links.append(uri)
-        else:
-            clone = dict(out)
-            clone_settings = dict(settings)
-            clone_settings[endpoint_key] = [endpoint]
+            clone_settings[endpoint_key] = [clone_endpoint]
             clone["settings"] = clone_settings
             uri = _xray_outbound_to_uri(clone)
-            if uri:
-                links.append(uri)
+            if not uri:
+                raise ValueError(
+                    f"Xray {protocol} endpoint {endpoint_index} user {user_index} "
+                    "cannot be converted to a Mihomo-compatible share URI"
+                )
+            links.append(uri)
     return links
-
 
 _XRAY_NON_PROXY_PROTOCOLS = {
     "freedom", "blackhole", "dns", "loopback", "api", "observatory",
