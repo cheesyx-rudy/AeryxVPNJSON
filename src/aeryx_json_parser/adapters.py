@@ -696,7 +696,8 @@ def _sip008_to_uri(item: dict[str, Any]) -> str | None:
 
 _XRAY_NON_PROXY_PROTOCOLS = {
     "freedom", "blackhole", "dns", "loopback", "api", "observatory",
-    "balancer", "selector", "direct",
+    "balancer", "selector", "direct", "mixed", "fragment", "leastload",
+    "leastping",
 }
 
 
@@ -724,6 +725,18 @@ def extract_xray_outbounds(text: str) -> list[dict[str, Any]]:
         protocol = str(value.get("protocol") or "").lower()
         if not protocol or protocol in _XRAY_NON_PROXY_PROTOCOLS:
             return
+        settings = value.get("settings")
+        # A SOCKS outbound without a remote server is not an exportable proxy node.
+        # Some panel-generated Happ documents carry local SOCKS listener settings
+        # (auth/udp) inside their outer profile; preserve them verbatim in the raw
+        # Xray profile, but do not attempt to turn them into a remote share URI.
+        if protocol == "socks" and isinstance(settings, dict):
+            has_remote_server = bool(
+                settings.get("servers")
+                or (settings.get("address") and settings.get("port"))
+            )
+            if not has_remote_server:
+                return
         if protocol not in supported:
             raise ValueError(f"Unsupported Xray outbound protocol: {protocol}")
         for flat in expand_xray_outbound_to_flat(value):
