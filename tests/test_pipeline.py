@@ -95,6 +95,62 @@ class PipelineFormatOnlyTests(unittest.TestCase):
             self.assertEqual(len(records), 3)
             self.assertTrue(all(item["check_status"] == "not_checked_core_bypassed" for item in records))
 
+    def test_xray_json_response_reaches_pipeline_without_losing_outbound_fields(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            sources = root / "sources.txt"
+            sources.write_text("https://source.example/sub\n", encoding="utf-8")
+            config = _settings(root)
+            outbound = {
+                "protocol": "vless",
+                "tag": "source-tag",
+                "settings": {
+                    "vnext": [{
+                        "address": "node.example.org",
+                        "port": 443,
+                        "users": [{"id": UUID, "encryption": "none"}],
+                    }]
+                },
+                "streamSettings": {
+                    "network": "xhttp",
+                    "security": "reality",
+                    "realitySettings": {
+                        "serverName": "front.example.org",
+                        "publicKey": "public-key",
+                        "shortId": "1234",
+                        "spiderX": "/edge",
+                    },
+                    "xhttpSettings": {
+                        "path": "/upload",
+                        "mode": "stream-one",
+                        "extra": {"noSSEHeader": True, "scMaxEachPostBytes": "100000"},
+                    },
+                },
+                "unknownFutureField": {"must": "be retained"},
+            }
+            content = json.dumps({"outbounds": [outbound, {"protocol": "freedom", "tag": "direct"}]})
+            fake = _fetch_result("https://source.example/sub", content)
+
+            with patch.object(pipeline.Fetcher, "fetch", return_value=fake):
+                report = pipeline.run_pipeline(
+                    config,
+                    sources,
+                    check_mode="proxy",
+                    refresh_routing=False,
+                )
+
+            self.assertEqual(report["publish"]["status"], "published")
+            self.assertEqual(report["counts"]["parsed_nodes"], 1)
+            parsed = json.loads((root / "out" / "parsed.json").read_text(encoding="utf-8"))
+            self.assertEqual(len(parsed), 1)
+            preserved = parsed[0]["xray_outbound"]
+            self.assertEqual(preserved, outbound)
+            self.assertEqual(
+                preserved["streamSettings"]["xhttpSettings"]["extra"]["noSSEHeader"],
+                True,
+            )
+            self.assertEqual(preserved["unknownFutureField"], {"must": "be retained"})
+
     def test_unknown_country_never_blocks_publication(self):
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
