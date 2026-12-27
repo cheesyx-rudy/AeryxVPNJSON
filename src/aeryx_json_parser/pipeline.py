@@ -574,7 +574,12 @@ def run_pipeline(config_path: Path=DEFAULT_CONFIG,sources_path: Path=DEFAULT_SOU
                     bytes_downloaded=event["bytes_downloaded"],
                 )
         progress.emit("fetch_batch", "Завершён пакет источников", {"sources_done":len(source_results),"parsed_nodes_so_far":len(raw_links),"fetch_errors":fetch_errors})
-        if submitted_count>=max_sources and pending: report["warnings"].append(f"Nested source discovery capped at {max_sources} URLs")
+        if submitted_count >= max_sources and pending:
+        report["warnings"].append(f"Nested source discovery capped at {max_sources} URLs")
+    elif pending:
+        report["warnings"].append(
+            "Source collection stopped before all discovered feeds were processed; the previous subscription will be retained."
+        )
     source_results.sort(key=lambda item: int(item.get("source_index", 0)))
     processed_source_indexes = {
         int(item.get("source_index", 0))
@@ -597,6 +602,8 @@ def run_pipeline(config_path: Path=DEFAULT_CONFIG,sources_path: Path=DEFAULT_SOU
         for item in configured_manifest
         if int(item["source_index"]) not in processed_source_indexes
     ]
+    source_processing_incomplete = bool(pending) or bool(unprocessed_source_records)
+    report["source_processing_incomplete"] = source_processing_incomplete
     report["sources"] = sorted(
         [*source_results, *unprocessed_source_records],
         key=lambda item: int(item.get("source_index", 0)),
@@ -791,7 +798,13 @@ def run_pipeline(config_path: Path=DEFAULT_CONFIG,sources_path: Path=DEFAULT_SOU
     metadata_lines = _subscription_metadata(cfg, len(candidate))
     effective_routing_link = routing_link if include_routing and routing_enabled else ""
     _write_subscription(candidate_path, candidate, effective_routing_link, metadata_lines)
-    safe = routing_ready and bool(candidate) and not invalid and fetch_errors == 0
+    safe = (
+        routing_ready
+        and bool(candidate)
+        and not invalid
+        and fetch_errors == 0
+        and not source_processing_incomplete
+    )
     if safe:
         _write_subscription(final_path, candidate, effective_routing_link, metadata_lines)
         publish = {
@@ -809,6 +822,8 @@ def run_pipeline(config_path: Path=DEFAULT_CONFIG,sources_path: Path=DEFAULT_SOU
             reason = "required Happ routing profile is missing or invalid"
         elif fetch_errors:
             reason = f"{fetch_errors} source(s) could not be fetched; no partial subscription was published"
+        elif source_processing_incomplete:
+            reason = "source/time budget ended before all configured or discovered feeds were processed"
         elif invalid:
             reason = f"{len(invalid)} extracted configuration(s) could not be represented; no partial subscription was published"
         else:
@@ -820,7 +835,8 @@ def run_pipeline(config_path: Path=DEFAULT_CONFIG,sources_path: Path=DEFAULT_SOU
                        "configured_sources":source_inventory["configured_sources"],
                        "repeated_source_entries_preserved":source_inventory["repeated_source_entries_preserved"],
                        "submitted_sources":submitted_count,"fetched_sources":len(source_results),
-                       "source_errors":fetch_errors,"raw_links":len(raw_links),"parsed_nodes":len(nodes),
+                       "source_errors":fetch_errors,"source_processing_incomplete":source_processing_incomplete,
+                       "raw_links":len(raw_links),"parsed_nodes":len(nodes),
                        "probe_rejected":0,
                        "location_rejected":0,
                        "core_validation_required_nodes":0,
