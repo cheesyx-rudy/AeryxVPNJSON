@@ -6,7 +6,7 @@ import ipaddress
 import re
 from pathlib import Path
 from typing import Any, Iterable
-from urllib.parse import unquote, urlsplit
+from urllib.parse import unquote
 
 try:
     import maxminddb
@@ -223,7 +223,7 @@ def set_node_name(node: Any, country: Country) -> str:
     """Set client-visible naming for URI types with both outer and embedded names."""
     import base64
     import json
-    from urllib.parse import parse_qsl, quote, urlencode, urlsplit, urlunsplit
+    from urllib.parse import parse_qsl, quote, urlencode, urlunsplit
 
     label = country_label(country)
     parsed = urlsplit(node.uri)
