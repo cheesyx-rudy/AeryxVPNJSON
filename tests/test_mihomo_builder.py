@@ -170,3 +170,35 @@ def test_raw_xray_outbound_expands_all_endpoints_and_users_for_mihomo() -> None:
     }
     assert len({proxy["name"] for proxy in document["proxies"]}) == 3
     assert report["published_config_count"] == 3
+
+
+
+def test_ssr_uri_maps_to_native_mihomo_ssr_fields() -> None:
+    import base64
+
+    from aeryx_json_parser.mihomo_builder import build_document
+
+    encode = lambda value: base64.urlsafe_b64encode(value.encode()).decode().rstrip("=")
+    payload = (
+        "ssr.example.org:8388:auth_aes128_md5:aes-128-cfb:plain:"
+        + encode("ssr-secret")
+        + "/?obfsparam="
+        + encode("front.example.org")
+        + "&protoparam="
+        + encode("protocol-data")
+    )
+    uri = "ssr://" + encode(payload)
+
+    document, report = build_document([{"uri": uri, "name": "SSR test"}], _settings())
+
+    proxy = document["proxies"][0]
+    assert proxy["type"] == "ssr"
+    assert proxy["server"] == "ssr.example.org"
+    assert proxy["port"] == 8388
+    assert proxy["cipher"] == "aes-128-cfb"
+    assert proxy["password"] == "ssr-secret"
+    assert proxy["protocol"] == "auth_aes128_md5"
+    assert proxy["obfs"] == "plain"
+    assert proxy["obfs-param"] == "front.example.org"
+    assert proxy["protocol-param"] == "protocol-data"
+    assert report["published_config_count"] == 1
