@@ -1106,7 +1106,7 @@ def test_profile_dependency_validation_rejects_dangling_dialer_proxy_reference()
 
 
 
-def test_source_profile_country_name_wins_over_mixed_endpoint_geography(self):
+def test_source_profile_country_name_wins_over_mixed_endpoint_geography():
     profile = {"remarks": "Germany | White Lists", "outbounds": []}
     matched = [{"country": "DE"}, {"country": "US"}]
     result = json_builder._profile_location_name(
@@ -1116,7 +1116,7 @@ def test_source_profile_country_name_wins_over_mixed_endpoint_geography(self):
     )
     self.assertEqual(result, "🇩🇪 Германия • LTE")
 
-def test_source_outbound_country_name_and_lte_are_preserved(self):
+def test_source_outbound_country_name_and_lte_are_preserved():
     profile = {
         "remarks": "Provider nodes",
         "outbounds": [{"tag": "🇫🇮 Finland LTE", "protocol": "vless"}],
