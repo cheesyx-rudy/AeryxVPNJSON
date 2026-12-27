@@ -159,6 +159,43 @@ class PipelineFormatOnlyTests(unittest.TestCase):
             )
             self.assertEqual(preserved["unknownFutureField"], {"must": "be retained"})
 
+    def test_source_cap_prevents_publication_with_unprocessed_feeds(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            sources = root / "sources.txt"
+            first_url = "https://first.example/sub"
+            second_url = "https://second.example/sub"
+            sources.write_text(first_url + "\n" + second_url + "\n", encoding="utf-8")
+            config = _settings(root)
+            values = yaml.safe_load(config.read_text(encoding="utf-8"))
+            values["fetch"]["max_total_sources"] = 1
+            config.write_text(yaml.safe_dump(values), encoding="utf-8")
+
+            output_dir = root / "out"
+            output_dir.mkdir()
+            published = output_dir / "AeryxVPN.txt"
+            previous = "vless://old@old.example:443#previous\n"
+            published.write_text(previous, encoding="utf-8")
+            good = _fetch_result(
+                first_url,
+                f"vless://{UUID}@first.example:443?security=tls#first",
+                "first.example",
+            )
+
+            with patch.object(pipeline.Fetcher, "fetch", return_value=good) as fetch:
+                report = pipeline.run_pipeline(
+                    config,
+                    sources,
+                    check_mode="none",
+                    refresh_routing=False,
+                )
+
+            self.assertEqual(fetch.call_count, 1)
+            self.assertTrue(report["source_processing_incomplete"])
+            self.assertEqual(report["publish"]["status"], "safety_stop_existing_kept")
+            self.assertEqual(published.read_text(encoding="utf-8"), previous)
+            self.assertTrue(any("source/time budget" in item for item in report["warnings"]))
+
     def test_fetch_error_prevents_partial_publication(self):
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
