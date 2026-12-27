@@ -2,7 +2,11 @@ from __future__ import annotations
 
 import json
 
-from aeryx_json_parser.adapters import extract_structured_nodes, extract_xray_outbounds
+from aeryx_json_parser.adapters import (
+    extract_structured_nodes,
+    extract_xray_outbounds,
+    extract_xray_profiles,
+)
 from aeryx_json_parser.xray_builder import uri_to_xray_outbound
 
 UUID_A = "11111111-1111-4111-8111-111111111111"
@@ -229,3 +233,57 @@ def test_malformed_non_proxy_outbound_does_not_create_a_phantom_proxy() -> None:
     assert links == []
     assert providers == []
     assert raw == []
+
+
+def test_xray_profile_inbounds_are_not_misread_as_proxy_outbounds() -> None:
+    profile = {
+        "remarks": "🇩🇪 Germany",
+        "inbounds": [
+            {
+                "tag": "local-socks",
+                "listen": "127.0.0.1",
+                "port": 10808,
+                "protocol": "socks",
+                "settings": {"auth": "noauth", "udp": True},
+            },
+            {
+                "tag": "local-mixed",
+                "listen": "127.0.0.1",
+                "port": 10809,
+                "protocol": "mixed",
+                "settings": {"udp": True},
+            },
+        ],
+        "outbounds": [
+            _vless_outbound(
+                "proxy.example.org",
+                [{"id": UUID_A, "encryption": "none"}],
+            ),
+            {"protocol": "freedom", "tag": "direct", "settings": {}},
+            {"protocol": "blackhole", "tag": "block", "settings": {}},
+        ],
+        "routing": {
+            "domainStrategy": "AsIs",
+            "rules": [],
+            "balancers": [
+                {
+                    "tag": "balancer",
+                    "selector": ["proxy"],
+                    "strategy": {"type": "leastPing"},
+                }
+            ],
+        },
+    }
+    source = json.dumps([profile])
+
+    links, providers, raw = extract_structured_nodes(source)
+    preserved = extract_xray_profiles(source)
+
+    assert links == []
+    assert providers == []
+    assert len(raw) == 1
+    assert raw[0]["protocol"] == "vless"
+    assert raw[0]["settings"]["address"] == "proxy.example.org"
+    assert raw[0]["_aeryx_source_profile_remarks"] == "🇩🇪 Germany"
+    assert raw[0]["_aeryx_preserve_source_profile"] is True
+    assert preserved == [profile]
