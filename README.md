@@ -10,7 +10,7 @@ Automatically generated AeryxVPN subscriptions: a Happ-compatible Xray JSON arra
 - **Metadata:** [AeryxVPN.metadata.json](https://raw.githubusercontent.com/cheesyx-rudy/AeryxVPNJSON/main/AeryxVPN.metadata.json)
 - **Mihomo / Clash YAML (FlClash):** [AeryxVPN.yaml](https://raw.githubusercontent.com/cheesyx-rudy/AeryxVPNJSON/main/AeryxVPN.yaml)
 
-The JSON subscription is a Happ-compatible array of Xray profiles. It contains one global Auto profile when shareable nodes are available, plus separate country profiles. The YAML output is a Mihomo / Clash Meta configuration for FlClash, with both manual selection and automatic URL-test groups.
+The JSON subscription is a Happ-compatible array of Xray profiles. It contains one global Auto profile whenever at least one compatible node is available, plus separate country profiles. The YAML output is a Mihomo / Clash Meta configuration for FlClash, with both manual selection and automatic URL-test groups.
 
 ## JSON subscription features
 
@@ -21,13 +21,21 @@ The JSON subscription is a Happ-compatible array of Xray profiles. It contains o
 
 GitHub Actions builds both formats when the parser run succeeds. In FlClash, add the YAML raw URL as a remote profile and configure the refresh interval in the app; the YAML file itself does not set a refresh schedule.
 
+## Happ request compatibility
+
+Source downloads use the observable Happ 4.13 Android HTTP request shape: the Happ User-Agent, locale, connection and gzip headers. Device identity headers are added only when an actual HWID is supplied through the `HAPP_HWID` GitHub Secret or a per-source `X-HWID` header; Aeryx does not invent an ID. When no device ID is configured, only the User-Agent and locale identity fields are sent, matching the inspected client implementation.
+
+The response parser reads recognized Happ metadata from HTTP response headers and `#key: value` body directives, removes directives and comments before extracting the subscription payload, and decodes a plain Base64-wrapped payload once. Body metadata overrides matching header metadata. Routing deep links are detected for diagnostics but are not executed or injected into Aeryx routing. Encrypted bodies marked with `Encrypt-Tag` and encrypted `happ://crypt*` URLs are not decrypted by this parser; it retains the encrypted response rather than pretending it contains plaintext nodes. TLS certificate verification remains enabled.
+
+This is a compatible subscription fetch/parser, not a byte-for-byte clone of the Happ application: it does not register devices, call Happ licensing services, or reproduce private app backends.
+
 ## Processing and compatibility
 
 The parser collects configured sources. Main input formats are VLESS share URIs, Xray JSON and Happ/Xray JSON arrays. Convertible sing-box, Clash/Mihomo and SIP008 formats are also supported. Supported raw Xray proxy outbounds retain their fields, including additional nested parameters. Multiple servers and users contained in one Xray outbound are expanded into separate entries. Every extracted occurrence is preserved, including exact duplicates.
 
 Complete source Xray profiles containing `inbounds`, `outbounds` and `routing` are carried into the Happ JSON array with their original profile fields, DNS, inbounds and routing intact. JSON whitespace is normalized during serialization, but profile values and object structure are retained. Standalone Xray proxy-outbounds are grouped into Aeryx country/Auto profiles. Legacy standalone Xray `settings.vnext` and `settings.servers` outbounds are migrated to the current flat schema; WebSocket `headers.Host` is moved to `wsSettings.host`.
 
-Complete source Xray profiles are preserved as supplied, including their original outbounds, DNS, inbounds and routing. Shareable outbounds are additionally exposed through the generated country profiles and the single global Auto profile. No Xray-core, Mihomo, TCP, DNS or tunnel-availability checks are performed; compatibility and actual server availability depend on the client and the source configuration.
+Complete source Xray profiles are preserved as supplied, including their original outbounds, DNS, inbounds and routing. Shareable outbounds are additionally exposed through the generated country profiles and the single global Auto profile. No Xray-core, Mihomo, TCP, DNS or tunnel-availability checks are performed; compatibility and actual server availability depend on the target client and the source configuration.
 
 Hysteria2 share URIs support Salamander obfuscation, `mport` and `mportHopInt`. Port hopping is emitted using the current Xray `udphop` UDP mask and mapped to Mihomo's native `ports` and `hop-interval` fields.
 
@@ -35,7 +43,7 @@ The Happ subscription uses Xray's outbound format. Hysteria v1, TUIC, AnyTLS and
 
 The parser performs no DNS, TCP, proxy-connectivity or tunnel-availability tests. It does not filter configurations by reachability, IP address or country. Country is used only as a display/grouping label; when it cannot be resolved, the node is placed in the Europe group.
 
-The publishing workflow does not run Xray-core or Mihomo validation and does not test TCP, DNS, proxy connectivity or tunnel availability. The parser performs format conversion only. If a configuration cannot be represented in the target format, that conversion may be omitted from that particular format; complete source Xray profiles are still carried through unchanged.
+The publishing workflow does not run Xray-core or Mihomo validation and does not test TCP, DNS, proxy connectivity or tunnel availability. The parser performs format conversion only. If a configuration cannot be represented in a target format, it is not silently rewritten; complete source Xray profiles are still carried through unchanged.
 
 The parser no longer depends on the private AeryxVPN-Core repository.
 

@@ -16,13 +16,16 @@ fetch:
   # Retry HTTP 403 responses from hub.mos.ru through documented public GitLab file API routes.
   moshub_compatibility_fallback: true
   happ_profile:
-    user_agent: Happ/4.11.2/Android/17839452147361875676
+    app_version: "4.13.0"
+    platform: Android
+    # Optional exact override; blank uses the current Happ/4.13 Android request shape.
+    user_agent: ""
+    user_agent_suffix: ""
     device_os: Android
-    device_model: Samsung SM-S948B
+    device_model: ""
     os_version: "16"
     locale: ru
-    # Optional, sent as X-Xray-Core only when set; leave empty unless the source requires it.
-    xray_core_version: ""
+    # Device headers are sent only with HAPP_HWID or a per-source X-HWID. No ID is fabricated.
 
 check:
   mode: none  # legacy CLI setting; no network or tunnel checks are performed
@@ -70,7 +73,7 @@ json_subscription:
     inbound_socks_port: 10808
     country_profile_name_suffix: ""
     auto_profile_name: "🇪🇺 Автовыбор"
-    include_auto_profile: true  # Retained for compatibility; one global Auto profile is always generated.
+    include_auto_profile: true
     burst_observatory:
       connectivity: https://browser.yandex.ru/generate_204
       destination: https://connectivitycheck.gstatic.com/generate_204

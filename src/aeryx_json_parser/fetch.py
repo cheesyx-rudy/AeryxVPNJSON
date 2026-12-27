@@ -8,8 +8,9 @@ from .models import FetchResult
 from .extract import extract_html_links, extract_uri_strings, decode_layers
 from .adapters import extract_structured_nodes
 from .models import SUPPORTED_SCHEMES
+from .happ_compat import build_happ_user_agent, parse_happ_response
 
-DEFAULT_UA = "AeryxParser/2.2 (+subscription import; Python requests)"
+DEFAULT_UA = "Happ/4.13.0/Android"
 _ENV_RE = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)\}")
 
 CLIENT_LANDING_MARKERS = (
@@ -122,38 +123,45 @@ def _safe_set_header(headers: dict[str, Any], name: str, value: str) -> None:
 
 
 def _happ_headers(url: str, existing: dict[str, Any], settings: dict[str, Any]) -> dict[str, Any]:
-    """Build a Happ-compatible request profile without inventing a device identity.
-
-    If a panel requires device registration, callers must provide their own permitted
-    HWID using the HAPP_HWID secret or an explicit per-source X-HWID header.
-    """
-    headers = dict(existing)
+    """Build the observable Happ Android request shape without fabricating a device ID."""
     profile = settings.get("happ_profile", {}) or {}
-    source_header_names = {str(k).lower() for k in existing}
-    if "user-agent" not in source_header_names:
-        _safe_set_header(headers, "User-Agent", str(profile.get("user_agent", "Happ/4.11.2/Android/17839452147361875676")))
-    if "accept" not in source_header_names:
-        _safe_set_header(headers, "Accept", str(profile.get("accept", "text/plain, application/json, */*")))
-    defaults = {
-        "X-Device-OS": str(profile.get("device_os", "Android")),
-        "X-Device-Model": str(profile.get("device_model", "Samsung SM-S948B")),
-        "X-Ver-OS": str(profile.get("os_version", "16")),
-        "X-Device-Locale": str(profile.get("locale", "ru")),
-    }
     configured_hwid = os.environ.get("HAPP_HWID", "").strip()
-    source_header_names = {str(k).lower() for k in existing}
-    # Do not synthesize/spoof an HWID. Use the authorized device identifier explicitly
-    # configured by the operator, or preserve the per-source X-HWID header as supplied.
-    if configured_hwid and "x-hwid" not in source_header_names:
-        defaults["X-HWID"] = configured_hwid
-    core_version = str(profile.get("xray_core_version", "")).strip()
-    if core_version:
-        defaults["X-Xray-Core"] = core_version
-    for name, value in defaults.items():
-        if name.lower() not in source_header_names:
-            _safe_set_header(headers, name, value)
-    return headers
+    source_hwid = next(
+        (str(value).strip() for key, value in existing.items() if str(key).lower() == "x-hwid"),
+        "",
+    )
+    has_device = bool(configured_hwid or source_hwid)
 
+    headers: dict[str, Any] = {}
+    defaults = (
+        ("Connection", "close"),
+        ("User-Agent", build_happ_user_agent(profile)),
+        ("X-Device-Locale", str(profile.get("locale", "ru"))),
+        ("Accept-Encoding", "gzip"),
+    )
+    for name, value in defaults:
+        _safe_set_header(headers, name, value)
+
+    if has_device:
+        device_defaults = {
+            "X-HWID": configured_hwid or source_hwid,
+            "X-Device-OS": str(profile.get("device_os", "Android")),
+            "X-Ver-OS": str(profile.get("os_version", "16")),
+            "X-Device-model": str(profile.get("device_model", "")),
+        }
+        for name, value in device_defaults.items():
+            if str(value).strip():
+                _safe_set_header(headers, name, value)
+
+    # Per-source headers have highest priority. Without a real device ID, match
+    # Happ behavior and do not send device identity fields from custom headers.
+    device_header_names = {"x-hwid", "x-device-os", "x-ver-os", "x-device-model"}
+    for name, value in existing.items():
+        name_text = str(name)
+        if not has_device and name_text.lower() in device_header_names:
+            continue
+        _safe_set_header(headers, name_text, value)
+    return headers
 
 def _needs_happ_compatibility(url: str, result: FetchResult) -> bool:
     """Recognize provider wrappers that return a browser instruction instead of data."""
@@ -354,7 +362,13 @@ class Fetcher:
         )
 
         result = self._fetch_once(compatible_source, deadline)
-        result.client_profile = "happ-android"
+        user_agent = next(
+            (str(value) for key, value in compatible_source["headers"].items()
+             if str(key).lower() == "user-agent"),
+            "",
+        )
+        platform_match = re.search(r"(?i)\bHapp/[^/\s]+/([^/\s]+)", user_agent)
+        result.client_profile = f"happ-{platform_match.group(1).lower()}" if platform_match else "custom-user-agent"
         result = self._fetch_moshub_fallback(compatible_source, result, deadline)
         return result
 
@@ -450,7 +464,8 @@ class Fetcher:
             try:
                 if not path.is_file(): raise FileNotFoundError(path)
                 if path.stat().st_size>self.max_bytes: raise ValueError(f"local file exceeds max_source_bytes ({self.max_bytes})")
-                raw=path.read_bytes(); result.content=raw.decode("utf-8-sig",errors="replace")
+                raw=path.read_bytes(); content=raw.decode("utf-8-sig",errors="replace")
+                result.content, result.response_metadata = parse_happ_response(content)
                 result.status="ok"; result.bytes_downloaded=len(raw); result.final_url=f"file://{path.resolve()}"
                 result.content_type=mimetypes.guess_type(path.name)[0] or "text/plain"
                 result.elapsed_ms=round((time.monotonic()-start)*1000)
@@ -502,6 +517,7 @@ class Fetcher:
                     raw=b"".join(chunks)
                     # BOM/Windows text and subscription responses are common.
                     content=raw.decode("utf-8-sig",errors="replace")
+                    content, result.response_metadata = parse_happ_response(content, response.headers, max_decoded_bytes=self.max_bytes)
                     result.status="ok"; result.bytes_downloaded=size; result.content=content
                     if self.follow_pages and ("html" in result.content_type.lower() or "<html" in content[:4096].lower() or "<!doctype html" in content[:4096].lower()):
                         original_host=(urlsplit(response.url).hostname or "").lower()

@@ -62,6 +62,7 @@ class FetchResult:
     client_profile: str = "default"
     compatibility_note: str = ""
     http_diagnostic: str = ""
+    response_metadata: dict[str, str] = field(default_factory=dict)
 
 
 def parse_endpoint(uri: str) -> tuple[str, int, str]:

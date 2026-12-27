@@ -53,6 +53,7 @@ def test_localized_country_labels_resolve_without_flags() -> None:
     assert country_from_label("ОАЭ") is not None
     assert country_from_label("ОАЭ").code == "AE"
 
+
 def test_country_label_and_eu_flag() -> None:
     country = Country("LK", "Sri Lanka", "ip", "8.8.8.8")
 

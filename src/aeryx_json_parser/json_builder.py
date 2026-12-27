@@ -177,9 +177,6 @@ def _build_profiles(
             "balancing": "burstObservatory+leastPing",
         })
 
-    if not country_profile_rows:
-        raise ValueError("No country contains an Xray-compatible node")
-
     # Preserve the original profile layout: global Auto first, then one profile
     # per country. Auto keeps the same configuration occurrence order as input.
     profiles: list[dict[str, Any]] = []
@@ -243,7 +240,7 @@ def _build_country_outputs_in_place(
             source_outbound = obj.get("xray_outbound")
             # Index shareable outbounds from complete source profiles too. The
             # original profile is appended below unchanged; these generated entries
-            # make its proxy nodes available in the global Auto and country profiles.
+            # make its proxy nodes available in country profiles and global Auto.
             try:
                 if isinstance(source_outbound, dict):
                     outbound_items = expand_xray_outbound_to_flat(source_outbound)
@@ -389,7 +386,7 @@ def _build_country_outputs_in_place(
         "metadata": {
             "title": str(jcfg.get("title", "AeryxVPN")),
             "project": "AeryxVPN",
-            "description": "Happ-совместимая JSON-подписка. Поддерживаемые конфигурации группируются по географии; общий профиль «Автовыбор» создаётся при наличии совместимых серверов. Проверки доступности туннелей не выполняются.",
+            "description": "Happ-совместимая JSON-подписка. Совместимые конфигурации сгруппированы по географии; при наличии хотя бы одного узла создаётся единый профиль «Автовыбор». Проверки доступности туннелей не выполняются.",
             "format": "happ-xray-json-array",
             "subscription_file": subscription_name,
             "subscription_url": raw_url,
@@ -422,7 +419,7 @@ def _build_country_outputs_in_place(
             "core_bypassed_nodes_first": False,
             "profile_template_revision": "1.5.2",
             "note": (
-                "Metadata sidecar only. Import AeryxVPN.json; it is a JSON array of complete Xray profiles, one profile per country and, when shareable nodes exist, one global Auto profile. "
+                "Metadata sidecar only. Import AeryxVPN.json; it is a JSON array of complete Xray profiles, one profile per country and, when compatible nodes exist, one global Auto profile. "
                 "Every Xray-compatible configuration is converted without tunnel, TCP, or DNS checks. "
                 "Protocols unavailable in Xray are counted separately here and remain in the Mihomo YAML output when supported by Mihomo. "
                 "No Xray-core, TCP, DNS, or tunnel-availability checks are performed before publication. "

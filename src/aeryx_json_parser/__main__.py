@@ -27,10 +27,19 @@ def main() -> int:
                       "candidate_nodes":candidate_nodes,
                       "elapsed_seconds":counts.get("total_elapsed_seconds"),
                       "report":"output/validation_report.json"},ensure_ascii=False,indent=2))
-    # Deduplication was removed: unique_nodes is no longer a pipeline metric.
-    # A successful parse is measured by parsed_nodes; publication safety has its
-    # own exit code below and must not be confused with an empty parse result.
-    if parsed_nodes <= 0: return 1
+    # A complete source Xray profile can be retained even when none of its
+    # outbounds can be indexed as standalone nodes. Let the JSON builder publish
+    # that intact profile, but only when every configured source was processed cleanly.
+    preserved_profiles = int(counts.get("source_profiles_preserved", 0) or 0)
+    clean_profile_only = (
+        parsed_nodes <= 0
+        and preserved_profiles > 0
+        and int(counts.get("source_errors", 0) or 0) == 0
+        and int(counts.get("source_parse_errors", 0) or 0) == 0
+        and not bool(counts.get("source_processing_incomplete", False))
+    )
+    if parsed_nodes <= 0 and not clean_profile_only: return 1
+    if clean_profile_only: return 0
     if report.get("publish",{}).get("status","").startswith("safety_stop"): return 3
     return 0
 

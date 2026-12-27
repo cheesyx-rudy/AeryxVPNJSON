@@ -53,7 +53,7 @@ ALIASES = {
     "taiwan": "TW", "тайвань": "TW", "india": "IN", "индия": "IN", "indonesia": "ID", "индонезия": "ID",
     "thailand": "TH", "таиланд": "TH", "vietnam": "VN", "вьетнам": "VN", "philippines": "PH", "филиппины": "PH",
     "malaysia": "MY", "малайзия": "MY", "brazil": "BR", "бразилия": "BR", "canada": "CA", "канада": "CA",
-    "australia": "AU", "австралия": "AU", "new zealand": "NZ", "новая зеландия": "NZ", "south africa": "ZA", "юар": "ZA", "венгрия": "HU", "оаэ": "AE",
+    "australia": "AU", "австралия": "AU", "new zealand": "NZ", "новая зеландия": "NZ", "south africa": "ZA", "юар": "ZA",
     "kazakhstan": "KZ", "казахстан": "KZ", "armenia": "AM", "армения": "AM", "azerbaijan": "AZ", "азербайджан": "AZ",
     "georgia": "GE", "грузия": "GE", "uzbekistan": "UZ", "узбекистан": "UZ", "belarus": "BY", "беларусь": "BY",
     "moldova": "MD", "молдова": "MD", "mexico": "MX", "мексика": "MX", "argentina": "AR", "аргентина": "AR",

@@ -135,7 +135,7 @@ jobs:
           if [ -s output/publish/AeryxVPN.yaml ]; then
             install -m 0644 output/publish/AeryxVPN.yaml AeryxVPN.yaml
           else
-            echo 'No new Mihomo YAML generated; existing AeryxVPN.yaml is retained.'
+            echo "No new Mihomo YAML generated; existing AeryxVPN.yaml is retained."
           fi
 
           git rm -r --ignore-unmatch countries xray country-metadata

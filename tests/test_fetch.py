@@ -105,6 +105,79 @@ class FetchTests(unittest.TestCase):
                 load_sources(src)
 
 
+
+    def test_happ_body_metadata_is_removed_and_overrides_response_headers(self):
+        from aeryx_json_parser.happ_compat import summarize_happ_metadata
+
+        url = "https://panel.example/subscription"
+        body = (
+            "#profile-title: Body title\n"
+            "#subscription-userinfo: upload=1; download=22; total=100; expire=1800000000\n"
+            "# provider comment\n"
+            "happ://routing/onadd/opaque-payload\n"
+            "vless://11111111-1111-4111-8111-111111111111@node.example:443#node\n"
+        )
+        response = FakeResponse(content=body.encode(), url=url, headers={
+            "profile-title": "Header title",
+            "support-url": "https://user:pass@support.example/private-token?token=hidden",
+        })
+        with patch("requests.Session.get", return_value=response):
+            result = Fetcher({"retries": 0}).fetch({"url": url})
+
+        self.assertEqual(result.content, "vless://11111111-1111-4111-8111-111111111111@node.example:443#node")
+        self.assertEqual(result.response_metadata["profile-title"], "Body title")
+        summary = summarize_happ_metadata(result.response_metadata)
+        self.assertEqual(summary["profile-title"], "Body title")
+        self.assertEqual(summary["subscription-userinfo"]["download"], 22)
+        self.assertTrue(summary["routing-profile-provided"])
+        self.assertNotIn("opaque-payload", json.dumps(summary))
+        self.assertNotIn("token=hidden", json.dumps(summary))
+        self.assertNotIn("user:pass", json.dumps(summary))
+        self.assertEqual(summary["support-url"], "https://support.example")
+
+    def test_happ_base64_subscription_body_is_decoded_once(self):
+        url = "https://panel.example/subscription"
+        body = "#profile-title: Encoded title\nvless://11111111-1111-4111-8111-111111111111@node.example:443#node"
+        encoded = base64.b64encode(body.encode()).decode()
+        with patch("requests.Session.get", return_value=FakeResponse(content=encoded.encode(), url=url)):
+            result = Fetcher({"retries": 0}).fetch({"url": url})
+        self.assertIn("vless://", result.content)
+        self.assertEqual(result.response_metadata["profile-title"], "Encoded title")
+
+    def test_encrypt_tag_prevents_guessing_at_encrypted_response_body(self):
+        url = "https://panel.example/subscription"
+        ciphertext = "Q2lwaGVydGV4dFN0YXJ0c0hlcmVCdXRPbmV2ZXJQYXJzZQ=="
+        response = FakeResponse(content=ciphertext.encode(), url=url, headers={"Encrypt-Tag": "key02"})
+        with patch("requests.Session.get", return_value=response):
+            result = Fetcher({"retries": 0}).fetch({"url": url})
+        self.assertEqual(result.content, ciphertext)
+        self.assertEqual(result.response_metadata["encrypt-tag"], "key02")
+
+    def test_source_can_supply_a_real_hwid_and_override_happ_device_fields(self):
+        url = "https://panel.example/subscription"
+        with patch("requests.Session.get", return_value=FakeResponse(url=url)) as get:
+            Fetcher({"retries": 0}).fetch({
+                "url": url,
+                "headers": {"X-HWID": "actual-device-token", "X-Device-Model": "Configured device"},
+            })
+        sent = get.call_args.kwargs["headers"]
+        self.assertEqual(sent["X-HWID"], "actual-device-token")
+        self.assertEqual(sent["X-Device-Model"], "Configured device")
+        self.assertEqual(sent["X-Device-OS"], "Android")
+
+    def test_happ_user_agent_version_and_suffix_can_be_configured(self):
+        from datetime import datetime, timezone
+        from aeryx_json_parser.happ_compat import build_happ_user_agent
+
+        odd = datetime(2026, 12, 27, tzinfo=timezone.utc)
+        even = datetime(2026, 12, 26, tzinfo=timezone.utc)
+        self.assertTrue(build_happ_user_agent({}, now=odd).endswith("3547"))
+        self.assertTrue(build_happ_user_agent({}, now=even).endswith("3647"))
+        self.assertEqual(
+            build_happ_user_agent({"app_version": "4.14.0", "user_agent_suffix": "custom"}),
+            "Happ/4.14.0/Android/custom",
+        )
+
     def test_happ_profile_is_sent_on_the_first_source_request(self):
         url = "https://panel.example/subscription"
         with patch.dict(os.environ, {"HAPP_HWID": ""}):
@@ -115,11 +188,16 @@ class FetchTests(unittest.TestCase):
         self.assertEqual(result.status, "ok")
         self.assertEqual(result.client_profile, "happ-android")
         sent = get.call_args.kwargs["headers"]
-        self.assertEqual(sent["User-Agent"], "Happ/4.11.2/Android/17839452147361875676")
-        self.assertEqual(sent["X-Device-OS"], "Android")
-        self.assertEqual(sent["X-Device-Model"], "Samsung SM-S948B")
-        self.assertEqual(sent["X-Ver-OS"], "16")
+        self.assertRegex(
+            sent["User-Agent"],
+            r"^Happ/4\.13\.0/Android/17957588301671773[56]47$",
+        )
+        self.assertEqual(sent["Connection"], "close")
+        self.assertEqual(sent["Accept-Encoding"], "gzip")
         self.assertEqual(sent["X-Device-Locale"], "ru")
+        self.assertNotIn("X-Device-OS", sent)
+        self.assertNotIn("X-Device-Model", sent)
+        self.assertNotIn("X-Ver-OS", sent)
         self.assertNotIn("X-HWID", sent)
 
     def test_explicit_source_headers_override_shared_happ_profile(self):
@@ -137,7 +215,7 @@ class FetchTests(unittest.TestCase):
         sent = get.call_args.kwargs["headers"]
         self.assertEqual(sent["user-agent"], "CustomClient/9.0")
         self.assertEqual(sent["Accept"], "application/yaml")
-        self.assertEqual(sent["X-Device-Model"], "Custom Device")
+        self.assertNotIn("X-Device-Model", sent)
         self.assertEqual(result.client_profile, "happ-android")
 
     def test_happ_profile_uses_only_explicit_hwid_secret(self):
@@ -150,6 +228,8 @@ class FetchTests(unittest.TestCase):
         self.assertEqual(result.status, "ok")
         sent = get.call_args.kwargs["headers"]
         self.assertEqual(sent["X-HWID"], "authorized-hwid-from-secret")
+        self.assertEqual(sent["X-Device-OS"], "Android")
+        self.assertEqual(sent["X-Ver-OS"], "16")
 
     def test_happ_profile_resolves_source_url_from_github_secret(self):
         url = "https://panel.example/subscription?token=hidden-value"

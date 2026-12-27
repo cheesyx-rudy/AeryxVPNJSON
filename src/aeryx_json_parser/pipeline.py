@@ -9,6 +9,7 @@ from urllib.parse import urlsplit
 from typing import Any
 import yaml
 from .models import ProxyNode, FetchResult, parse_endpoint, SUPPORTED_SCHEMES
+from .happ_compat import summarize_happ_metadata
 from .fetch import Fetcher, redact_url
 from .extract import extract_uri_strings, decode_layers
 from .adapters import (
@@ -543,6 +544,9 @@ def run_pipeline(config_path: Path=DEFAULT_CONFIG,sources_path: Path=DEFAULT_SOU
                     record["compatibility_note"] = fr.compatibility_note[:240]
                 if getattr(fr, "http_diagnostic", ""):
                     record["http_diagnostic"] = fr.http_diagnostic[:500]
+                happ_metadata = summarize_happ_metadata(getattr(fr, "response_metadata", {}))
+                if happ_metadata:
+                    record["happ_metadata"] = happ_metadata
                 if fr.error or fr.status != "ok":
                     record["error"] = str(fr.error or fr.status)[:300]
                     fetch_errors += 1
@@ -685,7 +689,7 @@ def run_pipeline(config_path: Path=DEFAULT_CONFIG,sources_path: Path=DEFAULT_SOU
                     source_error_code = f"PARSE_ERROR_{parse_error.upper()}"
                     if safe_category:
                         source_error_code += f"_{safe_category}"
-                elif not source_nodes and not providers:
+                elif not source_nodes and not providers and not source_profile_documents:
                     if links:
                         source_error_code = "INVALID_CONFIGS"
                     elif not fr.content.strip():
