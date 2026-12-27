@@ -343,8 +343,9 @@ def _build_country_outputs_in_place(
             "profile_template_revision": "1.5.2",
             "note": (
                 "Metadata sidecar only. Import AeryxVPN.json; it is a JSON array of complete Xray profiles, one profile per country, plus optional global Auto. "
-                + ("Every candidate outbound was prevalidated with official Xray-core before grouping. " if xray_binary is not None else "Nodes passed source-pipeline checks and Xray JSON conversion; core prevalidation was not requested. ")
-                + "The shared profile shell follows config/xray-profile-template.json. IP-check domains are blocked; push-service domains are routed directly; Roblox and Telegram use the least-ping balancer; Russian suffixes and the expanded Russian service whitelist are routed directly; all remaining TCP/UDP traffic uses the least-ping balancer. Routing is self-contained and does not require external GeoSite/GeoIP files."
+                "All extracted supported configurations are converted into Xray outbounds without tunnel, TCP, or DNS checks. "
+                "The full output profiles are checked with the official Xray-core binary in the publishing workflow before files are published. "
+                "The shared profile shell follows config/xray-profile-template.json. Routing is self-contained and does not require external GeoSite/GeoIP files."
             ),
         },
     }
@@ -353,8 +354,8 @@ def _build_country_outputs_in_place(
         "status": "built",
         "generated_at": updated_at,
         "input_records": len(raw),
-        "tunnel_validated_input_records": tunnel_validated_input_records,
-        "core_bypassed_input_records": core_bypassed_input_records,
+        "network_validation_enabled": False,
+        "core_tunnel_validation_enabled": False,
         "published_config_count": total_nodes,
         "country_count": len(country_summaries),
         "country_profile_count": len(country_profile_rows),
@@ -362,15 +363,15 @@ def _build_country_outputs_in_place(
         "countries": country_summaries,
         "country_profiles": country_profile_rows,
         "core_bypassed_nodes_first": True,
-        "rejected_counts": dict(rejected_reasons.most_common()),
         "conversion_failures": conversion_failures,
-        "xray_validation_enabled": xray_binary is not None,
-        "xray_validation_applies_to_core_bypassed_nodes": xray_binary is not None,
-        "xray_validation_failures": xray_validation_failures,
+        "xray_validation_required_after_build": True,
         "files_written": [subscription_name, metadata_name, "build-report.json"],
         "subscription_sha256": profile_hash,
         "balancing": balancing,
-        "note": "No raw proxy URIs, credentials, or rejected URI list are written to this report.",
+        "note": (
+            "All input records were converted; no deduplication or network reachability checks were performed. "
+            "The publishing workflow validates the complete profile array with official Xray-core."
+        ),
     }
     _write_json(outdir / "build-report.json", report)
     return report
