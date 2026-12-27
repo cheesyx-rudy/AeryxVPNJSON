@@ -46,25 +46,27 @@ class ExtractTests(unittest.TestCase):
 
     def test_clash_vless_websocket_and_shadowsocks(self):
         y='''proxies:\n  - name: Test VLESS\n    type: vless\n    server: node.example\n    port: 443\n    uuid: 11111111-1111-4111-8111-111111111111\n    tls: true\n    servername: example.org\n    network: ws\n    ws-opts:\n      path: /proxy\n      headers:\n        Host: cdn.example.org\n  - name: Test SS\n    type: ss\n    server: ss.example\n    port: 8388\n    cipher: aes-256-gcm\n    password: hello\n'''
-        links,providers=extract_structured_nodes(y)
+        links,providers,xray=extract_structured_nodes(y)
         self.assertEqual(len(links),2)
         self.assertEqual(providers,[])
+        self.assertEqual(xray, [])
         self.assertTrue(any(x.startswith("vless://") and "cdn.example.org" in x for x in links))
         self.assertTrue(any(x.startswith("ss://") for x in links))
 
     def test_xray_json_vless_outbound_with_reality(self):
         import json
         obj={"outbounds":[{"protocol":"vless","tag":"xray-node","settings":{"vnext":[{"address":"node.example","port":443,"users":[{"id":UUID,"encryption":"none","flow":"xtls-rprx-vision"}]}]},"streamSettings":{"network":"tcp","security":"reality","realitySettings":{"serverName":"www.example.org","fingerprint":"chrome","publicKey":"abc","shortId":"12ab"}}},{"protocol":"freedom","tag":"direct"}]}
-        links,_=extract_structured_nodes(json.dumps(obj))
-        self.assertEqual(len(links),1)
-        self.assertTrue(links[0].startswith(f'vless://{UUID}@node.example:443'))
-        self.assertIn('security=reality',links[0])
-        self.assertIn('pbk=abc',links[0])
+        links,_,xray=extract_structured_nodes(json.dumps(obj))
+        self.assertEqual(links, [])
+        self.assertEqual(len(xray), 1)
+        self.assertEqual(xray[0]["protocol"], "vless")
+        self.assertEqual(xray[0]["settings"]["vnext"][0]["users"][0]["flow"], "xtls-rprx-vision")
+        self.assertEqual(xray[0]["streamSettings"]["realitySettings"]["publicKey"], "abc")
 
     def test_sip008_json_export(self):
         import json
         obj=[{"server":"ss.example","server_port":8388,"method":"aes-256-gcm","password":"secret","remarks":"sip008-node"}]
-        links,_=extract_structured_nodes(json.dumps(obj))
+        links,_,_=extract_structured_nodes(json.dumps(obj))
         self.assertEqual(len(links),1)
         self.assertTrue(links[0].startswith('ss://'))
         self.assertIn('sip008-node',links[0])
@@ -91,10 +93,11 @@ class ExtractTests(unittest.TestCase):
             }, {"protocol": "freedom", "tag": "direct"}],
         }
         wrapped = base64.b64encode(json.dumps(obj).encode()).decode()
-        links, providers = _parse_document(wrapped)
-        self.assertEqual(len(links), 1)
-        self.assertTrue(links[0].startswith(f"vless://{UUID}@node.example:443"))
-        self.assertIn("security=reality", links[0])
+        links, providers, xray = _parse_document(wrapped)
+        self.assertEqual(links, [])
+        self.assertEqual(len(xray), 1)
+        self.assertEqual(xray[0]["settings"]["vnext"][0]["address"], "node.example")
+        self.assertEqual(xray[0]["streamSettings"]["realitySettings"]["publicKey"], "pubkey")
         self.assertEqual(providers, [])
 
     def test_uri_identity_ignores_fragment_but_preserves_query_order(self):
