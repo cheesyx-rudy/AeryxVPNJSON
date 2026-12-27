@@ -14,7 +14,7 @@ The JSON subscription is a Happ-compatible array of Xray profiles. It contains o
 
 ## JSON subscription features
 
-- Separate profiles grouped by country.
+- Separate country profiles named with the matching country flag.
 - A global Auto profile that selects nodes using Xray.
 - Client-side Xray balancing using `burstObservatory` and `leastPing`.
 - Metadata with generation time and current output statistics.

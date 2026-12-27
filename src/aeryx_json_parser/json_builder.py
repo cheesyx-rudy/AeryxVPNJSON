@@ -232,7 +232,8 @@ def _country_sort(code: str) -> tuple[bool, str]:
 
 def _country_profile_name(country: Country) -> str:
     # The provided working Happ profiles use Russian labels; unknown names keep their source label.
-    return RUSSIAN_COUNTRY_NAMES.get(country.name, country.name)
+    label = RUSSIAN_COUNTRY_NAMES.get(country.name, country.name)
+    return f"{flag_for_code(country.code)} {label}"
 
 
 _BS_NAME_PATTERN = re.compile(
@@ -316,9 +317,9 @@ def _profile_location_name(
     if len(codes) == 1:
         code = next(iter(codes))
         country = countries.get(code)
-        base_name = _country_profile_name(country) if country else "Неизвестная локация"
+        base_name = _country_profile_name(country) if country else "🌐 Неизвестная локация"
     elif len(codes) > 1:
-        base_name = "Разные локации"
+        base_name = "🌐 Разные локации"
     else:
         country = None
         for key in ("remarks", "name", "title", "profileName", "profile_name"):
@@ -328,7 +329,7 @@ def _profile_location_name(
             country = country_from_label(label, method="parser_label")
             if country:
                 break
-        base_name = _country_profile_name(country) if country else "Неизвестная локация"
+        base_name = _country_profile_name(country) if country else "🌐 Неизвестная локация"
 
     if _profile_has_bs_label(profile, matched_records):
         return f"{base_name} • БС"
