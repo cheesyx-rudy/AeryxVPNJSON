@@ -155,6 +155,30 @@ def validate_structure(subscription_path: Path, metadata_path: Path, report_path
         concrete = [item for item in outbounds if item.get("protocol") not in SPECIAL_PROTOCOLS]
         if not concrete or any(item.get("protocol") not in SUPPORTED_PROXY_PROTOCOLS for item in concrete):
             raise ValueError(f"{name}: unsupported or empty proxy outbound found")
+        for item in concrete:
+            protocol = str(item.get("protocol") or "")
+            settings = item.get("settings")
+            if not isinstance(settings, dict):
+                raise ValueError(f"{name}: {protocol} outbound has no settings object")
+            if protocol in {"vless", "vmess"}:
+                if any(key in settings for key in ("vnext", "servers")):
+                    raise ValueError(f"{name}: {protocol} outbound still uses the removed nested settings schema")
+                required = ("address", "port", "id")
+            elif protocol in {"trojan", "shadowsocks", "socks", "http"}:
+                if "servers" in settings:
+                    raise ValueError(f"{name}: {protocol} outbound still uses the removed servers array")
+                required = ("address", "port")
+            else:
+                required = ("address", "port")
+            missing = [key for key in required if settings.get(key) in (None, "")]
+            if missing:
+                raise ValueError(f"{name}: {protocol} flat settings missing {', '.join(missing)}")
+            stream = item.get("streamSettings") or {}
+            if str(stream.get("network") or "").lower() == "ws":
+                ws = stream.get("wsSettings") or {}
+                headers = ws.get("headers") or {}
+                if any(str(key).lower() == "host" for key in headers):
+                    raise ValueError(f"{name}: WebSocket host must use wsSettings.host in current Xray")
         if "direct" not in by_tag or by_tag["direct"].get("protocol") != "freedom":
             raise ValueError(f"{name}: direct freedom outbound is missing")
         if "block" not in by_tag or by_tag["block"].get("protocol") != "blackhole":
