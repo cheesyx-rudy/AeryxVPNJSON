@@ -255,7 +255,13 @@ def _build_country_outputs_in_place(
                         "previous subscription remains untouched."
                     )
 
-                output_uri = _xray_outbound_to_uri(outbound)
+                # URI-origin records already carry the exact input URI. Only raw
+                # Xray JSON needs a derived URI for country-label resolution.
+                output_uri = (
+                    _xray_outbound_to_uri(outbound)
+                    if isinstance(source_outbound, dict)
+                    else uri
+                )
                 if not output_uri:
                     conversion_failures += 1
                     raise ValueError(
