@@ -484,19 +484,39 @@ def extract_structured_nodes(text: str) -> tuple[list[str], list[dict[str, Any]]
                 for name,spec in providers.items():
                     if isinstance(spec,dict) and str(spec.get("type","http")).lower()=="http" and spec.get("url"):
                         discovered.append({"url":str(spec["url"]),"name":f"provider:{name}","headers":spec.get("header") or spec.get("headers") or {}})
-            outs=value.get("outbounds")
+            outs = value.get("outbounds")
             if isinstance(outs, list):
                 for out in outs:
+                    if not isinstance(out, dict):
+                        continue
                     singbox_uri = _singbox_outbound_to_uri(out)
                     if singbox_uri:
                         links.append(singbox_uri)
-                    elif isinstance(out, dict):
+                    else:
                         links.extend(_xray_outbound_to_uris(out))
+
+            # A source may be a bare Xray or sing-box outbound object, or an
+            # array containing such objects rather than a full profile wrapper.
+            if isinstance(value.get("protocol"), str) and isinstance(value.get("settings"), dict):
+                links.extend(_xray_outbound_to_uris(value))
+            elif (
+                isinstance(value.get("type"), str)
+                and (value.get("server") or value.get("address"))
+                and (value.get("server_port") or value.get("port"))
+            ):
+                singbox_uri = _singbox_outbound_to_uri(value)
+                if singbox_uri:
+                    links.append(singbox_uri)
+
             # SIP008/ShadowsocksD exports commonly store an array of server records.
-            sip_uri=None if ("type" in value or "protocol" in value or "outbounds" in value) else _sip008_to_uri(value)
-            if sip_uri: links.append(sip_uri)
-            for v in value.values():
-                if isinstance(v,(dict,list)): walk(v)
+            sip_uri = None if ("type" in value or "protocol" in value or "outbounds" in value) else _sip008_to_uri(value)
+            if sip_uri:
+                links.append(sip_uri)
+            for key, nested in value.items():
+                if key in {"outbounds", "proxies"}:
+                    continue
+                if isinstance(nested, (dict, list)):
+                    walk(nested)
         elif isinstance(value,list):
             for v in value: walk(v)
     if obj is not None: walk(obj)
