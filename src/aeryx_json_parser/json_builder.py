@@ -22,6 +22,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import yaml
 
+from .adapters import _xray_outbound_to_uri, expand_xray_outbound_to_flat
 from .geolocation import Country, CountryResolver, country_from_label, flag_for_code
 from .xray_builder import build_xray_json_profile, uri_to_xray_outbound
 
@@ -227,24 +228,16 @@ def _build_country_outputs_in_place(
             if not isinstance(obj, dict):
                 raise ValueError(f"Input record {index} is not an object; refusing to publish a partial subscription")
             uri = str(obj.get("uri") or "").strip()
-            if not uri:
-                raise ValueError(f"Input record {index} has no share URI; refusing to publish a partial subscription")
-
-            country = _get_country(obj, resolver)
-            if country is None:
-                # Country is presentation metadata, not a reason to discard a node.
-                country = Country("EU", "Europe", "fallback_unknown")
-            code = country.code.upper()
-            resolved[code] = country
+            source_outbound = obj.get("xray_outbound")
 
             try:
-                source_outbound = obj.get("xray_outbound")
-                outbound = (
-                    copy.deepcopy(source_outbound)
-                    if isinstance(source_outbound, dict)
-                    else uri_to_xray_outbound(uri)
-                )
-                if not isinstance(outbound, dict) or not outbound.get("protocol"):
+                if isinstance(source_outbound, dict):
+                    outbound_items = expand_xray_outbound_to_flat(source_outbound)
+                else:
+                    if not uri:
+                        raise ValueError("input record has no share URI or raw Xray outbound")
+                    outbound_items = [uri_to_xray_outbound(uri)]
+                if not outbound_items:
                     raise ValueError("xray_adapter_returned_no_outbound")
             except Exception as exc:
                 conversion_failures += 1
@@ -254,13 +247,38 @@ def _build_country_outputs_in_place(
                     "no nodes were silently removed and the previous subscription remains untouched."
                 ) from exc
 
-            grouped[code].append({
-                "uri": uri,
-                "xray": outbound,
-                "country": code,
-                "core_bypassed": True,
-                "preserve_source_fields": isinstance(source_outbound, dict),
-            })
+            for outbound_index, outbound in enumerate(outbound_items, start=1):
+                if not isinstance(outbound, dict) or not outbound.get("protocol"):
+                    conversion_failures += 1
+                    raise ValueError(
+                        f"Input record {index}, endpoint {outbound_index} did not produce a valid Xray outbound; "
+                        "previous subscription remains untouched."
+                    )
+
+                output_uri = _xray_outbound_to_uri(outbound)
+                if not output_uri:
+                    conversion_failures += 1
+                    raise ValueError(
+                        f"Input record {index}, endpoint {outbound_index} cannot be represented for indexing; "
+                        "previous subscription remains untouched."
+                    )
+
+                country_record = dict(obj)
+                country_record["uri"] = output_uri
+                country = _get_country(country_record, resolver)
+                if country is None:
+                    # Country is presentation metadata, not a reason to discard a node.
+                    country = Country("EU", "Europe", "fallback_unknown")
+                code = country.code.upper()
+                resolved[code] = country
+
+                grouped[code].append({
+                    "uri": output_uri,
+                    "xray": copy.deepcopy(outbound),
+                    "country": code,
+                    "core_bypassed": True,
+                    "preserve_source_fields": isinstance(source_outbound, dict),
+                })
     finally:
         resolver.close()
 
