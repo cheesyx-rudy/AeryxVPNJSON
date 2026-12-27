@@ -173,6 +173,24 @@ def test_raw_xray_outbound_expands_all_endpoints_and_users_for_mihomo() -> None:
 
 
 
+def test_xray_raw_transport_is_treated_as_tcp_for_mihomo() -> None:
+    from aeryx_json_parser.mihomo_builder import build_document
+
+    uri = (
+        "vless://11111111-1111-4111-8111-111111111111@raw.example.org:443?"
+        "security=tls&sni=front.example.org&type=raw#Legacy-raw"
+    )
+    document, report = build_document([{"uri": uri, "name": "Legacy raw transport"}], _settings())
+
+    proxy = document["proxies"][0]
+    assert proxy["type"] == "vless"
+    assert proxy["server"] == "raw.example.org"
+    assert proxy["port"] == 443
+    # Mihomo's default transport is TCP; do not emit a nonstandard "raw" value.
+    assert "network" not in proxy
+    assert report["published_config_count"] == 1
+
+
 def test_ssr_uri_maps_to_native_mihomo_ssr_fields() -> None:
     import base64
 
