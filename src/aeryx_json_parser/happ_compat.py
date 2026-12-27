@@ -2,10 +2,14 @@ from __future__ import annotations
 
 import base64
 import binascii
+import getpass
+import hashlib
 import json
 import os
+import platform
 import re
 import subprocess
+import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -81,25 +85,71 @@ def is_valid_android_hwid(value: str | None) -> bool:
     return bool(_ANDROID_HWID.fullmatch(str(value or "").strip().lower()))
 
 
+_HAPP_HWID = re.compile(r"^[A-Za-z0-9=-]{10,64}$")
+
+
+def is_valid_happ_hwid(value: str | None) -> bool:
+    """Accept the HWID formats supported by the supplied cross-platform parser."""
+    return bool(_HAPP_HWID.fullmatch(str(value or "").strip()))
+
+
+def build_default_happ_hwid() -> str:
+    """Build the same UUID-shaped default identity as the supplied parser.
+
+    GitHub-hosted runners are ephemeral, so use the repository name as the stable
+    worker identity in Actions. On a local machine, retain the original
+    hostname/username-derived behavior.
+    """
+    try:
+        repository = os.environ.get("GITHUB_REPOSITORY", "").strip()
+        seed_identity = repository or f"{platform.node()}-{getpass.getuser()}"
+        digest = hashlib.sha256(
+            f"{seed_identity}-vpn-parser".encode("utf-8")
+        ).hexdigest().upper()
+        return (
+            f"{digest[0:8]}-{digest[8:12]}-4{digest[13:16]}-"
+            f"8{digest[17:20]}-{digest[20:32]}"
+        )
+    except Exception:
+        return str(uuid.uuid4()).upper()
+
+
 def build_happ_user_agent(
     profile: dict[str, Any] | None = None,
     *,
     now: datetime | None = None,
 ) -> str:
-    """Fallback Happ Android User-Agent; production uses the pinned upstream builder."""
+    """Build the Happ User-Agent formats used by the supplied parser."""
+    del now  # Kept for backward compatibility with earlier callers.
     profile = profile or {}
     override = str(profile.get("user_agent") or "").strip()
     if override:
         return override
 
-    version = str(profile.get("app_version") or "4.13.0").strip()
-    platform = str(profile.get("platform") or profile.get("device_os") or "Android").strip()
-    suffix = str(profile.get("user_agent_suffix") or "").strip()
-    if not suffix:
-        day = (now or datetime.now(timezone.utc)).astimezone(timezone.utc).day
-        parity = "6" if day % 2 == 0 else "5"
-        suffix = f"17957588301671773{parity}47"
-    return f"Happ/{version}/{platform}/{suffix}"
+    platform_name = str(
+        profile.get("platform") or profile.get("device_os") or "iOS"
+    ).strip().lower()
+    version = str(profile.get("app_version") or "4.4.1").strip()
+    os_version = str(profile.get("os_version") or "18.3").strip()
+    model = str(profile.get("device_model") or "iPhone 16 Pro Max").strip()
+    cfnetwork = str(profile.get("cfnetwork_version") or "3860.300.31").strip()
+    darwin = str(profile.get("darwin_version") or "24.3.0").strip()
+
+    if platform_name in {"ios", "tvos"}:
+        return f"Happ/{version}/ios CFNetwork/{cfnetwork} Darwin/{darwin}"
+    if platform_name == "macos":
+        mac_version = str(profile.get("app_version") or "4.7.2").strip()
+        return f"Happ/{mac_version}/macos CFNetwork/{cfnetwork} Darwin/{darwin}"
+    if platform_name in {"android", "androidtv"}:
+        return (
+            f"Happ/{version}/android Dalvik/2.1.0 "
+            f"(Linux; U; Android {os_version}; {model})"
+        )
+    if platform_name == "windows":
+        return f"Happ/{profile.get('app_version') or '4.7.2'}/windows"
+    if platform_name == "linux":
+        return f"Happ/{profile.get('app_version') or '4.7.2'}/linux"
+    return f"Happ/{version}"
 
 
 def build_happ_request_headers(
