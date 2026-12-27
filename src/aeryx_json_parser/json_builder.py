@@ -155,13 +155,11 @@ def _build_profiles(
         profile = build_xray_json_profile(name, records, burst_observatory, socks_port)
         country_profiles.append(profile)
 
-        bypassed_count = sum(1 for record in records if record.get("core_bypassed"))
-        validated_count = len(records) - bypassed_count
-        policy = (
-            "mixed" if bypassed_count and validated_count
-            else "bypassed" if bypassed_count
-            else "validated"
-        )
+        # Legacy metadata fields remain for panel compatibility. Their values
+        # describe the disabled Core state, not a validation decision per source.
+        bypassed_count = len(records)
+        validated_count = 0
+        policy = "disabled"
         country_profile_rows.append({
             "code": code,
             "name": country.name,
@@ -172,13 +170,13 @@ def _build_profiles(
             "core_validation_required": validated_count > 0,
             "core_bypassed_node_count": bypassed_count,
             "core_validated_node_count": validated_count,
-            "core_bypassed_nodes_first": True,
+            "core_bypassed_nodes_first": False,
             "balancer_tag": "balancer",
             "balancing": "burstObservatory+leastPing",
         })
 
     if not country_profile_rows:
-        raise ValueError("Safety stop: no country contains an Xray-compatible validated node")
+        raise ValueError("No country contains an Xray-compatible node")
 
     # Preserve the original profile layout: global Auto first, then one profile
     # per country. The same Core-bypassed-first node order is used in Auto.
@@ -369,7 +367,7 @@ def _build_country_outputs_in_place(
             "profile_sha256": profile_hash,
             "countries": country_summaries,
             "country_profiles": country_profile_rows,
-            "core_bypassed_nodes_first": True,
+            "core_bypassed_nodes_first": False,
             "profile_template_revision": "1.5.2",
             "note": (
                 "Metadata sidecar only. Import AeryxVPN.json; it is a JSON array of complete Xray profiles, one profile per country, plus optional global Auto. "
@@ -392,7 +390,7 @@ def _build_country_outputs_in_place(
         "profile_count": len(profiles),
         "countries": country_summaries,
         "country_profiles": country_profile_rows,
-        "core_bypassed_nodes_first": True,
+        "core_bypassed_nodes_first": False,
         "conversion_failures": conversion_failures,
         "xray_validation_required_after_build": True,
         "files_written": [subscription_name, metadata_name, "build-report.json"],
