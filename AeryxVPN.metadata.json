@@ -3,14 +3,14 @@
   "metadata": {
     "title": "AeryxVPN",
     "project": "AeryxVPN",
-    "description": "Happ-совместимая JSON-подписка. Совместимые конфигурации сгруппированы по географии; при наличии хотя бы одного узла создаётся единый профиль «Автовыбор». Проверки доступности туннелей не выполняются.",
+    "description": "Happ-совместимая JSON-подписка. Создаётся один общий профиль «Автовыбор», исходные профили сохраняются с названиями локаций. Проверки доступности туннелей не выполняются.",
     "format": "happ-xray-json-array",
     "subscription_file": "AeryxVPN.json",
     "subscription_url": "https://raw.githubusercontent.com/cheesyx-rudy/AeryxVPNJSON/main/AeryxVPN.json",
     "support_url": "https://t.me/cheesyx",
     "website_url": "https://t.me/AeryxVPN",
-    "generated_at": "2026-12-27T13:37:58Z",
-    "updated_at_local": "27.12.2026 14:37",
+    "generated_at": "2026-12-27T13:51:45Z",
+    "updated_at_local": "27.12.2026 14:51",
     "timezone": "Europe/Berlin",
     "update_interval_hours": 6,
     "country_count": 11,
@@ -21,11 +21,22 @@
     "aeryx_core_validated_input_count": 0,
     "aeryx_core_bypassed_input_count": 28,
     "core_validation_policy": "disabled",
-    "profile_count": 40,
+    "profile_count": 29,
     "auto_profile_included": true,
     "auto_profile_name": "🇪🇺 Автовыбор",
     "preserved_source_profile_count": 28,
     "preserved_source_profile_indices": [
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
       13,
       14,
       15,
@@ -42,18 +53,7 @@
       26,
       27,
       28,
-      29,
-      30,
-      31,
-      32,
-      33,
-      34,
-      35,
-      36,
-      37,
-      38,
-      39,
-      40
+      29
     ],
     "preserved_source_outbound_count": 107,
     "preserved_source_proxy_outbound_count": 28,
@@ -69,7 +69,7 @@
       "timeout": "2s",
       "method": "client-side; each profile measures its own nodes"
     },
-    "profile_sha256": "bd111fe255e49752e56cae05d05d7210cf00afbbbabeee0232b2e11b617f6dee",
+    "profile_sha256": "23a434b269ef31476b3b4d534446857ad4b4172c01ddc58f22e1b17bbfd012ac",
     "countries": [
       {
         "code": "PL",
@@ -362,6 +362,6 @@
     ],
     "core_bypassed_nodes_first": false,
     "profile_template_revision": "1.5.2",
-    "note": "Metadata sidecar only. Import AeryxVPN.json; it is a JSON array of complete Xray profiles, one profile per country and, when compatible nodes exist, one global Auto profile. Every Xray-compatible configuration is converted without tunnel, TCP, or DNS checks. Protocols unavailable in Xray are counted separately here and remain in the Mihomo YAML output when supported by Mihomo. No Xray-core, TCP, DNS, or tunnel-availability checks are performed before publication. Generated country profiles use config/xray-profile-template.json. Complete source Xray profiles are appended without rewriting their fields, inbounds, DNS or routing; shareable outbounds are also included in generated country and global Auto profiles. JSON serialization normalizes whitespace, but the parsed profile objects are retained. preserved_source_outbound_count includes every raw outbound in those profiles; preserved_source_proxy_outbound_count excludes Xray control/local outbounds. total_proxy_config_count combines those preserved proxy outbounds with standalone generated proxy occurrences; validated_config_count retains its legacy generated-input meaning. Routing is self-contained for generated profiles and does not require external GeoSite/GeoIP files."
+    "note": "Metadata sidecar only. Import AeryxVPN.json; it is a JSON array with one global Auto profile and individual source profiles renamed by resolved location. Every Xray-compatible configuration is converted without tunnel, TCP, or DNS checks. Protocols unavailable in Xray are counted separately here and remain in the Mihomo YAML output when supported by Mihomo. No Xray-core, TCP, DNS, or tunnel-availability checks are performed before publication. Complete source Xray profiles retain their original Xray fields, inbounds, DNS, routing and outbounds; only the visible remarks are normalized to the resolved location and receive a БС marker when their profile/configuration names indicate whitelist bypass. Their shareable outbounds are also included in the global Auto profile. URI-only configurations without a complete source profile are grouped by location. preserved_source_outbound_count includes every raw outbound in source profiles; preserved_source_proxy_outbound_count excludes Xray control/local outbounds. total_proxy_config_count combines the global Auto proxy occurrences with proxy outbounds in the individual source profiles; validated_config_count retains its legacy generated-input meaning. Routing is self-contained for generated profiles and does not require external GeoSite/GeoIP files."
   }
 }
