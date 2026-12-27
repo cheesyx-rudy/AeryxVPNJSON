@@ -316,6 +316,7 @@ def singbox_outbound_to_mihomo(outbound: dict[str, Any]) -> dict[str, Any]:
         ("congestion_control", "congestion-controller"),
         ("udp_relay_mode", "udp-relay-mode"),
         ("protocol", "protocol"),
+        ("obfs", "obfs"),
         ("protocol_param", "protocol-param"),
         ("obfs_param", "obfs-param"),
         ("ports", "ports"),
