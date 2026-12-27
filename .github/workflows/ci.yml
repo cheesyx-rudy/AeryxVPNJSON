@@ -42,14 +42,13 @@ jobs:
         if: github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
         env:
           GITHUB_TOKEN: ${{ github.token }}
-          AERYX_XRAY_VERSION: v26.6.27
         run: |
           set -euo pipefail
           python tools/install_cores.py --platform linux --arch amd64
           test -s tools/xray
           test -s tools/mihomo
           ./tools/xray version
-      - name: Validate complete Happ profiles with Xray-core v26.6.27 compatibility release
+      - name: Validate generated Happ profiles with the latest Xray-core
         shell: bash
         run: |
           set -euo pipefail
