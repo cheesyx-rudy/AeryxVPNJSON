@@ -987,12 +987,24 @@ def run_pipeline(config_path: Path=DEFAULT_CONFIG,sources_path: Path=DEFAULT_SOU
     metadata_lines = _subscription_metadata(cfg, len(candidate))
     effective_routing_link = routing_link if include_routing and routing_enabled else ""
     _write_subscription(candidate_path, candidate, effective_routing_link, metadata_lines)
+    # A failed or unrecognized individual source must not block an otherwise
+    # usable refresh. Publish the configurations collected from successful feeds,
+    # while making the partial result explicit in the report. Hard safety stops
+    # remain for empty output, invalid conversions, routing failures and incomplete
+    # source processing.
+    partial_update = bool(fetch_errors or source_parse_errors)
+    if partial_update:
+        report["warnings"].append(
+            "Partial source update: "
+            f"{fetch_errors} source(s) could not be fetched and "
+            f"{source_parse_errors} source(s) returned no usable supported configuration; "
+            "their configurations are omitted from this update."
+        )
+
     safe = (
         routing_ready
         and bool(candidate)
         and not invalid
-        and fetch_errors == 0
-        and source_parse_errors == 0
         and not source_processing_incomplete
     )
     if safe:
@@ -1001,6 +1013,9 @@ def run_pipeline(config_path: Path=DEFAULT_CONFIG,sources_path: Path=DEFAULT_SOU
             "status": "published",
             "subscription_file": str(final_path),
             "candidate_file": str(candidate_path),
+            "partial": partial_update,
+            "failed_sources": fetch_errors,
+            "unusable_sources": source_parse_errors,
         }
     else:
         publish = {
@@ -1010,10 +1025,6 @@ def run_pipeline(config_path: Path=DEFAULT_CONFIG,sources_path: Path=DEFAULT_SOU
         }
         if not routing_ready:
             reason = "required Happ routing profile is missing or invalid"
-        elif fetch_errors:
-            reason = f"{fetch_errors} source(s) could not be fetched; no partial subscription was published"
-        elif source_parse_errors:
-            reason = f"{source_parse_errors} source(s) returned data without a usable supported configuration"
         elif source_processing_incomplete:
             reason = "source/time budget ended before all configured or discovered feeds were processed"
         elif invalid:

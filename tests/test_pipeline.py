@@ -196,7 +196,7 @@ class PipelineFormatOnlyTests(unittest.TestCase):
             self.assertEqual(published.read_text(encoding="utf-8"), previous)
             self.assertTrue(any("source/time budget" in item for item in report["warnings"]))
 
-    def test_successful_empty_or_unrecognized_source_prevents_partial_publication(self):
+    def test_successful_empty_or_unrecognized_source_allows_partial_publication(self):
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
             sources = root / "sources.txt"
@@ -232,18 +232,24 @@ class PipelineFormatOnlyTests(unittest.TestCase):
                     refresh_routing=False,
                 )
 
-            self.assertEqual(report["publish"]["status"], "safety_stop_existing_kept")
+            self.assertEqual(report["publish"]["status"], "published")
+            self.assertTrue(report["publish"]["partial"])
             self.assertEqual(report["counts"]["source_parse_errors"], 1)
-            self.assertEqual(published.read_text(encoding="utf-8"), previous)
-            self.assertTrue(any("usable supported configuration" in item for item in report["warnings"]))
+            published_text = published.read_text(encoding="utf-8")
+            self.assertIn(f"vless://{UUID}@good.example:443", published_text)
+            self.assertNotIn("old@old.example", published_text)
+            self.assertTrue(any("Partial source update" in item for item in report["warnings"]))
 
-    def test_fetch_error_prevents_partial_publication(self):
+    def test_multiple_fetch_errors_allow_partial_publication(self):
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
             sources = root / "sources.txt"
             good_url = "https://good.example/sub"
-            bad_url = "https://unavailable.example/sub"
-            sources.write_text(good_url + "\n" + bad_url + "\n", encoding="utf-8")
+            bad_urls = [
+                "https://unavailable-one.example/sub",
+                "https://unavailable-two.example/sub",
+            ]
+            sources.write_text("\n".join([good_url, *bad_urls]) + "\n", encoding="utf-8")
             config = _settings(root)
             output_dir = root / "out"
             output_dir.mkdir()
@@ -256,17 +262,20 @@ class PipelineFormatOnlyTests(unittest.TestCase):
                 f"vless://{UUID}@good.example:443?security=tls#good",
                 "good.example",
             )
-            bad = FetchResult(
-                url=bad_url,
-                final_url=bad_url,
-                status="error",
-                status_code=503,
-                error="HTTP 503",
-                source_name="unavailable.example",
-            )
+            bad_results = {
+                url: FetchResult(
+                    url=url,
+                    final_url=url,
+                    status="error",
+                    status_code=503,
+                    error="HTTP 503",
+                    source_name=url.split("/")[2],
+                )
+                for url in bad_urls
+            }
 
             def fake_fetch(source, deadline=None):
-                return good if source["url"] == good_url else bad
+                return good if source["url"] == good_url else bad_results[source["url"]]
 
             with patch.object(pipeline.Fetcher, "fetch", side_effect=fake_fetch):
                 report = pipeline.run_pipeline(
@@ -276,10 +285,55 @@ class PipelineFormatOnlyTests(unittest.TestCase):
                     refresh_routing=False,
                 )
 
-            self.assertEqual(report["publish"]["status"], "safety_stop_existing_kept")
-            self.assertEqual(report["counts"]["source_errors"], 1)
+            self.assertEqual(report["publish"]["status"], "published")
+            self.assertTrue(report["publish"]["partial"])
+            self.assertEqual(report["counts"]["source_errors"], 2)
+            published_text = published.read_text(encoding="utf-8")
+            self.assertIn(f"vless://{UUID}@good.example:443", published_text)
+            self.assertNotIn("old@old.example", published_text)
+            self.assertTrue(any("Partial source update" in item for item in report["warnings"]))
+
+    def test_all_sources_failed_does_not_publish_an_empty_subscription(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            sources = root / "sources.txt"
+            urls = [
+                "https://unavailable-one.example/sub",
+                "https://unavailable-two.example/sub",
+            ]
+            sources.write_text("\n".join(urls) + "\n", encoding="utf-8")
+            config = _settings(root)
+            output_dir = root / "out"
+            output_dir.mkdir()
+            published = output_dir / "AeryxVPN.txt"
+            previous = "vless://old@old.example:443#previous\n"
+            published.write_text(previous, encoding="utf-8")
+            failures = {
+                url: FetchResult(
+                    url=url,
+                    final_url=url,
+                    status="error",
+                    status_code=503,
+                    error="HTTP 503",
+                    source_name=url.split("/")[2],
+                )
+                for url in urls
+            }
+
+            with patch.object(
+                pipeline.Fetcher, "fetch",
+                side_effect=lambda source, deadline=None: failures[source["url"]],
+            ):
+                report = pipeline.run_pipeline(
+                    config,
+                    sources,
+                    check_mode="none",
+                    refresh_routing=False,
+                )
+
+            self.assertEqual(report["counts"]["source_errors"], 2)
             self.assertEqual(published.read_text(encoding="utf-8"), previous)
-            self.assertTrue(any("source(s) could not be fetched" in item for item in report["warnings"]))
+            self.assertTrue(any("No valid proxy nodes" in item for item in report["warnings"]))
 
     def test_unconvertible_entry_prevents_partial_publication(self):
         with tempfile.TemporaryDirectory() as td:
