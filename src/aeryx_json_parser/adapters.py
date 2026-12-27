@@ -323,6 +323,11 @@ def expand_xray_outbound_to_flat(outbound: dict[str, Any]) -> list[dict[str, Any
                 raise ValueError(f"Xray {protocol} flat settings require address, port and id")
             if "vnext" in flat_settings:
                 raise ValueError(f"Xray {protocol} legacy vnext remains after migration")
+            if protocol == "vmess":
+                alter_id = int(flat_settings.get("alterId") or 0)
+                if alter_id != 0:
+                    raise ValueError("Xray VMess non-zero alterId is not supported by the current flat schema")
+                flat_settings.pop("alterId", None)
             _migrate_xray_stream_settings(flat)
             return [flat]
         if not isinstance(legacy_servers, list) or not legacy_servers:
@@ -343,7 +348,13 @@ def expand_xray_outbound_to_flat(outbound: dict[str, Any]) -> list[dict[str, Any
                 flat = copy.deepcopy(outbound)
                 new_settings = copy.deepcopy(base)
                 new_settings.update({key: copy.deepcopy(value) for key, value in server.items() if key != "users"})
-                new_settings.update(copy.deepcopy(user))
+                user_fields = copy.deepcopy(user)
+                if protocol == "vmess":
+                    alter_id = int(user_fields.get("alterId") or 0)
+                    if alter_id != 0:
+                        raise ValueError("Xray VMess non-zero alterId is not supported by the current flat schema")
+                    user_fields.pop("alterId", None)
+                new_settings.update(user_fields)
                 if not new_settings.get("address") or not new_settings.get("port") or not new_settings.get("id"):
                     raise ValueError(
                         f"Xray {protocol} vnext entry {server_index} user {user_index} "
