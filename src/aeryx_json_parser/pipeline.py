@@ -418,7 +418,7 @@ def run_pipeline(config_path: Path=DEFAULT_CONFIG,sources_path: Path=DEFAULT_SOU
                 record={"source_index":source_index,"source_label":source_label,"domain":source_domain,
                         "name":fr.source_name,"url":fr.url,"final_url":fr.final_url,"status":fr.status,"status_code":fr.status_code,
                         "content_type":fr.content_type,"bytes_downloaded":fr.bytes_downloaded,"elapsed_ms":fr.elapsed_ms,
-                        "validation_policy":"core" if source.get("check_via_core", True) else "skip_core"}
+                        "validation_policy":"format_only"}
                 if getattr(fr, "client_profile", "default") != "default":
                     record["client_profile"] = fr.client_profile
                 if getattr(fr, "compatibility_note", ""):
@@ -550,7 +550,7 @@ def run_pipeline(config_path: Path=DEFAULT_CONFIG,sources_path: Path=DEFAULT_SOU
             "source_index": int(item["source_index"]),
             "source_label": f"#{int(item['source_index']):02d}/{configured_total}",
             "domain": str(item.get("domain") or "unknown-source"),
-            "validation_policy": str(item.get("validation_policy") or "core"),
+            "validation_policy": str(item.get("validation_policy") or "format_only"),
             "status": "not_processed",
             "parse_status": "not_processed",
             "parse_error_code": "NOT_PROCESSED",
@@ -749,8 +749,6 @@ def run_pipeline(config_path: Path=DEFAULT_CONFIG,sources_path: Path=DEFAULT_SOU
     report["routing"] = {"enabled": routing_enabled, "included_in_subscription": include_routing,
                           "ready": routing_ready, "profile_name": str(rcfg.get("profile_path", "routing/HAPP-ROUTING.JSON"))}
 
-    min_count = 1
-    min_ratio = 0.0
     ratio = len(candidate) / max(1, len(nodes))
     final_path = out_dir / str(ocfg.get("subscription_file", "AeryxJSON-ENGINE-RAW"))
     candidate_path = out_dir / str(ocfg.get("candidate_file", "parsed.candidate.txt"))
@@ -761,14 +759,19 @@ def run_pipeline(config_path: Path=DEFAULT_CONFIG,sources_path: Path=DEFAULT_SOU
     safe = routing_ready and bool(candidate)
     if safe:
         _write_subscription(final_path, candidate, effective_routing_link, metadata_lines)
-        publish={"status":"published","subscription_file":str(final_path),"candidate_file":str(candidate_path)}
+        publish = {
+            "status": "published",
+            "subscription_file": str(final_path),
+            "candidate_file": str(candidate_path),
+        }
     else:
-        publish={"status":"safety_stop_existing_kept" if final_path.exists() else "safety_stop_candidate_only","subscription_file":str(final_path),"candidate_file":str(candidate_path)}
-        details=[]
-                if not routing_ready: details.append("required Happ routing profile is missing or invalid")
-        if len(candidate)<min_count: details.append(f"only {len(candidate)} candidates (minimum {min_count})")
-        if ratio<min_ratio: details.append(f"candidate ratio {ratio:.1%} below {min_ratio:.1%}")
-        report["warnings"].append("Safety stop: " + "; ".join(details) + ". Final subscription unchanged.")
+        publish = {
+            "status": "safety_stop_existing_kept" if final_path.exists() else "safety_stop_candidate_only",
+            "subscription_file": str(final_path),
+            "candidate_file": str(candidate_path),
+        }
+        reason = "required Happ routing profile is missing or invalid" if not routing_ready else "no parsed configurations"
+        report["warnings"].append(f"Publication stopped: {reason}. Final subscription unchanged.")
     (out_dir/str(ocfg.get("structured_file","parsed_proxies.json"))).write_text(json.dumps([n.to_dict() for n in candidate],ensure_ascii=False,indent=2),encoding="utf-8")
     (out_dir/str(ocfg.get("rejected_file","rejected_proxies.txt"))).write_text("\n".join(str(x["uri"]) for x in rejected)+("\n" if rejected else ""),encoding="utf-8")
     report["counts"]={"source_entries":source_inventory["source_entries"],
@@ -792,7 +795,12 @@ def run_pipeline(config_path: Path=DEFAULT_CONFIG,sources_path: Path=DEFAULT_SOU
         parsed_configs=len(raw_links),
         preserved_configs=len(nodes),
     )
-    progress.emit("publication", "Решение по публикации", {"status":publish.get("status"),"candidate_count":len(candidate),"previous_count":previous_count,"confidence":confidence_counts})
+    progress.emit("publication", "Решение по публикации", {
+        "status": publish.get("status"),
+        "candidate_count": len(candidate),
+        "previous_count": previous_count,
+        "network_validation": "disabled",
+    })
     report["progress_file"]="output/progress.jsonl (runner artifact; not committed to the public subscription repository)"
     _write_report(out_dir,report,invalid,rejected)
     return report
