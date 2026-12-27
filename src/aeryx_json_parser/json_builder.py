@@ -206,7 +206,6 @@ def _build_country_outputs_in_place(
     if not bool(xcfg.get("enabled", True)):
         raise ValueError("Xray JSON array output must be enabled")
     burst_cfg = xcfg.get("burst_observatory", {}) or {}
-    socks_port = int(xcfg.get("inbound_socks_port", 10808))
     raw = json.loads(input_path.read_text(encoding="utf-8-sig"))
     if not isinstance(raw, list):
         raise ValueError("parsed_proxies.json must contain a list")
