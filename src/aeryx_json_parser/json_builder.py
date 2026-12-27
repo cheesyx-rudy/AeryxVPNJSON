@@ -361,6 +361,7 @@ def _build_country_outputs_in_place(
         range(generated_profile_count + 1, generated_profile_count + len(preserved_source_profiles) + 1)
     )
     profiles.extend(preserved_source_profiles)
+    total_nodes = sum(row["node_count"] for row in country_profile_rows)
     preserved_source_outbound_count, preserved_source_proxy_outbound_count = (
         _source_profile_outbound_counts(preserved_source_profiles)
     )
@@ -402,7 +403,6 @@ def _build_country_outputs_in_place(
     updated_at = moment_utc.isoformat(timespec="seconds").replace("+00:00", "Z")
     updated_local = moment.astimezone(tz).strftime("%d.%m.%Y %H:%M")
     raw_url = f"https://raw.githubusercontent.com/{repository}/{branch or 'main'}/{subscription_name}" if repository else subscription_name
-    total_nodes = sum(row["node_count"] for row in country_profile_rows)
     burst_cfg = xcfg.get("burst_observatory", {}) or {}
     auto_profile_included = bool(xcfg.get("include_auto_profile", True)) and bool(country_profile_rows) and generated_profile_count > len(country_profile_rows)
     balancing = {
