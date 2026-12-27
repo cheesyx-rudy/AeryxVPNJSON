@@ -484,7 +484,7 @@ def extract_xray_outbounds(text: str) -> list[dict[str, Any]]:
     supported = {"vless", "vmess", "trojan", "shadowsocks", "socks", "http"}
     outbounds: list[dict[str, Any]] = []
 
-    def add_outbound(value: Any) -> None:
+    def add_outbound(value: Any, source_profile_remarks: str = "") -> None:
         if not isinstance(value, dict):
             raise ValueError("Xray outbound entry is not an object")
         protocol = str(value.get("protocol") or "").lower()
@@ -498,7 +498,10 @@ def extract_xray_outbounds(text: str) -> list[dict[str, Any]]:
         # The final Happ JSON uses the untouched source outbound below.
         if not _xray_outbound_to_uri(value):
             raise ValueError(f"Xray {protocol} outbound cannot be represented as a supported node")
-        outbounds.append(copy.deepcopy(value))
+        preserved = copy.deepcopy(value)
+        if source_profile_remarks:
+            preserved["_aeryx_source_profile_remarks"] = source_profile_remarks
+        outbounds.append(preserved)
 
     def walk(value: Any) -> None:
         if isinstance(value, dict):
@@ -507,8 +510,11 @@ def extract_xray_outbounds(text: str) -> list[dict[str, Any]]:
                 return
             items = value.get("outbounds")
             if isinstance(items, list):
+                source_profile_remarks = str(
+                    value.get("remarks") or value.get("name") or ""
+                ).strip()
                 for item in items:
-                    add_outbound(item)
+                    add_outbound(item, source_profile_remarks)
             for key, nested in value.items():
                 if key == "outbounds":
                     continue
