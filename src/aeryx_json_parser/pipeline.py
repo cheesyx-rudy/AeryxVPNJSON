@@ -11,7 +11,7 @@ import yaml
 from .models import ProxyNode, FetchResult, parse_endpoint, SUPPORTED_SCHEMES
 from .fetch import Fetcher, redact_url
 from .extract import extract_uri_strings, decode_layers
-from .adapters import extract_structured_nodes
+from .adapters import extract_structured_nodes, _xray_outbound_to_uri
 from .progress import ProgressReporter
 from .routing import refresh_happ_routing
 from .geolocation import CountryResolver, set_node_name
@@ -233,18 +233,17 @@ def _parse_link(
     )
 
 
-def _parse_document(content: str) -> tuple[list[str],list[dict[str,Any]]]:
-    """Parse plain/Base64 share links and structured Xray/sing-box JSON layers."""
+def _parse_document(content: str) -> tuple[list[str], list[dict[str, Any]], list[dict[str, Any]]]:
+    """Parse URI, convertible structured formats, and original Xray outbounds separately."""
     links = extract_uri_strings(content)
     providers: list[dict[str, Any]] = []
-    # Some panels Base64-wrap a complete Xray/sing-box JSON object, not a URI list.
-    # Decode each bounded layer and run the structured adapters on it as well.
+    xray_outbounds: list[dict[str, Any]] = []
     for layer in decode_layers(content):
-        structured, discovered = extract_structured_nodes(layer)
+        structured, discovered, raw_xray = extract_structured_nodes(layer)
         links.extend(structured)
         providers.extend(discovered)
-    # Preserve every extracted occurrence, including repeated nodes and providers.
-    return links, providers
+        xray_outbounds.extend(raw_xray)
+    return links, providers, xray_outbounds
 
 
 def _subscription_metadata(config: dict[str, Any], node_count: int, generated_at: datetime | None = None) -> list[str]:
@@ -432,11 +431,12 @@ def run_pipeline(config_path: Path=DEFAULT_CONFIG,sources_path: Path=DEFAULT_SOU
                 parse_error = ""
                 links: list[str] = []
                 providers: list[dict[str, Any]] = []
+                xray_outbounds: list[dict[str, Any]] = []
                 if fr.status == "ok" and fr.content:
                     try:
-                        links, providers = _parse_document(fr.content)
+                        links, providers, xray_outbounds = _parse_document(fr.content)
                     except Exception as exc:
-                        parse_error = type(exc).__name__
+                        parse_error = f"{type(exc).__name__}: {str(exc)[:180]}"
 
                 source_nodes: list[ProxyNode] = []
                 source_invalid = 0
@@ -445,13 +445,29 @@ def run_pipeline(config_path: Path=DEFAULT_CONFIG,sources_path: Path=DEFAULT_SOU
                         node = _parse_link(
                             link,
                             fr.source_name,
-                            check_via_core=bool(source.get("check_via_core", True)),
+                            check_via_core=False,
                         )
                         raw_links.append(node)
                         source_nodes.append(node)
                     except Exception as exc:
                         source_invalid += 1
                         invalid.setdefault(link, {"source": fr.source_name, "error": str(exc)[:180]})
+
+                for outbound in xray_outbounds:
+                    try:
+                        link = _xray_outbound_to_uri(outbound)
+                        if not link:
+                            raise ValueError("Xray outbound cannot be represented for indexing")
+                        node = _parse_link(link, fr.source_name, check_via_core=False)
+                        node.xray_outbound = outbound
+                        raw_links.append(node)
+                        source_nodes.append(node)
+                    except Exception as exc:
+                        source_invalid += 1
+                        invalid.setdefault(
+                            f"xray-outbound-{source_invalid}",
+                            {"source": fr.source_name, "error": str(exc)[:180]},
+                        )
 
                 protocol_counts = dict(sorted(Counter(node.scheme for node in source_nodes).items()))
                 record["links_extracted"] = len(links)
