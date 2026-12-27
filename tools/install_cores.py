@@ -485,14 +485,8 @@ def main() -> None:
             else:
                 detail = f"{type(exc).__name__}: {exc}"
             failures.append(f"{key}: {detail}")
-            if expected.is_file():
-                metadata[key] = {
-                    "binary": expected.name,
-                    "version": "existing_not_updated",
-                    "warning": detail,
-                }
             print(
-                f"[WARN] Could not update {key} from its official release: {detail}",
+                f"[ERROR] Could not download the latest {key} release: {detail}",
                 file=sys.stderr,
             )
 
@@ -516,11 +510,11 @@ def main() -> None:
         raise SystemExit(
             "Required official core binary/binaries missing or empty: "
             + ", ".join(missing)
-            + ". Stopping before parsing; Xray, sing-box, and Mihomo are required. "
+            + ". Stopping before parsing; Xray and Mihomo are required. "
             + details
         )
     if failures:
-        print("[WARN] Some cores were not updated: " + ", ".join(failures), file=sys.stderr)
+        raise SystemExit("Could not install the latest official binaries: " + "; ".join(failures))
 
 
 if __name__ == "__main__":
