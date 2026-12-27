@@ -215,5 +215,56 @@ class MihomoInstallerTests(unittest.TestCase):
             self.assertTrue(binary.stat().st_mode & 0o100)
 
 
+class XrayGeodataInstallerTests(unittest.TestCase):
+    def test_installs_both_official_geodata_assets_atomically(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            staging = root / "release"
+            nested = staging / "assets"
+            nested.mkdir(parents=True)
+            (nested / "geoip.dat").write_bytes(b"official-geoip")
+            (nested / "geosite.dat").write_bytes(b"official-geosite")
+            tools_dir = root / "tools"
+
+            result = install_cores.install_xray_geodata(staging, tools_dir)
+
+            self.assertEqual(
+                result,
+                {"geoip.dat": "geoip.dat", "geosite.dat": "geosite.dat"},
+            )
+            self.assertEqual((tools_dir / "geoip.dat").read_bytes(), b"official-geoip")
+            self.assertEqual((tools_dir / "geosite.dat").read_bytes(), b"official-geosite")
+
+    def test_missing_geodata_asset_does_not_replace_existing_files(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            staging = root / "release"
+            staging.mkdir()
+            (staging / "geoip.dat").write_bytes(b"new-geoip")
+            tools_dir = root / "tools"
+            tools_dir.mkdir()
+            (tools_dir / "geoip.dat").write_bytes(b"old-geoip")
+            (tools_dir / "geosite.dat").write_bytes(b"old-geosite")
+
+            with self.assertRaisesRegex(RuntimeError, "geosite.dat"):
+                install_cores.install_xray_geodata(staging, tools_dir)
+
+            self.assertEqual((tools_dir / "geoip.dat").read_bytes(), b"old-geoip")
+            self.assertEqual((tools_dir / "geosite.dat").read_bytes(), b"old-geosite")
+
+    def test_empty_geodata_asset_is_rejected(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            staging = root / "release"
+            staging.mkdir()
+            (staging / "geoip.dat").write_bytes(b"geoip")
+            (staging / "geosite.dat").write_bytes(b"")
+
+            with self.assertRaisesRegex(RuntimeError, "geosite.dat"):
+                install_cores.install_xray_geodata(staging, root / "tools")
+
+
+
+
 if __name__ == "__main__":
     unittest.main()
