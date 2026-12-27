@@ -343,9 +343,18 @@ def _safe_json_shape(content: str) -> dict[str, Any]:
     }
 
 
-def _parse_document(content: str) -> tuple[list[str], list[dict[str, Any]], list[dict[str, Any]]]:
-    """Parse URI, convertible structured formats, and original Xray outbounds separately."""
-    links = extract_uri_strings(content)
+def _parse_document(
+    content: str,
+    *,
+    include_uri_strings: bool = True,
+) -> tuple[list[str], list[dict[str, Any]], list[dict[str, Any]]]:
+    """Parse share URIs and structured outbounds separately.
+
+    Complete Xray profile documents are authoritative structured input. In that case,
+    URI-looking strings in profile metadata/rules are not assumed to be proxy nodes;
+    only actual proxy outbounds are indexed.
+    """
+    links = extract_uri_strings(content) if include_uri_strings else []
     providers: list[dict[str, Any]] = []
     xray_outbounds: list[dict[str, Any]] = []
     for layer in decode_layers(content):
@@ -555,7 +564,10 @@ def run_pipeline(config_path: Path=DEFAULT_CONFIG,sources_path: Path=DEFAULT_SOU
                         if source_profile_documents:
                             break
                     try:
-                        links, providers, xray_outbounds = _parse_document(fr.content)
+                        links, providers, xray_outbounds = _parse_document(
+                            fr.content,
+                            include_uri_strings=not bool(source_profile_documents),
+                        )
                     except Exception as exc:
                         parse_error = type(exc).__name__
                         parse_diagnostic = {
