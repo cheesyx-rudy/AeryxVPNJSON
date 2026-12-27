@@ -13,7 +13,7 @@ import hashlib
 import json
 import shutil
 import tempfile
-from collections import Counter, defaultdict
+from collections import defaultdict
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -129,7 +129,6 @@ def _build_profiles(
     burst_observatory = xcfg.get("burst_observatory", {}) or {}
     if not isinstance(burst_observatory, dict):
         raise ValueError("json_subscription.xray_json.burst_observatory must be an object")
-    socks_port = int(xcfg.get("inbound_socks_port", 10808))
     country_profiles: list[dict[str, Any]] = []
     country_profile_rows: list[dict[str, Any]] = []
 
