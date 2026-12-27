@@ -574,7 +574,7 @@ def run_pipeline(config_path: Path=DEFAULT_CONFIG,sources_path: Path=DEFAULT_SOU
                     bytes_downloaded=event["bytes_downloaded"],
                 )
         progress.emit("fetch_batch", "Завершён пакет источников", {"sources_done":len(source_results),"parsed_nodes_so_far":len(raw_links),"fetch_errors":fetch_errors})
-        if submitted_count >= max_sources and pending:
+    if submitted_count >= max_sources and pending:
         report["warnings"].append(f"Nested source discovery capped at {max_sources} URLs")
     elif pending:
         report["warnings"].append(
