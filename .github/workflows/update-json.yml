@@ -237,11 +237,8 @@ jobs:
           test -s output/publish/build-report.json
           install -m 0644 output/publish/AeryxVPN.json AeryxVPN.json
           install -m 0644 output/publish/AeryxVPN.metadata.json AeryxVPN.metadata.json
-          if [[ -s output/publish/AeryxVPN.yaml ]]; then
-            install -m 0644 output/publish/AeryxVPN.yaml AeryxVPN.yaml
-          else
-            echo 'No new Mihomo YAML; keeping the previously published AeryxVPN.yaml.'
-          fi
+          test -s output/publish/AeryxVPN.yaml
+          install -m 0644 output/publish/AeryxVPN.yaml AeryxVPN.yaml
 
           git rm -r --ignore-unmatch countries xray country-metadata
           git rm --ignore-unmatch index.json
