@@ -317,9 +317,7 @@ class UnifiedJSONBuilderTests(unittest.TestCase):
             profiles = json.loads((out / "AeryxVPN.json").read_text(encoding="utf-8"))
             self.assertEqual(
                 [profile["remarks"] for profile in profiles],
-                ["🇩🇪 Германия", "🇪🇺 Автовыбор", "🇺🇸 США"]
-                if profiles[0]["remarks"] == "🇩🇪 Германия"
-                else ["🇪🇺 Автовыбор", "🇩🇪 Германия", "🇺🇸 США"],
+                ["🇪🇺 Автовыбор", "🇩🇪 Германия", "🇺🇸 США"],
             )
 
             def proxy_nodes(profile):
@@ -335,7 +333,7 @@ class UnifiedJSONBuilderTests(unittest.TestCase):
             self.assertEqual(len(germany_nodes), 5)
             self.assertEqual(len(auto_nodes), 7)
             self.assertEqual(germany_nodes[-1]["settings"]["vnext"][0]["address"], "de6.example.org")
-            self.assertEqual(auto_nodes[-1]["settings"]["vnext"][0]["address"], "de6.example.org")
+            self.assertEqual(auto_nodes[4]["settings"]["vnext"][0]["address"], "de6.example.org")
             self.assertEqual(
                 [item["tag"] for item in germany_nodes],
                 [f"proxy-{index}" for index in range(1, 6)],
