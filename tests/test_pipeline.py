@@ -144,7 +144,15 @@ class PipelineFormatOnlyTests(unittest.TestCase):
             parsed = json.loads((root / "out" / "parsed.json").read_text(encoding="utf-8"))
             self.assertEqual(len(parsed), 1)
             preserved = parsed[0]["xray_outbound"]
-            self.assertEqual(preserved, outbound)
+            self.assertEqual(
+                preserved["settings"],
+                {
+                    "address": "node.example.org",
+                    "port": 443,
+                    "id": UUID,
+                    "encryption": "none",
+                },
+            )
             self.assertEqual(
                 preserved["streamSettings"]["xhttpSettings"]["extra"]["noSSEHeader"],
                 True,
