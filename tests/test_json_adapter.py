@@ -14,13 +14,11 @@ def _vless_outbound(address: str, users: list[dict[str, str]]) -> dict:
         "protocol": "vless",
         "tag": address,
         "settings": {
-            "vnext": [
-                {
-                    "address": address,
-                    "port": 443,
-                    "users": users,
-                }
-            ]
+            "vnext": [{
+                "address": address,
+                "port": 443,
+                "users": users,
+            }]
         },
         "streamSettings": {
             "network": "ws",
@@ -34,7 +32,7 @@ def _vless_outbound(address: str, users: list[dict[str, str]]) -> dict:
     }
 
 
-def test_xray_outbound_preserves_every_server_and_user_object() -> None:
+def test_xray_outbound_expands_every_server_and_user_to_flat_schema() -> None:
     outbound = {
         "protocol": "vless",
         "tag": "multi",
@@ -62,13 +60,19 @@ def test_xray_outbound_preserves_every_server_and_user_object() -> None:
 
     assert links == []
     assert providers == []
-    assert raw == [outbound]
-    assert len(raw[0]["settings"]["vnext"]) == 2
-    assert len(raw[0]["settings"]["vnext"][0]["users"]) == 2
-    assert raw[0]["extraSourceField"] == {"must": "remain unchanged"}
+    assert len(raw) == 3
+    assert [(item["settings"]["address"], item["settings"]["port"], item["settings"]["id"])
+            for item in raw] == [
+                ("one.example.org", 443, UUID_A),
+                ("one.example.org", 443, UUID_B),
+                ("two.example.org", 8443, UUID_A),
+            ]
+    assert all("vnext" not in item["settings"] for item in raw)
+    assert all(item["extraSourceField"] == {"must": "remain unchanged"} for item in raw)
+    assert all(item["settings"]["encryption"] == "none" for item in raw)
 
 
-def test_bare_xray_outbound_array_is_supported() -> None:
+def test_bare_xray_outbound_array_is_supported_and_flattened() -> None:
     source = [
         _vless_outbound("one.example.org", [{"id": UUID_A, "encryption": "none"}]),
         _vless_outbound("two.example.org", [{"id": UUID_B, "encryption": "none"}]),
@@ -79,11 +83,13 @@ def test_bare_xray_outbound_array_is_supported() -> None:
     assert links == []
     assert providers == []
     assert len(raw) == 2
-    assert raw[0]["settings"]["vnext"][0]["address"] == "one.example.org"
-    assert raw[1]["settings"]["vnext"][0]["address"] == "two.example.org"
+    assert raw[0]["settings"]["address"] == "one.example.org"
+    assert raw[1]["settings"]["address"] == "two.example.org"
+    assert raw[0]["streamSettings"]["wsSettings"]["host"] == "cdn.example.org"
+    assert "headers" not in raw[0]["streamSettings"]["wsSettings"]
 
 
-def test_happ_json_profile_array_keeps_every_original_proxy_outbound() -> None:
+def test_happ_json_profile_array_keeps_every_proxy_and_country_remarks() -> None:
     source = [
         {"remarks": "🇪🇺 Автовыбор", "outbounds": [
             {"protocol": "vless", "tag": "proxy-1", "settings": {
@@ -102,8 +108,9 @@ def test_happ_json_profile_array_keeps_every_original_proxy_outbound() -> None:
     raw = extract_xray_outbounds(json.dumps(source))
 
     assert len(raw) == 2
-    assert raw[0]["settings"]["vnext"][0]["address"] == "one.example.org"
-    assert raw[1]["settings"]["vnext"][0]["address"] == "two.example.org"
+    assert raw[0]["settings"]["address"] == "one.example.org"
+    assert raw[1]["settings"]["address"] == "two.example.org"
+    assert raw[1]["_aeryx_source_profile_remarks"] == "🇩🇪 Германия"
 
 
 def test_xray_reality_and_xhttp_settings_remain_unchanged() -> None:
@@ -136,9 +143,15 @@ def test_xray_reality_and_xhttp_settings_remain_unchanged() -> None:
 
     raw = extract_xray_outbounds(json.dumps({"outbounds": [original]}))
 
-    assert raw == [original]
-    assert raw[0]["streamSettings"]["realitySettings"]["spiderX"] == "/edge"
-    assert raw[0]["streamSettings"]["xhttpSettings"]["extra"]["noSSEHeader"] is True
+    assert len(raw) == 1
+    assert raw[0]["settings"] == {
+        "address": "node.example.org",
+        "port": 443,
+        "id": UUID_A,
+        "encryption": "none",
+        "flow": "xtls-rprx-vision",
+    }
+    assert raw[0]["streamSettings"] == original["streamSettings"]
 
 
 def test_happ_profile_remarks_are_carried_as_separate_grouping_metadata() -> None:
@@ -156,7 +169,9 @@ def test_happ_profile_remarks_are_carried_as_separate_grouping_metadata() -> Non
     assert len(raw) == 1
     assert raw[0]["_aeryx_source_profile_remarks"] == remarks
     raw[0].pop("_aeryx_source_profile_remarks")
-    assert raw[0] == original
+    assert raw[0]["settings"]["address"] == "one.example.org"
+    assert raw[0]["settings"]["id"] == UUID_A
+    assert raw[0]["streamSettings"]["wsSettings"]["host"] == "cdn.example.org"
 
 
 def test_malformed_non_proxy_outbound_does_not_create_a_phantom_proxy() -> None:
