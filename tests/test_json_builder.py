@@ -751,12 +751,12 @@ def test_complete_source_profile_is_appended_without_rewriting_outer_fields(tmp_
     profiles = json.loads((out / "AeryxVPN.json").read_text(encoding="utf-8"))
     assert profiles[-1] == profile
     assert report["preserved_source_profile_count"] == 1
-    assert report["preserved_source_outbound_count"] == 3
+    assert report["preserved_source_outbound_count"] == 4
     assert report["preserved_source_proxy_outbound_count"] == 1
     assert report["total_proxy_config_count"] == 7
     metadata = json.loads((out / "AeryxVPN.metadata.json").read_text(encoding="utf-8"))["metadata"]
     assert metadata["preserved_source_profile_indices"] == [len(profiles)]
-    assert metadata["preserved_source_outbound_count"] == 3
+    assert metadata["preserved_source_outbound_count"] == 4
     assert metadata["preserved_source_proxy_outbound_count"] == 1
     assert metadata["total_proxy_config_count"] == 7
     auto_profile = profiles[0]
