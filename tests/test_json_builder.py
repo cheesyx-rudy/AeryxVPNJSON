@@ -386,6 +386,23 @@ class UnifiedJSONBuilderTests(unittest.TestCase):
         self.assertEqual(stream["network"], "ws")
         self.assertEqual(stream["wsSettings"]["host"], "www.example.com")
 
+    def test_converter_accepts_reality_public_key_query_aliases(self):
+        base = "vless://11111111-1111-4111-8111-111111111111@de.example.org:443"
+        query_variants = (
+            "security=reality&PBK=PUBKEY&sid=1234",
+            "security=reality&publicKey=PUBKEY&sid=1234",
+            "security=reality&public_key=PUBKEY&sid=1234",
+            "security=reality&public-key=PUBKEY&sid=1234",
+            "security=reality&pbk=&pbk=PUBKEY&sid=1234",
+        )
+        for query in query_variants:
+            with self.subTest(query=query):
+                outbound = uri_to_xray_outbound(f"{base}?{query}#x")
+                self.assertEqual(
+                    outbound["streamSettings"]["realitySettings"]["publicKey"],
+                    "PUBKEY",
+                )
+
     def test_converter_builds_grpc_shadowsocks_and_hysteria2(self):
         trojan = uri_to_xray_outbound("trojan://secret@de.example.org:443?sni=de.example.org&type=grpc&serviceName=svc#x")
         self.assertEqual(trojan["protocol"], "trojan")
