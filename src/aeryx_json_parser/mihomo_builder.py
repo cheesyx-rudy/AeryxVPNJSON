@@ -61,6 +61,7 @@ def build_document(
     used_names: set[str] = set()
     protocols: Counter[str] = Counter()
     failures: list[str] = []
+    conversion_failure_reasons: Counter[str] = Counter()
 
     for index, record in enumerate(records, start=1):
         if not isinstance(record, dict):
@@ -72,6 +73,9 @@ def build_document(
             try:
                 uris = _xray_outbound_to_uris(raw_outbound)
             except Exception as exc:
+                if str(exc) == "REALITY public key (pbk) missing":
+                    conversion_failure_reasons["reality_public_key_missing"] += 1
+                    continue
                 failures.append(f"record-{index}: {type(exc).__name__}: {str(exc)[:160]}")
                 continue
             if not uris:
@@ -101,6 +105,9 @@ def build_document(
                 proxies.append(proxy)
                 protocols[str(proxy.get("type") or "unknown")] += 1
             except Exception as exc:
+                if str(exc) == "REALITY public key (pbk) missing":
+                    conversion_failure_reasons["reality_public_key_missing"] += 1
+                    continue
                 failures.append(
                     f"record-{index}-endpoint-{uri_index}: "
                     f"{type(exc).__name__}: {str(exc)[:160]}"
@@ -161,10 +168,13 @@ def build_document(
         "input_records": len(records),
         "published_config_count": len(proxies),
         "protocol_counts": dict(sorted(protocols.items())),
-        "conversion_failures": 0,
+        "conversion_failures": sum(conversion_failure_reasons.values()),
+        "conversion_failure_reasons": dict(sorted(conversion_failure_reasons.items())),
         "note": (
-            "Mihomo YAML was generated from every input URI. This stage performs "
-            "format conversion only; the official Mihomo binary checks YAML syntax."
+            "Mihomo YAML was generated from every representable input URI. VLESS "
+            "REALITY links missing the mandatory public key are omitted and counted; "
+            "no key is fabricated and no TLS downgrade is attempted. This stage "
+            "performs format conversion only; no reachability checks are run."
         ),
     }
     return document, report

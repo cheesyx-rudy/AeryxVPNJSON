@@ -585,6 +585,7 @@ def _build_country_outputs_in_place(
     resolved: dict[str, Country] = {}
     grouped: dict[str, list[dict[str, Any]]] = defaultdict(list)
     conversion_failures = 0
+    conversion_failure_reasons: dict[str, int] = {}
     xray_omitted_protocols: dict[str, int] = {}
     xhttp_extra_omitted_count = 0
     xhttp_extra_omission_reasons: dict[str, int] = {}
@@ -625,6 +626,16 @@ def _build_country_outputs_in_place(
                 if reason_text.startswith("xray_protocol_unsupported:"):
                     protocol = str(obj.get("scheme") or uri.partition(":")[0] or "unknown").lower()
                     xray_omitted_protocols[protocol] = xray_omitted_protocols.get(protocol, 0) + 1
+                    continue
+                if reason_text == "REALITY public key (pbk) missing":
+                    # This URI cannot work as REALITY without its public key. Do not
+                    # invent a key or silently downgrade it to TLS; skip this one
+                    # malformed source entry and keep publishing independent nodes.
+                    conversion_failures += 1
+                    reason_code = "reality_public_key_missing"
+                    conversion_failure_reasons[reason_code] = (
+                        conversion_failure_reasons.get(reason_code, 0) + 1
+                    )
                     continue
                 conversion_failures += 1
                 reason = f"{type(exc).__name__}: {reason_text[:180]}"
@@ -862,6 +873,8 @@ def _build_country_outputs_in_place(
             "validated_config_count": total_nodes,
             "xray_omitted_config_count": sum(xray_omitted_protocols.values()),
             "xray_omitted_protocol_counts": dict(sorted(xray_omitted_protocols.items())),
+            "conversion_failures": conversion_failures,
+            "conversion_failure_reasons": dict(sorted(conversion_failure_reasons.items())),
             "aeryx_core_validated_input_count": 0,
             "aeryx_core_bypassed_input_count": total_nodes,
             "core_validation_policy": "disabled",
@@ -883,7 +896,8 @@ def _build_country_outputs_in_place(
             "profile_template_revision": "1.5.2",
             "note": (
                 "Metadata sidecar only. Import AeryxVPN.json; it is a JSON array with one global Auto profile and individual source profiles renamed by resolved location. "
-                "Every Xray-compatible configuration is converted without tunnel, TCP, or DNS checks. "
+                "Every representable Xray configuration is converted without tunnel, TCP, or DNS checks. "
+                "VLESS REALITY links missing the mandatory public key are omitted and counted; no key is fabricated and no TLS downgrade is attempted. "
                 "Protocols unavailable in Xray are counted separately here and remain in the Mihomo YAML output when supported by Mihomo. "
                 "No Xray-core, TCP, DNS, or tunnel-availability checks are performed before publication. "
                 "Complete source Xray profiles retain their original Xray fields, inbounds, DNS, routing and outbounds; only the visible remarks are normalized to the resolved location and receive an LTE marker when their profile/configuration names indicate whitelist bypass or mobile-network use. "
@@ -917,6 +931,7 @@ def _build_country_outputs_in_place(
         "country_profiles": country_profile_rows,
         "core_bypassed_nodes_first": False,
         "conversion_failures": conversion_failures,
+        "conversion_failure_reasons": dict(sorted(conversion_failure_reasons.items())),
         "xhttp_extra_omitted_count": xhttp_extra_omitted_count,
         "xhttp_extra_omission_reasons": dict(sorted(xhttp_extra_omission_reasons.items())),
         "xray_omitted_config_count": sum(xray_omitted_protocols.values()),
@@ -926,7 +941,8 @@ def _build_country_outputs_in_place(
         "subscription_sha256": profile_hash,
         "balancing": balancing,
         "note": (
-            "All Xray-compatible records were converted; no deduplication or network reachability checks were performed. "
+            "All representable Xray-compatible records were converted; no deduplication or network reachability checks were performed. "
+            "VLESS REALITY links missing the mandatory public key are omitted and counted; no key is fabricated and no TLS downgrade is attempted. "
             "Non-Xray protocols are counted in xray_omitted_protocol_counts and are retained in the separate Mihomo YAML when supported. "
             "Complete source Xray profiles remain individual location entries; only their visible remarks are normalized. One global Auto profile contains the extracted compatible nodes. "
             "Source profiles with missing or duplicate outbound dependencies are excluded as standalone entries; individual proxy nodes that need unavailable dependencies are omitted rather than rewritten. "
@@ -996,7 +1012,7 @@ def main() -> int:
     except Exception as exc:
         print(json.dumps({"status": "safety_stop", "error_type": type(exc).__name__, "message": str(exc)}, ensure_ascii=False), flush=True)
         return 2
-    print(json.dumps({k: report[k] for k in ("status", "published_config_count", "country_count", "profile_count", "invalid_source_profile_count", "source_dependency_omitted_config_count", "countries", "conversion_failures", "xhttp_extra_omitted_count", "xhttp_extra_omission_reasons", "files_written")}, ensure_ascii=False, indent=2), flush=True)
+    print(json.dumps({k: report[k] for k in ("status", "published_config_count", "country_count", "profile_count", "invalid_source_profile_count", "source_dependency_omitted_config_count", "countries", "conversion_failures", "conversion_failure_reasons", "xhttp_extra_omitted_count", "xhttp_extra_omission_reasons", "files_written")}, ensure_ascii=False, indent=2), flush=True)
     return 0
 
 

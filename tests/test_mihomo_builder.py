@@ -220,3 +220,25 @@ def test_ssr_uri_maps_to_native_mihomo_ssr_fields() -> None:
     assert proxy["obfs-param"] == "front.example.org"
     assert proxy["protocol-param"] == "protocol-data"
     assert report["published_config_count"] == 1
+
+
+
+def test_missing_reality_public_key_is_counted_and_does_not_block_other_nodes() -> None:
+    from aeryx_json_parser.mihomo_builder import build_document
+
+    malformed = _record(99)
+    malformed["name"] = "Broken REALITY node"
+    malformed["uri"] = (
+        "vless://99999999-9999-4999-8999-999999999999@ru-kz.x8lab.org:443?"
+        "security=reality&sni=ru-kz.x8lab.org&type=tcp#Europe"
+    )
+    document, report = build_document([_record(1), malformed, _record(2)], _settings())
+
+    assert len(document["proxies"]) == 2
+    assert {proxy["server"] for proxy in document["proxies"]} == {
+        "node1.example.com",
+        "node2.example.com",
+    }
+    assert report["published_config_count"] == 2
+    assert report["conversion_failures"] == 1
+    assert report["conversion_failure_reasons"] == {"reality_public_key_missing": 1}

@@ -731,6 +731,47 @@ class UnifiedJSONBuilderTests(unittest.TestCase):
             self.assertNotIn("vless://", metadata)
             self.assertNotIn("password-3", metadata)
 
+    def test_missing_reality_public_key_skips_only_that_node_and_builds_remaining_nodes(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            source, config = self._fixture(root)
+            records = json.loads(source.read_text(encoding="utf-8"))
+            malformed = node("DE", "Germany", 1)
+            malformed["uri"] = (
+                "vless://11111111-1111-4111-8111-111111111111@ru-kz.x8lab.org:443"
+                "?encryption=none&security=reality&sni=ru-kz.x8lab.org&type=tcp#Europe"
+            )
+            malformed["name"] = "Europe"
+            records.insert(0, malformed)
+            source.write_text(json.dumps(records, ensure_ascii=False), encoding="utf-8")
+
+            out = root / "publish"
+            report = build_country_outputs(source, out, config, "owner/repo", "main")
+            profiles = json.loads((out / "AeryxVPN.json").read_text(encoding="utf-8"))
+            auto_nodes = [
+                item for item in profiles[0]["outbounds"]
+                if item.get("protocol") not in {"freedom", "blackhole"}
+            ]
+            self.assertEqual(report["status"], "built")
+            self.assertEqual(report["published_config_count"], 6)
+            self.assertEqual(report["conversion_failures"], 1)
+            self.assertEqual(
+                report["conversion_failure_reasons"],
+                {"reality_public_key_missing": 1},
+            )
+            self.assertFalse(any(
+                item.get("settings", {}).get("address") == "ru-kz.x8lab.org"
+                for item in auto_nodes
+            ))
+            metadata = json.loads(
+                (out / "AeryxVPN.metadata.json").read_text(encoding="utf-8")
+            )["metadata"]
+            self.assertEqual(metadata["conversion_failures"], 1)
+            self.assertEqual(
+                metadata["conversion_failure_reasons"],
+                {"reality_public_key_missing": 1},
+            )
+
     def test_safety_stop_preserves_existing_previous_subscription(self):
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
