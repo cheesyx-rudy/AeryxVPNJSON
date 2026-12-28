@@ -12,6 +12,20 @@ def _first(query: dict[str, list[str]], key: str, default: str = "") -> str:
     return str(values[0]) if values else default
 
 
+def _first_nonempty(query: dict[str, list[str]], *keys: str) -> str:
+    """Find a non-empty query value, tolerating parameter aliases and casing."""
+    for key in keys:
+        expected = key.casefold()
+        for candidate, values in query.items():
+            if candidate.casefold() != expected:
+                continue
+            for value in values:
+                text = str(value)
+                if text.strip():
+                    return text
+    return ""
+
+
 def _vmess(uri: str) -> dict[str, Any]:
     parsed = urllib.parse.urlsplit(uri)
     raw = _decode_base64(urllib.parse.unquote(parsed.netloc + parsed.path)).decode("utf-8-sig")
@@ -158,7 +172,9 @@ def build_singbox_outbound(uri: str) -> dict[str, Any]:
     if alpn:
         tls["alpn"] = [part for part in alpn.split(",") if part]
     if security == "reality":
-        public_key = _first(query, "pbk")
+        # Some providers use uppercase or descriptive aliases instead of pbk.
+        # Ignore empty duplicate parameters if a later non-empty key is present.
+        public_key = _first_nonempty(query, "pbk", "publicKey", "public_key", "public-key")
         if not public_key:
             raise ValueError("REALITY public key (pbk) missing")
         tls["reality"] = {
