@@ -9,19 +9,19 @@
     "subscription_url": "https://raw.githubusercontent.com/cheesyx-rudy/AeryxVPNJSON/main/AeryxVPN.json",
     "support_url": "https://t.me/cheesyx",
     "website_url": "https://t.me/AeryxVPN",
-    "generated_at": "2026-12-28T19:53:49Z",
-    "updated_at_local": "28.12.2026 20:53",
+    "generated_at": "2026-12-28T20:02:21Z",
+    "updated_at_local": "28.12.2026 21:02",
     "timezone": "Europe/Berlin",
     "update_interval_hours": 6,
     "country_count": 15,
     "country_profile_count": 15,
-    "validated_config_count": 604,
+    "validated_config_count": 620,
     "xray_omitted_config_count": 0,
     "xray_omitted_protocol_counts": {},
     "conversion_failures": 0,
     "conversion_failure_reasons": {},
     "aeryx_core_validated_input_count": 0,
-    "aeryx_core_bypassed_input_count": 604,
+    "aeryx_core_bypassed_input_count": 620,
     "core_validation_policy": "disabled",
     "profile_count": 16,
     "auto_profile_included": true,
@@ -39,9 +39,9 @@
       8,
       9
     ],
-    "preserved_source_outbound_count": 556,
-    "preserved_source_proxy_outbound_count": 540,
-    "total_proxy_config_count": 1144,
+    "preserved_source_outbound_count": 572,
+    "preserved_source_proxy_outbound_count": 556,
+    "total_proxy_config_count": 1176,
     "balancing": {
       "engine": "Xray-core",
       "per_country": "burstObservatory+leastPing",
@@ -53,8 +53,20 @@
       "timeout": "2s",
       "method": "client-side; each profile measures its own nodes"
     },
-    "profile_sha256": "5633502a8fc271f2447e63665a0a3fb2805329b29f8f40f42a09fe277f726099",
+    "profile_sha256": "37f4a5a6779148961a8a256230f6219b8296d081f174fb57f114b3033fcc4f23",
     "countries": [
+      {
+        "code": "LT",
+        "name": "Lithuania",
+        "flag": "🇱🇹",
+        "profile_name": "🇱🇹 Литва",
+        "profile_names": [
+          "🇱🇹 Литва"
+        ],
+        "node_count": 113,
+        "core_validated_node_count": 0,
+        "core_bypassed_node_count": 113
+      },
       {
         "code": "SO",
         "name": "Somalia",
@@ -80,18 +92,6 @@
         "core_bypassed_node_count": 107
       },
       {
-        "code": "LT",
-        "name": "Lithuania",
-        "flag": "🇱🇹",
-        "profile_name": "🇱🇹 Литва",
-        "profile_names": [
-          "🇱🇹 Литва"
-        ],
-        "node_count": 103,
-        "core_validated_node_count": 0,
-        "core_bypassed_node_count": 103
-      },
-      {
         "code": "NL",
         "name": "Netherlands",
         "flag": "🇳🇱",
@@ -99,9 +99,9 @@
         "profile_names": [
           "🇳🇱 Нидерланды"
         ],
-        "node_count": 86,
+        "node_count": 87,
         "core_validated_node_count": 0,
-        "core_bypassed_node_count": 86
+        "core_bypassed_node_count": 87
       },
       {
         "code": "EU",
@@ -116,18 +116,6 @@
         "core_bypassed_node_count": 50
       },
       {
-        "code": "NO",
-        "name": "Norway",
-        "flag": "🇳🇴",
-        "profile_name": "🇳🇴 Норвегия",
-        "profile_names": [
-          "🇳🇴 Норвегия"
-        ],
-        "node_count": 41,
-        "core_validated_node_count": 0,
-        "core_bypassed_node_count": 41
-      },
-      {
         "code": "SE",
         "name": "Sweden",
         "flag": "🇸🇪",
@@ -135,9 +123,21 @@
         "profile_names": [
           "🇸🇪 Швеция"
         ],
-        "node_count": 40,
+        "node_count": 44,
         "core_validated_node_count": 0,
-        "core_bypassed_node_count": 40
+        "core_bypassed_node_count": 44
+      },
+      {
+        "code": "NO",
+        "name": "Norway",
+        "flag": "🇳🇴",
+        "profile_name": "🇳🇴 Норвегия",
+        "profile_names": [
+          "🇳🇴 Норвегия"
+        ],
+        "node_count": 42,
+        "core_validated_node_count": 0,
+        "core_bypassed_node_count": 42
       },
       {
         "code": "BR",
@@ -238,6 +238,20 @@
     ],
     "country_profiles": [
       {
+        "code": "LT",
+        "name": "Lithuania",
+        "flag": "🇱🇹",
+        "profile_name": "🇱🇹 Литва",
+        "node_count": 113,
+        "core_validation_policy": "disabled",
+        "core_validation_required": false,
+        "core_bypassed_node_count": 113,
+        "core_validated_node_count": 0,
+        "core_bypassed_nodes_first": false,
+        "balancer_tag": "balancer",
+        "balancing": "burstObservatory+leastPing"
+      },
+      {
         "code": "SO",
         "name": "Somalia",
         "flag": "🇸🇴",
@@ -266,28 +280,14 @@
         "balancing": "burstObservatory+leastPing"
       },
       {
-        "code": "LT",
-        "name": "Lithuania",
-        "flag": "🇱🇹",
-        "profile_name": "🇱🇹 Литва",
-        "node_count": 103,
-        "core_validation_policy": "disabled",
-        "core_validation_required": false,
-        "core_bypassed_node_count": 103,
-        "core_validated_node_count": 0,
-        "core_bypassed_nodes_first": false,
-        "balancer_tag": "balancer",
-        "balancing": "burstObservatory+leastPing"
-      },
-      {
         "code": "NL",
         "name": "Netherlands",
         "flag": "🇳🇱",
         "profile_name": "🇳🇱 Нидерланды",
-        "node_count": 86,
+        "node_count": 87,
         "core_validation_policy": "disabled",
         "core_validation_required": false,
-        "core_bypassed_node_count": 86,
+        "core_bypassed_node_count": 87,
         "core_validated_node_count": 0,
         "core_bypassed_nodes_first": false,
         "balancer_tag": "balancer",
@@ -308,28 +308,28 @@
         "balancing": "burstObservatory+leastPing"
       },
       {
-        "code": "NO",
-        "name": "Norway",
-        "flag": "🇳🇴",
-        "profile_name": "🇳🇴 Норвегия",
-        "node_count": 41,
+        "code": "SE",
+        "name": "Sweden",
+        "flag": "🇸🇪",
+        "profile_name": "🇸🇪 Швеция",
+        "node_count": 44,
         "core_validation_policy": "disabled",
         "core_validation_required": false,
-        "core_bypassed_node_count": 41,
+        "core_bypassed_node_count": 44,
         "core_validated_node_count": 0,
         "core_bypassed_nodes_first": false,
         "balancer_tag": "balancer",
         "balancing": "burstObservatory+leastPing"
       },
       {
-        "code": "SE",
-        "name": "Sweden",
-        "flag": "🇸🇪",
-        "profile_name": "🇸🇪 Швеция",
-        "node_count": 40,
+        "code": "NO",
+        "name": "Norway",
+        "flag": "🇳🇴",
+        "profile_name": "🇳🇴 Норвегия",
+        "node_count": 42,
         "core_validation_policy": "disabled",
         "core_validation_required": false,
-        "core_bypassed_node_count": 40,
+        "core_bypassed_node_count": 42,
         "core_validated_node_count": 0,
         "core_bypassed_nodes_first": false,
         "balancer_tag": "balancer",
