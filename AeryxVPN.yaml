@@ -9,25 +9,134 @@ tcp-concurrent: true
 profile:
   store-selected: true
 proxies:
-- name: Германия
+- name: Бразилия
   type: vless
-  server: 64.204.147.223
+  server: 151.244.213.43
   port: 52014
   tls: true
   servername: cloudflare.com
-  client-fingerprint: firefox
+  client-fingerprint: random
   reality-opts:
     public-key: JUkCK2CiHZ92Em3r49FEwQ8HXflDOnPXYWnrSmDG22s
     short-id: d4b7e8c1a9f2b3e5
   uuid: 652c1a22-1b2a-42f0-8b01-16de5ca99da3
   flow: xtls-rprx-vision
-- name: Германия (2)
+- name: Бразилия (2)
   type: vless
-  server: 136.176.125.7
+  server: 151.244.213.7
   port: 52014
   tls: true
   servername: cloudflare.com
   client-fingerprint: random
+  reality-opts:
+    public-key: JUkCK2CiHZ92Em3r49FEwQ8HXflDOnPXYWnrSmDG22s
+    short-id: d4b7e8c1a9f2b3e5
+  uuid: 652c1a22-1b2a-42f0-8b01-16de5ca99da3
+  flow: xtls-rprx-vision
+- name: Япония
+  type: vless
+  server: japan.447503467.xyz
+  port: 20000
+  tls: true
+  servername: www.intel.com
+  client-fingerprint: chrome
+  reality-opts:
+    public-key: IzT_axTKdLtbaqO-iOImSqw2y0TWb_fC-WaDCyzSVG8
+    short-id: 37a9409c
+  uuid: 094fc5a0-dfbd-4327-917e-3d0b50efb662
+- name: Нидерланды
+  type: hysteria2
+  server: 172.239.238.54
+  port: 47751
+  tls: true
+  servername: api.push.apple.com
+  password: kZcIGgZ56NMs0lhYOyHoBdhTmTZoibQU
+  obfs: salamander
+  obfs-password: wyoOcudctAvHXATWFq6_2dNYgOD3htWY
+- name: Нидерланды (2)
+  type: hysteria2
+  server: 172.239.240.66
+  port: 47751
+  tls: true
+  servername: api.push.apple.com
+  password: kZcIGgZ56NMs0lhYOyHoBdhTmTZoibQU
+  obfs: salamander
+  obfs-password: wyoOcudctAvHXATWFq6_2dNYgOD3htWY
+- name: Бразилия (3)
+  type: vless
+  server: 151.244.213.43
+  port: 52014
+  tls: true
+  servername: cloudflare.com
+  client-fingerprint: random
+  reality-opts:
+    public-key: JUkCK2CiHZ92Em3r49FEwQ8HXflDOnPXYWnrSmDG22s
+    short-id: d4b7e8c1a9f2b3e5
+  uuid: 652c1a22-1b2a-42f0-8b01-16de5ca99da3
+  flow: xtls-rprx-vision
+- name: Бразилия (4)
+  type: vless
+  server: 151.244.213.7
+  port: 52014
+  tls: true
+  servername: cloudflare.com
+  client-fingerprint: random
+  reality-opts:
+    public-key: JUkCK2CiHZ92Em3r49FEwQ8HXflDOnPXYWnrSmDG22s
+    short-id: d4b7e8c1a9f2b3e5
+  uuid: 652c1a22-1b2a-42f0-8b01-16de5ca99da3
+  flow: xtls-rprx-vision
+- name: Япония (2)
+  type: vless
+  server: japan.447503467.xyz
+  port: 20000
+  tls: true
+  servername: www.intel.com
+  client-fingerprint: chrome
+  reality-opts:
+    public-key: IzT_axTKdLtbaqO-iOImSqw2y0TWb_fC-WaDCyzSVG8
+    short-id: 37a9409c
+  uuid: 094fc5a0-dfbd-4327-917e-3d0b50efb662
+- name: Нидерланды (3)
+  type: hysteria2
+  server: 172.239.238.54
+  port: 47751
+  tls: true
+  servername: api.push.apple.com
+  password: kZcIGgZ56NMs0lhYOyHoBdhTmTZoibQU
+  obfs: salamander
+  obfs-password: wyoOcudctAvHXATWFq6_2dNYgOD3htWY
+- name: Нидерланды (4)
+  type: hysteria2
+  server: 172.239.240.66
+  port: 47751
+  tls: true
+  servername: api.push.apple.com
+  password: kZcIGgZ56NMs0lhYOyHoBdhTmTZoibQU
+  obfs: salamander
+  obfs-password: wyoOcudctAvHXATWFq6_2dNYgOD3htWY
+- name: Германия
+  type: vless
+  server: relieved-alexia-voice-google-7eb68f94.koyeb.app
+  port: 443
+  tls: true
+  servername: relieved-alexia-voice-google-7eb68f94.koyeb.app
+  alpn:
+  - http/1.1
+  client-fingerprint: chrome
+  uuid: 640943ce-18c9-4136-bc26-edd525292e1a
+  network: ws
+  ws-opts:
+    path: /vless
+    headers:
+      Host: relieved-alexia-voice-google-7eb68f94.koyeb.app
+- name: Германия (2)
+  type: vless
+  server: 64.204.147.133
+  port: 52014
+  tls: true
+  servername: cloudflare.com
+  client-fingerprint: chrome
   reality-opts:
     public-key: JUkCK2CiHZ92Em3r49FEwQ8HXflDOnPXYWnrSmDG22s
     short-id: d4b7e8c1a9f2b3e5
@@ -47,11 +156,11 @@ proxies:
   flow: xtls-rprx-vision
 - name: Германия (4)
   type: vless
-  server: 64.204.147.133
+  server: 136.176.125.7
   port: 52014
   tls: true
   servername: cloudflare.com
-  client-fingerprint: chrome
+  client-fingerprint: random
   reality-opts:
     public-key: JUkCK2CiHZ92Em3r49FEwQ8HXflDOnPXYWnrSmDG22s
     short-id: d4b7e8c1a9f2b3e5
@@ -59,7 +168,7 @@ proxies:
   flow: xtls-rprx-vision
 - name: Германия (5)
   type: vless
-  server: 151.242.31.106
+  server: 151.242.31.79
   port: 52014
   tls: true
   servername: cloudflare.com
@@ -69,7 +178,7 @@ proxies:
     short-id: d4b7e8c1a9f2b3e5
   uuid: 652c1a22-1b2a-42f0-8b01-16de5ca99da3
   flow: xtls-rprx-vision
-- name: Нидерланды
+- name: Нидерланды (5)
   type: vless
   server: 51.158.203.6
   port: 9149
@@ -81,7 +190,18 @@ proxies:
     short-id: 8c01e365
   uuid: 859b7d71-a9fc-4234-8e03-42eb876a170a
   flow: xtls-rprx-vision
-- name: Нидерланды (2)
+- name: Нидерланды (6)
+  type: vless
+  server: 31.58.191.140
+  port: 8443
+  tls: true
+  servername: aws.amazon.com
+  client-fingerprint: firefox
+  reality-opts:
+    public-key: X77b9yraSB4efd1T1sw-9uy_CnyDUUsoE7JmmNeYUjc
+    short-id: 75add29ad308a69f
+  uuid: ddba5bcc-f901-4188-bdb1-a1e725463763
+- name: Нидерланды (7)
   type: vless
   server: ncdxnvf.asldhdasc.co.uk
   port: 443
@@ -124,21 +244,6 @@ proxies:
   uuid: 06285b43-b428-4512-9e49-715154406d4a
   flow: xtls-rprx-vision
 - name: Финляндия
-  type: vless
-  server: cdn.dobrotogether.fun
-  port: 443
-  tls: true
-  servername: cdn.dobrotogether.fun
-  alpn:
-  - http/1.1
-  client-fingerprint: chrome
-  uuid: 00000000-0000-0001-0000-000000000000
-  network: ws
-  ws-opts:
-    path: /session-ws
-    headers:
-      Host: cdn.dobrotogether.fun
-- name: Финляндия (2)
   type: vless
   server: nszfbot.asldhdasc.co.uk
   port: 443
@@ -200,19 +305,16 @@ proxies:
   flow: xtls-rprx-vision
 - name: Литва (2)
   type: vless
-  server: cdn.playremote.stream
+  server: 91.132.190.191
   port: 443
   tls: true
-  servername: cdn.playremote.stream
-  alpn:
-  - http/1.1
+  servername: www.wildberries.ru
   client-fingerprint: chrome
-  uuid: 00000000-0000-0001-0000-000000000000
-  network: ws
-  ws-opts:
-    path: /session-ws
-    headers:
-      Host: cdn.playremote.stream
+  reality-opts:
+    public-key: vWMmS5PpMYt2jF5Y8b2pABi0tkCUvN5SaHMOi8uMHjs
+    short-id: 793396d68d218397
+  uuid: 86fc90d5-67de-46cb-b1b9-c98067c80df9
+  flow: xtls-rprx-vision
 - name: Литва (3)
   type: vless
   server: 157.22.192.234
@@ -224,18 +326,6 @@ proxies:
     public-key: 0QKHNeUlTml7kO4c7nGYQTs8za2_lG1S4m3aRcR0yWg
     short-id: 14b06766e0c1d3b2
   uuid: d96d4e3a-a2ff-4f63-979e-632b79d16fcb
-  flow: xtls-rprx-vision
-- name: Литва (4)
-  type: vless
-  server: 91.132.190.191
-  port: 443
-  tls: true
-  servername: www.wildberries.ru
-  client-fingerprint: chrome
-  reality-opts:
-    public-key: vWMmS5PpMYt2jF5Y8b2pABi0tkCUvN5SaHMOi8uMHjs
-    short-id: 793396d68d218397
-  uuid: 86fc90d5-67de-46cb-b1b9-c98067c80df9
   flow: xtls-rprx-vision
 - name: Швейцария
   type: vless
@@ -254,11 +344,11 @@ proxies:
       Host: kqb0a620d5.b-cdn.net
 - name: Франция
   type: vless
-  server: 172.99.189.212
+  server: 172.99.189.110
   port: 8443
   tls: true
   servername: adfstat.yandex.ru
-  client-fingerprint: random
+  client-fingerprint: firefox
   reality-opts:
     public-key: JUkCK2CiHZ92Em3r49FEwQ8HXflDOnPXYWnrSmDG22s
     short-id: d4b7e8c1a9f2b3e5
@@ -278,7 +368,7 @@ proxies:
   flow: xtls-rprx-vision
 - name: Франция (3)
   type: vless
-  server: 172.99.189.174
+  server: 172.99.189.113
   port: 8443
   tls: true
   servername: adfstat.yandex.ru
@@ -290,7 +380,7 @@ proxies:
   flow: xtls-rprx-vision
 - name: Франция (4)
   type: vless
-  server: 172.99.189.190
+  server: 172.99.189.167
   port: 8443
   tls: true
   servername: adfstat.yandex.ru
@@ -302,7 +392,7 @@ proxies:
   flow: xtls-rprx-vision
 - name: Франция (5)
   type: vless
-  server: 167.17.64.218
+  server: 167.17.64.154
   port: 8443
   tls: true
   servername: adfstat.yandex.ru
@@ -329,16 +419,32 @@ proxies:
       Host: kq88ba1b98.b-cdn.net
 - name: Румыния
   type: vless
-  server: 85.90.196.146
+  server: 46.28.67.55
   port: 443
   tls: true
-  servername: www.ubuntu.com
-  client-fingerprint: chrome
+  servername: www.cloudflare.com
+  client-fingerprint: firefox
   reality-opts:
-    public-key: x2ZB8fQ2tcPnrJGKwEeoLDsaiMdqXoVkvetGuSyjngI
-    short-id: 01312a10bde874ca
-  uuid: e9c74198-8649-48c3-af41-6b9463d2f8c9
+    public-key: i2dJ1_XGDpp50qpEclh6SWSWkxt4B0t2hi2qOVQbeSU
+    short-id: d06d78e974491b6e
+  uuid: d1a6a033-fdbd-46a6-a177-3370ba042b9f
   flow: xtls-rprx-vision
+- name: Румыния (2)
+  type: vless
+  server: 82.148.239.211
+  port: 443
+  tls: true
+  servername: de10-ru.node.aleque-cdn.net
+  alpn:
+  - h2
+  - http/1.1
+  client-fingerprint: firefox
+  uuid: bbc9327b-666a-42c2-b6df-0e41f4ca2322
+  network: ws
+  ws-opts:
+    path: /entry/aleque/de10
+    headers:
+      Host: de10-ru.node.aleque-cdn.net
 - name: Болгария
   type: vless
   server: bl2-mwscloud.msemse.ru
@@ -368,52 +474,17 @@ proxies:
       Host: kqd48ca219.b-cdn.net
 - name: США
   type: vless
-  server: 5.161.29.23
+  server: 195.123.240.202
   port: 443
   tls: true
-  servername: www.python.org
+  servername: www.ubuntu.com
   client-fingerprint: chrome
   reality-opts:
-    public-key: IYPQm99cxRVVB_mrSBDHwfcuuCLBN0VtBmVf7Ad8Gjk
-    short-id: f79125b987dc2e81
-  uuid: cdb5ab76-8610-45d9-b22d-dbb351e2b135
+    public-key: aHhylDmJKn--tWe46ToBKG37oQcAIkK1LEqMUv271ls
+    short-id: b62a206e928f79e5
+  uuid: 4bd9a50d-204f-4df6-a8a8-120f4c4d0e61
   flow: xtls-rprx-vision
 - name: США (2)
-  type: vless
-  server: 140.174.186.5
-  port: 443
-  tls: true
-  servername: www.cloudflare.com
-  client-fingerprint: firefox
-  reality-opts:
-    public-key: q02Pca5OGdTkcpCAKds1EjHX49pnnDABufY5vbdRJ2U
-    short-id: f26d7bf37d722479
-  uuid: 80183e62-bbbf-44bc-bf61-b668f0e4bbb4
-- name: США (3)
-  type: vless
-  server: 79.141.172.225
-  port: 443
-  tls: true
-  servername: www.ubuntu.com
-  client-fingerprint: chrome
-  reality-opts:
-    public-key: -t3Ja2o76YJsoP7NGmbLo6IizdSA1cPy7DHBRNpergQ
-    short-id: 6520e95e18259743
-  uuid: df8e499f-c469-4b96-b230-6d205b6281b7
-  flow: xtls-rprx-vision
-- name: США (4)
-  type: vless
-  server: 143.246.138.123
-  port: 443
-  tls: true
-  servername: www.ubuntu.com
-  client-fingerprint: chrome
-  reality-opts:
-    public-key: Paj_MAQXUwvQseElftM9WGuDef-EUbRkZPsPzzHsI2c
-    short-id: 0b470b3f4abe9ca2
-  uuid: 6203df6c-58ef-4cc6-af5a-7e293057fb48
-  flow: xtls-rprx-vision
-- name: США (5)
   type: vless
   server: 195.211.98.43
   port: 443
@@ -424,6 +495,42 @@ proxies:
     public-key: xPnpkXu5qfwIArlHKvJsqKJnGdGbJK1tT2GzWMyLohA
     short-id: 9c56fddf237e8eaf
   uuid: 1b4b11d5-4c2d-4533-9a55-636757cdee94
+  flow: xtls-rprx-vision
+- name: США (3)
+  type: vless
+  server: 68.67.199.79
+  port: 52014
+  tls: true
+  servername: cloudflare.com
+  client-fingerprint: random
+  reality-opts:
+    public-key: JUkCK2CiHZ92Em3r49FEwQ8HXflDOnPXYWnrSmDG22s
+    short-id: d4b7e8c1a9f2b3e5
+  uuid: 652c1a22-1b2a-42f0-8b01-16de5ca99da3
+  flow: xtls-rprx-vision
+- name: США (4)
+  type: vless
+  server: 79.110.54.6
+  port: 8443
+  tls: true
+  servername: adfstat.yandex.ru
+  client-fingerprint: random
+  reality-opts:
+    public-key: JUkCK2CiHZ92Em3r49FEwQ8HXflDOnPXYWnrSmDG22s
+    short-id: d4b7e8c1a9f2b3e5
+  uuid: 652c1a22-1b2a-42f0-8b01-16de5ca99da3
+  flow: xtls-rprx-vision
+- name: США (5)
+  type: vless
+  server: 5.161.29.23
+  port: 443
+  tls: true
+  servername: www.python.org
+  client-fingerprint: chrome
+  reality-opts:
+    public-key: IYPQm99cxRVVB_mrSBDHwfcuuCLBN0VtBmVf7Ad8Gjk
+    short-id: f79125b987dc2e81
+  uuid: cdb5ab76-8610-45d9-b22d-dbb351e2b135
   flow: xtls-rprx-vision
 - name: Канада
   type: vless
@@ -437,19 +544,18 @@ proxies:
     short-id: 6dbf60f32ae73b19
   uuid: 49874400-71c2-4074-9417-b68fd9434f34
   flow: xtls-rprx-vision
-- name: Бразилия
+- name: Канада (2)
   type: vless
-  server: 151.244.213.43
-  port: 52014
+  server: 95.81.123.150
+  port: 8443
   tls: true
-  servername: cloudflare.com
-  client-fingerprint: random
+  servername: make-academy.ru
+  client-fingerprint: firefox
   reality-opts:
-    public-key: JUkCK2CiHZ92Em3r49FEwQ8HXflDOnPXYWnrSmDG22s
-    short-id: d4b7e8c1a9f2b3e5
-  uuid: 652c1a22-1b2a-42f0-8b01-16de5ca99da3
-  flow: xtls-rprx-vision
-- name: Бразилия (2)
+    public-key: oRgfT_i7AzI-jnMtdxD1rUTQPTYZYQT2azgGN4xyMWs
+    short-id: 11fabcaec9235f38
+  uuid: 3f053e97-3329-459c-bf20-d8c74ca7d03a
+- name: Бразилия (5)
   type: vless
   server: 151.244.213.7
   port: 52014
@@ -461,7 +567,19 @@ proxies:
     short-id: d4b7e8c1a9f2b3e5
   uuid: 652c1a22-1b2a-42f0-8b01-16de5ca99da3
   flow: xtls-rprx-vision
-- name: Бразилия (3)
+- name: Бразилия (6)
+  type: vless
+  server: 151.244.213.43
+  port: 52014
+  tls: true
+  servername: cloudflare.com
+  client-fingerprint: random
+  reality-opts:
+    public-key: JUkCK2CiHZ92Em3r49FEwQ8HXflDOnPXYWnrSmDG22s
+    short-id: d4b7e8c1a9f2b3e5
+  uuid: 652c1a22-1b2a-42f0-8b01-16de5ca99da3
+  flow: xtls-rprx-vision
+- name: Бразилия (7)
   type: vless
   server: awxejlt.asldhdasc.co.uk
   port: 443
@@ -476,7 +594,7 @@ proxies:
     path: /50995cb4618e
     headers:
       Host: kq18a78ee4.b-cdn.net
-- name: Япония
+- name: Япония (3)
   type: vless
   server: ryjslys.asldhdasc.co.uk
   port: 443
@@ -541,17 +659,27 @@ proxies:
   flow: xtls-rprx-vision
 - name: Europe (2)
   type: vless
-  server: 201.24.113.15
-  port: 7443
+  server: 94.228.173.228
+  port: 443
   tls: true
-  servername: rockdash113.argonaft2.online
-  uuid: 69d4ab17-6127-4dd2-a5da-b583f29c1993
-  network: ws
-  ws-opts:
-    path: /api
-    headers:
-      Host: rockdash113.argonaft2.online
+  servername: 90ac46t.msk1.safetunn.shop
+  client-fingerprint: firefox
+  reality-opts:
+    public-key: Xvy11cxX-uOLKEGpc7l-UMGuyNDPqh7xfknjsurMs24
+    short-id: ec25ece1e3a2ca63
+  uuid: 70dbe40d-1974-49ab-a293-cf6063298321
 - name: Europe (3)
+  type: vless
+  server: 129.101.109.59
+  port: 443
+  tls: true
+  servername: phaosarjeawhifffdn.fcloudservices.lat
+  alpn:
+  - h2
+  - http/1.1
+  client-fingerprint: chrome
+  uuid: 00000000-0000-0001-0000-000000000000
+- name: Europe (4)
   type: vless
   server: 92.243.66.100
   port: 443
@@ -565,29 +693,20 @@ proxies:
   network: grpc
   grpc-opts:
     grpc-service-name: df15f9ab7ee1
-- name: Europe (4)
-  type: vless
-  server: 94.228.173.228
-  port: 443
-  tls: true
-  servername: 90ac46t.msk1.safetunn.shop
-  client-fingerprint: firefox
-  reality-opts:
-    public-key: Xvy11cxX-uOLKEGpc7l-UMGuyNDPqh7xfknjsurMs24
-    short-id: ec25ece1e3a2ca63
-  uuid: 70dbe40d-1974-49ab-a293-cf6063298321
 - name: Europe (5)
   type: vless
-  server: 45.8.146.172
-  port: 443
+  server: 94.103.90.148
+  port: 8111
   tls: true
-  servername: www.logitech.com
-  client-fingerprint: firefox
-  reality-opts:
-    public-key: RPpZBgbYec03gpZKXBxGFfUnyufczcEsMwi_OFXCiDg
-    short-id: f78bf48629ccc913
-  uuid: 75c597e2-f34e-41b0-acf9-5b6bc05f7ec7
-  flow: xtls-rprx-vision
+  servername: cascade-va304.axolab.org
+  alpn:
+  - http/1.1
+  client-fingerprint: android
+  uuid: 368f7f2a-6d52-44ad-88a4-da5a8f6c29f7
+  network: ws
+  ws-opts:
+    path: /pilot-ws
+    headers: {}
 - name: Россия
   type: vless
   server: 85.192.34.215
@@ -612,145 +731,7 @@ proxies:
     short-id: ''
   uuid: a4256f93-bffe-43e0-81ee-58139264e67f
   flow: xtls-rprx-vision
-- name: Бразилия (4)
-  type: vless
-  server: 151.244.213.43
-  port: 52014
-  tls: true
-  servername: cloudflare.com
-  client-fingerprint: random
-  reality-opts:
-    public-key: JUkCK2CiHZ92Em3r49FEwQ8HXflDOnPXYWnrSmDG22s
-    short-id: d4b7e8c1a9f2b3e5
-  uuid: 652c1a22-1b2a-42f0-8b01-16de5ca99da3
-  flow: xtls-rprx-vision
-- name: Бразилия (5)
-  type: vless
-  server: 151.244.213.7
-  port: 52014
-  tls: true
-  servername: cloudflare.com
-  client-fingerprint: random
-  reality-opts:
-    public-key: JUkCK2CiHZ92Em3r49FEwQ8HXflDOnPXYWnrSmDG22s
-    short-id: d4b7e8c1a9f2b3e5
-  uuid: 652c1a22-1b2a-42f0-8b01-16de5ca99da3
-  flow: xtls-rprx-vision
 - name: Германия (6)
-  type: vless
-  server: wwww.fervian.ir
-  port: 443
-  tls: true
-  servername: www.cloudflare.com
-  alpn:
-  - h3
-  - h2
-  - http/1.1
-  client-fingerprint: firefox
-  reality-opts:
-    public-key: K9gfrPLqa7i0LiikIKrSp6qcUlGsUZ2vRL8at4LFoSs
-    short-id: 11e4c4d6bca470a5
-  uuid: 02f56b3e-0fb0-4ce9-a6fa-fca46fdfcd79
-  network: xhttp
-  xhttp-opts:
-    path: /
-    host: wwww.fervian.ir
-    mode: auto
-- name: Япония (2)
-  type: hysteria2
-  server: 8.209.253.145
-  port: 16888
-  tls: true
-  servername: 8.209.253.145
-  password: Qgzr9bt3Mk1I7JBPePZa1Q==
-- name: Нидерланды (3)
-  type: hysteria2
-  server: 172.239.238.54
-  port: 47751
-  tls: true
-  servername: api.push.apple.com
-  password: kZcIGgZ56NMs0lhYOyHoBdhTmTZoibQU
-  obfs: salamander
-  obfs-password: wyoOcudctAvHXATWFq6_2dNYgOD3htWY
-- name: Нидерланды (4)
-  type: hysteria2
-  server: 172.239.240.66
-  port: 47751
-  tls: true
-  servername: api.push.apple.com
-  password: kZcIGgZ56NMs0lhYOyHoBdhTmTZoibQU
-  obfs: salamander
-  obfs-password: wyoOcudctAvHXATWFq6_2dNYgOD3htWY
-- name: Бразилия (6)
-  type: vless
-  server: 151.244.213.43
-  port: 52014
-  tls: true
-  servername: cloudflare.com
-  client-fingerprint: random
-  reality-opts:
-    public-key: JUkCK2CiHZ92Em3r49FEwQ8HXflDOnPXYWnrSmDG22s
-    short-id: d4b7e8c1a9f2b3e5
-  uuid: 652c1a22-1b2a-42f0-8b01-16de5ca99da3
-  flow: xtls-rprx-vision
-- name: Бразилия (7)
-  type: vless
-  server: 151.244.213.7
-  port: 52014
-  tls: true
-  servername: cloudflare.com
-  client-fingerprint: random
-  reality-opts:
-    public-key: JUkCK2CiHZ92Em3r49FEwQ8HXflDOnPXYWnrSmDG22s
-    short-id: d4b7e8c1a9f2b3e5
-  uuid: 652c1a22-1b2a-42f0-8b01-16de5ca99da3
-  flow: xtls-rprx-vision
-- name: Германия (7)
-  type: vless
-  server: wwww.fervian.ir
-  port: 443
-  tls: true
-  servername: www.cloudflare.com
-  alpn:
-  - h3
-  - h2
-  - http/1.1
-  client-fingerprint: firefox
-  reality-opts:
-    public-key: K9gfrPLqa7i0LiikIKrSp6qcUlGsUZ2vRL8at4LFoSs
-    short-id: 11e4c4d6bca470a5
-  uuid: 02f56b3e-0fb0-4ce9-a6fa-fca46fdfcd79
-  network: xhttp
-  xhttp-opts:
-    path: /
-    host: wwww.fervian.ir
-    mode: auto
-- name: Япония (3)
-  type: hysteria2
-  server: 8.209.253.145
-  port: 16888
-  tls: true
-  servername: 8.209.253.145
-  password: Qgzr9bt3Mk1I7JBPePZa1Q==
-- name: Нидерланды (5)
-  type: hysteria2
-  server: 172.239.238.54
-  port: 47751
-  tls: true
-  servername: api.push.apple.com
-  password: kZcIGgZ56NMs0lhYOyHoBdhTmTZoibQU
-  obfs: salamander
-  obfs-password: wyoOcudctAvHXATWFq6_2dNYgOD3htWY
-- name: Нидерланды (6)
-  type: hysteria2
-  server: 172.239.240.66
-  port: 47751
-  tls: true
-  servername: api.push.apple.com
-  password: kZcIGgZ56NMs0lhYOyHoBdhTmTZoibQU
-  obfs: salamander
-  obfs-password: wyoOcudctAvHXATWFq6_2dNYgOD3htWY
-- name: Германия (8)
   type: vless
   server: 155.212.189.112
   port: 441
@@ -774,7 +755,7 @@ proxies:
     short-id: d1d23c4137d41d81
   uuid: a4256f93-bffe-43e0-81ee-58139264e67f
   flow: xtls-rprx-vision
-- name: Финляндия (3)
+- name: Финляндия (2)
   type: vless
   server: 185.174.138.61
   port: 444
@@ -786,7 +767,7 @@ proxies:
     short-id: ''
   uuid: a4256f93-bffe-43e0-81ee-58139264e67f
   flow: xtls-rprx-vision
-- name: Нидерланды (7)
+- name: Нидерланды (8)
   type: ss
   server: 188.221.79.63
   port: 19999
@@ -851,144 +832,6 @@ proxies:
       xPaddingMethod: tokenish
       xPaddingObfsMode: true
       xPaddingPlacement: queryInHeader
-- name: Бразилия (8)
-  type: vless
-  server: 151.244.213.43
-  port: 52014
-  tls: true
-  servername: cloudflare.com
-  client-fingerprint: random
-  reality-opts:
-    public-key: JUkCK2CiHZ92Em3r49FEwQ8HXflDOnPXYWnrSmDG22s
-    short-id: d4b7e8c1a9f2b3e5
-  uuid: 652c1a22-1b2a-42f0-8b01-16de5ca99da3
-  flow: xtls-rprx-vision
-- name: Бразилия (9)
-  type: vless
-  server: 151.244.213.7
-  port: 52014
-  tls: true
-  servername: cloudflare.com
-  client-fingerprint: random
-  reality-opts:
-    public-key: JUkCK2CiHZ92Em3r49FEwQ8HXflDOnPXYWnrSmDG22s
-    short-id: d4b7e8c1a9f2b3e5
-  uuid: 652c1a22-1b2a-42f0-8b01-16de5ca99da3
-  flow: xtls-rprx-vision
-- name: Германия (9)
-  type: vless
-  server: wwww.fervian.ir
-  port: 443
-  tls: true
-  servername: www.cloudflare.com
-  alpn:
-  - h3
-  - h2
-  - http/1.1
-  client-fingerprint: firefox
-  reality-opts:
-    public-key: K9gfrPLqa7i0LiikIKrSp6qcUlGsUZ2vRL8at4LFoSs
-    short-id: 11e4c4d6bca470a5
-  uuid: 02f56b3e-0fb0-4ce9-a6fa-fca46fdfcd79
-  network: xhttp
-  xhttp-opts:
-    path: /
-    host: wwww.fervian.ir
-    mode: auto
-- name: Япония (4)
-  type: hysteria2
-  server: 8.209.253.145
-  port: 16888
-  tls: true
-  servername: 8.209.253.145
-  password: Qgzr9bt3Mk1I7JBPePZa1Q==
-- name: Нидерланды (8)
-  type: hysteria2
-  server: 172.239.238.54
-  port: 47751
-  tls: true
-  servername: api.push.apple.com
-  password: kZcIGgZ56NMs0lhYOyHoBdhTmTZoibQU
-  obfs: salamander
-  obfs-password: wyoOcudctAvHXATWFq6_2dNYgOD3htWY
-- name: Нидерланды (9)
-  type: hysteria2
-  server: 172.239.240.66
-  port: 47751
-  tls: true
-  servername: api.push.apple.com
-  password: kZcIGgZ56NMs0lhYOyHoBdhTmTZoibQU
-  obfs: salamander
-  obfs-password: wyoOcudctAvHXATWFq6_2dNYgOD3htWY
-- name: Бразилия (10)
-  type: vless
-  server: 151.244.213.43
-  port: 52014
-  tls: true
-  servername: cloudflare.com
-  client-fingerprint: random
-  reality-opts:
-    public-key: JUkCK2CiHZ92Em3r49FEwQ8HXflDOnPXYWnrSmDG22s
-    short-id: d4b7e8c1a9f2b3e5
-  uuid: 652c1a22-1b2a-42f0-8b01-16de5ca99da3
-  flow: xtls-rprx-vision
-- name: Бразилия (11)
-  type: vless
-  server: 151.244.213.7
-  port: 52014
-  tls: true
-  servername: cloudflare.com
-  client-fingerprint: random
-  reality-opts:
-    public-key: JUkCK2CiHZ92Em3r49FEwQ8HXflDOnPXYWnrSmDG22s
-    short-id: d4b7e8c1a9f2b3e5
-  uuid: 652c1a22-1b2a-42f0-8b01-16de5ca99da3
-  flow: xtls-rprx-vision
-- name: Германия (10)
-  type: vless
-  server: wwww.fervian.ir
-  port: 443
-  tls: true
-  servername: www.cloudflare.com
-  alpn:
-  - h3
-  - h2
-  - http/1.1
-  client-fingerprint: firefox
-  reality-opts:
-    public-key: K9gfrPLqa7i0LiikIKrSp6qcUlGsUZ2vRL8at4LFoSs
-    short-id: 11e4c4d6bca470a5
-  uuid: 02f56b3e-0fb0-4ce9-a6fa-fca46fdfcd79
-  network: xhttp
-  xhttp-opts:
-    path: /
-    host: wwww.fervian.ir
-    mode: auto
-- name: Япония (5)
-  type: hysteria2
-  server: 8.209.253.145
-  port: 16888
-  tls: true
-  servername: 8.209.253.145
-  password: Qgzr9bt3Mk1I7JBPePZa1Q==
-- name: Нидерланды (10)
-  type: hysteria2
-  server: 172.239.238.54
-  port: 47751
-  tls: true
-  servername: api.push.apple.com
-  password: kZcIGgZ56NMs0lhYOyHoBdhTmTZoibQU
-  obfs: salamander
-  obfs-password: wyoOcudctAvHXATWFq6_2dNYgOD3htWY
-- name: Нидерланды (11)
-  type: hysteria2
-  server: 172.239.240.66
-  port: 47751
-  tls: true
-  servername: api.push.apple.com
-  password: kZcIGgZ56NMs0lhYOyHoBdhTmTZoibQU
-  obfs: salamander
-  obfs-password: wyoOcudctAvHXATWFq6_2dNYgOD3htWY
 - name: Europe (8)
   type: vless
   server: 45.13.226.225
@@ -1585,7 +1428,7 @@ proxies:
     short-id: d4b7e8c1a9f2b3e5
   uuid: 652c1a22-1b2a-42f0-8b01-16de5ca99da3
   flow: xtls-rprx-vision
-- name: Германия (11)
+- name: Германия (7)
   type: vless
   server: f7c73ft.de22.tidalnest.shop
   port: 443
@@ -1597,7 +1440,7 @@ proxies:
     short-id: bb97ca24454c4148
   uuid: fdadd74f-48ae-44b6-9a56-2cb6277fbd61
   flow: xtls-rprx-vision
-- name: Германия (12)
+- name: Германия (8)
   type: vless
   server: 62d7cbg.de22.tidalnest.shop
   port: 443
@@ -1611,7 +1454,7 @@ proxies:
   network: grpc
   grpc-opts:
     grpc-service-name: 918d367ad2eb
-- name: Германия (13)
+- name: Германия (9)
   type: vless
   server: 5c2965x.de22.tidalnest.shop
   port: 443
@@ -1627,6 +1470,112 @@ proxies:
     path: /729c1ecf8979
     host: 5c2965x.de22.tidalnest.shop
     mode: auto
+- name: Бразилия (8)
+  type: vless
+  server: 151.244.213.43
+  port: 52014
+  tls: true
+  servername: cloudflare.com
+  client-fingerprint: random
+  reality-opts:
+    public-key: JUkCK2CiHZ92Em3r49FEwQ8HXflDOnPXYWnrSmDG22s
+    short-id: d4b7e8c1a9f2b3e5
+  uuid: 652c1a22-1b2a-42f0-8b01-16de5ca99da3
+  flow: xtls-rprx-vision
+- name: Бразилия (9)
+  type: vless
+  server: 151.244.213.7
+  port: 52014
+  tls: true
+  servername: cloudflare.com
+  client-fingerprint: random
+  reality-opts:
+    public-key: JUkCK2CiHZ92Em3r49FEwQ8HXflDOnPXYWnrSmDG22s
+    short-id: d4b7e8c1a9f2b3e5
+  uuid: 652c1a22-1b2a-42f0-8b01-16de5ca99da3
+  flow: xtls-rprx-vision
+- name: Япония (4)
+  type: vless
+  server: japan.447503467.xyz
+  port: 20000
+  tls: true
+  servername: www.intel.com
+  client-fingerprint: chrome
+  reality-opts:
+    public-key: IzT_axTKdLtbaqO-iOImSqw2y0TWb_fC-WaDCyzSVG8
+    short-id: 37a9409c
+  uuid: 094fc5a0-dfbd-4327-917e-3d0b50efb662
+- name: Нидерланды (9)
+  type: hysteria2
+  server: 172.239.238.54
+  port: 47751
+  tls: true
+  servername: api.push.apple.com
+  password: kZcIGgZ56NMs0lhYOyHoBdhTmTZoibQU
+  obfs: salamander
+  obfs-password: wyoOcudctAvHXATWFq6_2dNYgOD3htWY
+- name: Нидерланды (10)
+  type: hysteria2
+  server: 172.239.240.66
+  port: 47751
+  tls: true
+  servername: api.push.apple.com
+  password: kZcIGgZ56NMs0lhYOyHoBdhTmTZoibQU
+  obfs: salamander
+  obfs-password: wyoOcudctAvHXATWFq6_2dNYgOD3htWY
+- name: Бразилия (10)
+  type: vless
+  server: 151.244.213.43
+  port: 52014
+  tls: true
+  servername: cloudflare.com
+  client-fingerprint: random
+  reality-opts:
+    public-key: JUkCK2CiHZ92Em3r49FEwQ8HXflDOnPXYWnrSmDG22s
+    short-id: d4b7e8c1a9f2b3e5
+  uuid: 652c1a22-1b2a-42f0-8b01-16de5ca99da3
+  flow: xtls-rprx-vision
+- name: Бразилия (11)
+  type: vless
+  server: 151.244.213.7
+  port: 52014
+  tls: true
+  servername: cloudflare.com
+  client-fingerprint: random
+  reality-opts:
+    public-key: JUkCK2CiHZ92Em3r49FEwQ8HXflDOnPXYWnrSmDG22s
+    short-id: d4b7e8c1a9f2b3e5
+  uuid: 652c1a22-1b2a-42f0-8b01-16de5ca99da3
+  flow: xtls-rprx-vision
+- name: Япония (5)
+  type: vless
+  server: japan.447503467.xyz
+  port: 20000
+  tls: true
+  servername: www.intel.com
+  client-fingerprint: chrome
+  reality-opts:
+    public-key: IzT_axTKdLtbaqO-iOImSqw2y0TWb_fC-WaDCyzSVG8
+    short-id: 37a9409c
+  uuid: 094fc5a0-dfbd-4327-917e-3d0b50efb662
+- name: Нидерланды (11)
+  type: hysteria2
+  server: 172.239.238.54
+  port: 47751
+  tls: true
+  servername: api.push.apple.com
+  password: kZcIGgZ56NMs0lhYOyHoBdhTmTZoibQU
+  obfs: salamander
+  obfs-password: wyoOcudctAvHXATWFq6_2dNYgOD3htWY
+- name: Нидерланды (12)
+  type: hysteria2
+  server: 172.239.240.66
+  port: 47751
+  tls: true
+  servername: api.push.apple.com
+  password: kZcIGgZ56NMs0lhYOyHoBdhTmTZoibQU
+  obfs: salamander
+  obfs-password: wyoOcudctAvHXATWFq6_2dNYgOD3htWY
 proxy-groups:
 - name: ♻️ Авто
   type: url-test
@@ -1634,24 +1583,33 @@ proxy-groups:
   interval: 300
   tolerance: 50
   proxies:
+  - Бразилия
+  - Бразилия (2)
+  - Япония
+  - Нидерланды
+  - Нидерланды (2)
+  - Бразилия (3)
+  - Бразилия (4)
+  - Япония (2)
+  - Нидерланды (3)
+  - Нидерланды (4)
   - Германия
   - Германия (2)
   - Германия (3)
   - Германия (4)
   - Германия (5)
-  - Нидерланды
-  - Нидерланды (2)
+  - Нидерланды (5)
+  - Нидерланды (6)
+  - Нидерланды (7)
   - Польша
   - Польша (2)
   - Финляндия
-  - Финляндия (2)
   - Швеция
   - Швеция (2)
   - Швеция (3)
   - Литва
   - Литва (2)
   - Литва (3)
-  - Литва (4)
   - Швейцария
   - Франция
   - Франция (2)
@@ -1660,6 +1618,7 @@ proxy-groups:
   - Франция (5)
   - Италия
   - Румыния
+  - Румыния (2)
   - Болгария
   - Казахстан
   - США
@@ -1668,10 +1627,11 @@ proxy-groups:
   - США (4)
   - США (5)
   - Канада
-  - Бразилия
-  - Бразилия (2)
-  - Бразилия (3)
-  - Япония
+  - Канада (2)
+  - Бразилия (5)
+  - Бразилия (6)
+  - Бразилия (7)
+  - Япония (3)
   - Сингапур
   - Сингапур (2)
   - Сингапур (3)
@@ -1682,37 +1642,13 @@ proxy-groups:
   - Europe (5)
   - Россия
   - Россия (2)
-  - Бразилия (4)
-  - Бразилия (5)
   - Германия (6)
-  - Япония (2)
-  - Нидерланды (3)
-  - Нидерланды (4)
-  - Бразилия (6)
-  - Бразилия (7)
-  - Германия (7)
-  - Япония (3)
-  - Нидерланды (5)
-  - Нидерланды (6)
-  - Германия (8)
   - Польша (3)
-  - Финляндия (3)
-  - Нидерланды (7)
+  - Финляндия (2)
+  - Нидерланды (8)
   - Швеция (4)
   - Europe (6)
   - Europe (7)
-  - Бразилия (8)
-  - Бразилия (9)
-  - Германия (9)
-  - Япония (4)
-  - Нидерланды (8)
-  - Нидерланды (9)
-  - Бразилия (10)
-  - Бразилия (11)
-  - Германия (10)
-  - Япония (5)
-  - Нидерланды (10)
-  - Нидерланды (11)
   - Europe (8)
   - Europe (9)
   - Europe (10)
@@ -1763,31 +1699,50 @@ proxy-groups:
   - Europe (55)
   - Europe (56)
   - Europe (57)
-  - Германия (11)
-  - Германия (12)
-  - Германия (13)
+  - Германия (7)
+  - Германия (8)
+  - Германия (9)
+  - Бразилия (8)
+  - Бразилия (9)
+  - Япония (4)
+  - Нидерланды (9)
+  - Нидерланды (10)
+  - Бразилия (10)
+  - Бразилия (11)
+  - Япония (5)
+  - Нидерланды (11)
+  - Нидерланды (12)
 - name: 🚀 Выбор сервера
   type: select
   proxies:
   - ♻️ Авто
+  - Бразилия
+  - Бразилия (2)
+  - Япония
+  - Нидерланды
+  - Нидерланды (2)
+  - Бразилия (3)
+  - Бразилия (4)
+  - Япония (2)
+  - Нидерланды (3)
+  - Нидерланды (4)
   - Германия
   - Германия (2)
   - Германия (3)
   - Германия (4)
   - Германия (5)
-  - Нидерланды
-  - Нидерланды (2)
+  - Нидерланды (5)
+  - Нидерланды (6)
+  - Нидерланды (7)
   - Польша
   - Польша (2)
   - Финляндия
-  - Финляндия (2)
   - Швеция
   - Швеция (2)
   - Швеция (3)
   - Литва
   - Литва (2)
   - Литва (3)
-  - Литва (4)
   - Швейцария
   - Франция
   - Франция (2)
@@ -1796,6 +1751,7 @@ proxy-groups:
   - Франция (5)
   - Италия
   - Румыния
+  - Румыния (2)
   - Болгария
   - Казахстан
   - США
@@ -1804,10 +1760,11 @@ proxy-groups:
   - США (4)
   - США (5)
   - Канада
-  - Бразилия
-  - Бразилия (2)
-  - Бразилия (3)
-  - Япония
+  - Канада (2)
+  - Бразилия (5)
+  - Бразилия (6)
+  - Бразилия (7)
+  - Япония (3)
   - Сингапур
   - Сингапур (2)
   - Сингапур (3)
@@ -1818,37 +1775,13 @@ proxy-groups:
   - Europe (5)
   - Россия
   - Россия (2)
-  - Бразилия (4)
-  - Бразилия (5)
   - Германия (6)
-  - Япония (2)
-  - Нидерланды (3)
-  - Нидерланды (4)
-  - Бразилия (6)
-  - Бразилия (7)
-  - Германия (7)
-  - Япония (3)
-  - Нидерланды (5)
-  - Нидерланды (6)
-  - Германия (8)
   - Польша (3)
-  - Финляндия (3)
-  - Нидерланды (7)
+  - Финляндия (2)
+  - Нидерланды (8)
   - Швеция (4)
   - Europe (6)
   - Europe (7)
-  - Бразилия (8)
-  - Бразилия (9)
-  - Германия (9)
-  - Япония (4)
-  - Нидерланды (8)
-  - Нидерланды (9)
-  - Бразилия (10)
-  - Бразилия (11)
-  - Германия (10)
-  - Япония (5)
-  - Нидерланды (10)
-  - Нидерланды (11)
   - Europe (8)
   - Europe (9)
   - Europe (10)
@@ -1899,9 +1832,19 @@ proxy-groups:
   - Europe (55)
   - Europe (56)
   - Europe (57)
-  - Германия (11)
-  - Германия (12)
-  - Германия (13)
+  - Германия (7)
+  - Германия (8)
+  - Германия (9)
+  - Бразилия (8)
+  - Бразилия (9)
+  - Япония (4)
+  - Нидерланды (9)
+  - Нидерланды (10)
+  - Бразилия (10)
+  - Бразилия (11)
+  - Япония (5)
+  - Нидерланды (11)
+  - Нидерланды (12)
   - DIRECT
 rules:
 - MATCH,🚀 Выбор сервера
