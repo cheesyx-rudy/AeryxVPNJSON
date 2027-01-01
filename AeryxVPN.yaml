@@ -9,156 +9,6 @@ tcp-concurrent: true
 profile:
   store-selected: true
 proxies:
-- name: Германия
-  type: vless
-  server: cdn-de.pixlora.org
-  port: 58383
-  tls: true
-  servername: cdn-de.pixlora.org
-  client-fingerprint: firefox
-  reality-opts:
-    public-key: qkNv_vvEeHBlubDM154C1l05Wjyaj1k0l3qY911gUQQ
-    short-id: dcb80b2936e64257
-  uuid: a2b5ca04-c4c9-0009-b23b-24be48d0b78a
-  flow: xtls-rprx-vision
-- name: Германия (2)
-  type: vless
-  server: 45.142.212.5
-  port: 8443
-  tls: true
-  servername: r-b5f92d.dobry.monster
-  client-fingerprint: firefox
-  reality-opts:
-    public-key: fprAi0x1a-xmlUlI79aOLLEmiKnGJhk3sqcgfZ0YbAA
-    short-id: 877cf2b4b108f847
-  uuid: a2b5ca04-c4c9-4a34-b23b-24be48d0b78a
-  flow: xtls-rprx-vision
-- name: Польша
-  type: vless
-  server: cdn-pl.pixlora.org
-  port: 58383
-  tls: true
-  servername: cdn-pl.pixlora.org
-  client-fingerprint: firefox
-  reality-opts:
-    public-key: qkNv_vvEeHBlubDM154C1l05Wjyaj1k0l3qY911gUQQ
-    short-id: dcb80b2936e64257
-  uuid: a2b5ca04-c4c9-0004-b23b-24be48d0b78a
-  flow: xtls-rprx-vision
-- name: Польша (2)
-  type: vless
-  server: 45.142.212.5
-  port: 8443
-  tls: true
-  servername: r-b5f92d.dobry.monster
-  client-fingerprint: firefox
-  reality-opts:
-    public-key: fprAi0x1a-xmlUlI79aOLLEmiKnGJhk3sqcgfZ0YbAA
-    short-id: 877cf2b4b108f847
-  uuid: a2b5ca04-c4c9-4a34-b23b-24be48d0b78a
-  flow: xtls-rprx-vision
-- name: Финляндия
-  type: vless
-  server: 109.120.151.242
-  port: 8443
-  tls: true
-  servername: node-c10ed6.dobry.monster
-  client-fingerprint: firefox
-  reality-opts:
-    public-key: S6KXeQc56BblFrV7dBby2oLQxTC8j_O_F_qdJsrLk10
-    short-id: c383d5f77a2d3711
-  uuid: a2b5ca04-c4c9-4a34-b23b-24be48d0b78a
-  flow: xtls-rprx-vision
-- name: Финляндия (2)
-  type: vless
-  server: 45.142.212.5
-  port: 8443
-  tls: true
-  servername: r-b5f92d.dobry.monster
-  client-fingerprint: firefox
-  reality-opts:
-    public-key: fprAi0x1a-xmlUlI79aOLLEmiKnGJhk3sqcgfZ0YbAA
-    short-id: 877cf2b4b108f847
-  uuid: a2b5ca04-c4c9-4a34-b23b-24be48d0b78a
-  flow: xtls-rprx-vision
-- name: Нидерланды
-  type: vless
-  server: 2.27.106.89
-  port: 43732
-  tls: true
-  servername: node-1ede94.dobry.monster
-  client-fingerprint: firefox
-  reality-opts:
-    public-key: u67Uzkec73ucHBgOOFjj6z3dACU69x1YbuF8bV1Xfhw
-    short-id: 4b00e532b27cf89d
-  uuid: a2b5ca04-c4c9-4a34-b23b-24be48d0b78a
-  flow: xtls-rprx-vision
-- name: Нидерланды (2)
-  type: vless
-  server: 45.142.212.5
-  port: 8443
-  tls: true
-  servername: r-b5f92d.dobry.monster
-  client-fingerprint: firefox
-  reality-opts:
-    public-key: fprAi0x1a-xmlUlI79aOLLEmiKnGJhk3sqcgfZ0YbAA
-    short-id: 877cf2b4b108f847
-  uuid: a2b5ca04-c4c9-4a34-b23b-24be48d0b78a
-  flow: xtls-rprx-vision
-- name: Швеция
-  type: vless
-  server: media-se.pixlora.org
-  port: 443
-  tls: true
-  servername: media-se.pixlora.org
-  client-fingerprint: firefox
-  reality-opts:
-    public-key: Ik_BsI-m3EJm81zKhx908Mumnjb3kWAleQMBM1fEqUI
-    short-id: bcb391c3b1048e51
-  uuid: a2b5ca04-c4c9-0003-b23b-24be48d0b78a
-  flow: xtls-rprx-vision
-- name: Швеция (2)
-  type: vless
-  server: 45.142.212.5
-  port: 8443
-  tls: true
-  servername: r-b5f92d.dobry.monster
-  client-fingerprint: firefox
-  reality-opts:
-    public-key: fprAi0x1a-xmlUlI79aOLLEmiKnGJhk3sqcgfZ0YbAA
-    short-id: 877cf2b4b108f847
-  uuid: a2b5ca04-c4c9-4a34-b23b-24be48d0b78a
-  flow: xtls-rprx-vision
-- name: Europe
-  type: vless
-  server: 188.72.112.1
-  port: 443
-  tls: true
-  servername: yccdn.cloud.yandex.net
-  alpn:
-  - http/1.1
-  - h2
-  client-fingerprint: firefox
-  uuid: 0b7a4531-8724-400f-87d8-68990f3116d5
-  network: xhttp
-  xhttp-opts:
-    path: /
-    host: 188.72.112.1
-- name: Europe (2)
-  type: vless
-  server: 85.193.80.19
-  port: 12443
-  tls: true
-  servername: ligastavok.ru
-  client-fingerprint: firefox
-  reality-opts:
-    public-key: kDEc42JBZxig3BrLD3V1ofs3oJZk15-ANWN-rM0JW10
-    short-id: f28145401b4f633a
-  uuid: 04f4dfde-6366-4d57-8bb0-3a9f39ccbb08
-  network: xhttp
-  xhttp-opts:
-    path: /
-    host: 85.193.80.19
 - name: Швейцария
   type: vless
   server: 185.186.76.37
@@ -171,7 +21,7 @@ proxies:
     short-id: fcea5dee
   uuid: ef52d135-09a8-4a4d-990b-c63a1df4dda1
   flow: xtls-rprx-vision
-- name: Швеция (3)
+- name: Швеция
   type: vless
   server: node1.piproot.gv.uy
   port: 49283
@@ -210,7 +60,14 @@ proxies:
     public-key: qTD5n8GkCYcA1bk4iUfstQvpIQKmfkGQB5o5Aq5RDD4
     short-id: a301b593
   uuid: d685033d-1bc9-443a-ba10-e4b1ce9c3bd0
-- name: Нидерланды (3)
+- name: Франция
+  type: hysteria2
+  server: vpn-fr-001.fastervpn.world
+  port: 443
+  tls: true
+  servername: vpn-fr-001.fastervpn.world
+  password: H7mP2xY9kJ4nQ8wR5tF6vB3z
+- name: Нидерланды
   type: hysteria2
   server: 172.239.237.120
   port: 47751
@@ -219,6 +76,20 @@ proxies:
   password: kZcIGgZ56NMs0lhYOyHoBdhTmTZoibQU
   obfs: salamander
   obfs-password: wyoOcudctAvHXATWFq6_2dNYgOD3htWY
+- name: Россия
+  type: hysteria2
+  server: 109.107.189.78
+  port: 443
+  tls: true
+  servername: arena-pl.lalibobi.online
+  password: cba11bd8-5b5f-436b-a006-3df053b31a83
+- name: Россия (2)
+  type: hysteria2
+  server: arena-pl.lalibobi.online
+  port: 443
+  tls: true
+  servername: arena-pl.lalibobi.online
+  password: cba11bd8-5b5f-436b-a006-3df053b31a83
 - name: Швейцария (3)
   type: vless
   server: 185.186.76.37
@@ -231,7 +102,7 @@ proxies:
     short-id: fcea5dee
   uuid: ef52d135-09a8-4a4d-990b-c63a1df4dda1
   flow: xtls-rprx-vision
-- name: Швеция (4)
+- name: Швеция (2)
   type: vless
   server: node1.piproot.gv.uy
   port: 49283
@@ -270,7 +141,14 @@ proxies:
     public-key: qTD5n8GkCYcA1bk4iUfstQvpIQKmfkGQB5o5Aq5RDD4
     short-id: a301b593
   uuid: d685033d-1bc9-443a-ba10-e4b1ce9c3bd0
-- name: Нидерланды (4)
+- name: Франция (2)
+  type: hysteria2
+  server: vpn-fr-001.fastervpn.world
+  port: 443
+  tls: true
+  servername: vpn-fr-001.fastervpn.world
+  password: H7mP2xY9kJ4nQ8wR5tF6vB3z
+- name: Нидерланды (2)
   type: hysteria2
   server: 172.239.237.120
   port: 47751
@@ -279,30 +157,363 @@ proxies:
   password: kZcIGgZ56NMs0lhYOyHoBdhTmTZoibQU
   obfs: salamander
   obfs-password: wyoOcudctAvHXATWFq6_2dNYgOD3htWY
-- name: Россия
-  type: vless
-  server: 185.86.145.174
-  port: 20004
+- name: Россия (3)
+  type: hysteria2
+  server: 109.107.189.78
+  port: 443
   tls: true
-  servername: ligastavok.ru
-  client-fingerprint: chrome
-  reality-opts:
-    public-key: kDEc42JBZxig3BrLD3V1ofs3oJZk15-ANWN-rM0JW10
-    short-id: f28145401b4f633a
-  uuid: 64790fe1-c8da-4241-8b1c-790c5e9a5a43
-  flow: xtls-rprx-vision
-- name: Россия (2)
-  type: vless
-  server: 185.86.145.50
-  port: 10488
+  servername: arena-pl.lalibobi.online
+  password: cba11bd8-5b5f-436b-a006-3df053b31a83
+- name: Россия (4)
+  type: hysteria2
+  server: arena-pl.lalibobi.online
+  port: 443
   tls: true
-  servername: ligastavok.ru
-  client-fingerprint: chrome
+  servername: arena-pl.lalibobi.online
+  password: cba11bd8-5b5f-436b-a006-3df053b31a83
+- name: Europe
+  type: vless
+  server: 85.239.144.160
+  port: 443
+  tls: true
+  servername: germ.whvpn.sbs
+  client-fingerprint: firefox
   reality-opts:
-    public-key: kDEc42JBZxig3BrLD3V1ofs3oJZk15-ANWN-rM0JW10
-    short-id: f28145401b4f633a
-  uuid: 58dd4bff-8652-41c1-b2df-f18da4874436
+    public-key: uIfzxvitWVU4aJfi_pZuLbkGhBSI5tWc9WSx1qzyE3A
+    short-id: 4fdf35c37a675f6a
+  uuid: 35b50be6-5a34-4128-88b5-bea0382f9a8e
+  network: grpc
+  grpc-opts:
+    grpc-service-name: assets/media/browser.js
+- name: Europe (2)
+  type: vless
+  server: 194.77.69.247
+  port: 443
+  tls: true
+  servername: de11.hagrid-connected.com
+  client-fingerprint: firefox
+  uuid: d3ef4b75-1bd6-4e0f-9c85-f30acd846006
   flow: xtls-rprx-vision
+- name: Europe (3)
+  type: vless
+  server: 54.38.157.91
+  port: 443
+  tls: true
+  servername: www.googletagmanager.com
+  client-fingerprint: firefox
+  reality-opts:
+    public-key: TfZHa31NochB1wCz6vwh7k3S9lr_yiBtIEgorgRa9UE
+    short-id: 14edb7b0
+  uuid: 2af54d80-3d6f-48d6-8a07-81e6b9487634
+  flow: xtls-rprx-vision
+- name: Europe (4)
+  type: vless
+  server: 81.90.17.116
+  port: 777
+  tls: true
+  servername: it.nvidia.com
+  client-fingerprint: firefox
+  reality-opts:
+    public-key: gZOtLZfYWKRYVhsOy4Ks9-mxZRxRyQ3BTpSUOsKafyU
+    short-id: 8a0cce76
+  uuid: 3716f057-f2d3-4924-8998-7a5729af7304
+  network: grpc
+  grpc-opts:
+    grpc-service-name: ''
+- name: Europe (5)
+  type: vless
+  server: 94.126.225.119
+  port: 443
+  tls: true
+  servername: www.ubuntu.com
+  client-fingerprint: firefox
+  reality-opts:
+    public-key: 0UU8Ko7mNFGspv-PWgpn5I4NUmKP81TJLJJDcUn_iCY
+    short-id: 0158b5b2be800c56
+  uuid: 3e5a3850-35d1-4e6d-9028-33a65af4903b
+  flow: xtls-rprx-vision
+- name: Europe (6)
+  type: vless
+  server: 153.70.230.18
+  port: 443
+  tls: true
+  servername: media11139cff.juivert.ir
+  client-fingerprint: firefox
+  uuid: ad2a3c5f-689a-437a-beae-768e96757c3f
+- name: Europe (7)
+  type: vless
+  server: 135.125.185.127
+  port: 443
+  tls: true
+  servername: amp-api-edge.apps.apple.com
+  client-fingerprint: firefox
+  reality-opts:
+    public-key: YVSZfjQgQXCwomkYtzLuCP0XawgT-pC8Re6tCkx-lX8
+    short-id: c4f79f4e81588ef5
+  uuid: 456c5baf-9079-47e6-97c5-249bc96daacb
+  flow: xtls-rprx-vision
+- name: Europe (8)
+  type: vless
+  server: 109.66.98.77
+  port: 443
+  tls: true
+  servername: 3635cct.nl20.h1clayd.shop
+  client-fingerprint: firefox
+  reality-opts:
+    public-key: 3NaCOBUb50z09hFJyI2X3RyW-FNEiC2PDxP8BssY-2c
+    short-id: ba451acdec853fb8
+  uuid: 2fdf0aa3-2133-471b-a20e-c1abcf3fee74
+  flow: xtls-rprx-vision
+- name: Europe (9)
+  type: vless
+  server: 5.149.254.13
+  port: 443
+  tls: true
+  servername: www.ubuntu.com
+  client-fingerprint: firefox
+  reality-opts:
+    public-key: GrQb3mGyQCZk2HY-46YyA7VTG7-KUNWjSgUKxSh-D14
+    short-id: 992550e8bb0f53a6
+  uuid: d11ba951-ffc0-48f0-9058-beef0d340c87
+  flow: xtls-rprx-vision
+- name: Europe (10)
+  type: vless
+  server: 98.142.252.155
+  port: 443
+  tls: true
+  servername: www.ubuntu.com
+  client-fingerprint: firefox
+  reality-opts:
+    public-key: vft_AQI7N5nuEmVTQOCTdvBptu8IJhUFxti34pMIr3I
+    short-id: 4798be7de4e76503
+  uuid: 2418be7f-eba6-4816-af52-91d6dd12fa97
+  flow: xtls-rprx-vision
+- name: Europe (11)
+  type: vless
+  server: 51.68.221.7
+  port: 443
+  tls: true
+  servername: amp-api-edge.apps.apple.com
+  client-fingerprint: firefox
+  reality-opts:
+    public-key: x9Z2AGeDTAkGCa6UYZd0BDbztPv0RuY3OryoQzTKDyw
+    short-id: 47cf96d126b2c8f0
+  uuid: 8132b9ec-1ce8-4a61-973f-78cb84602b79
+  flow: xtls-rprx-vision
+- name: Europe (12)
+  type: vless
+  server: 82.41.188.158
+  port: 443
+  tls: true
+  servername: f3b21at.de23.hopnode.icu
+  client-fingerprint: firefox
+  reality-opts:
+    public-key: lneTk9CP66okHF_VgXVaSj_QNpRzEmvrAmRxmux5JVU
+    short-id: 08485ad122fafbd5
+  uuid: 0381455c-bfd2-44f0-8537-127e168a04a1
+- name: Europe (13)
+  type: vless
+  server: 146.59.83.117
+  port: 443
+  tls: true
+  servername: www.cloudflare.com
+  client-fingerprint: firefox
+  reality-opts:
+    public-key: I-GjSqEth-kfU_GqsnsKG51ZmnzGJL8-6ix2HMYmpAg
+    short-id: b36c088eb2
+  uuid: b6f58039-8538-48b1-ba0a-d1a9d535d3a3
+  flow: xtls-rprx-vision
+- name: Europe (14)
+  type: vless
+  server: 82.24.154.22
+  port: 443
+  tls: true
+  servername: f3b21at.de23.hopnode.icu
+  client-fingerprint: firefox
+  reality-opts:
+    public-key: lneTk9CP66okHF_VgXVaSj_QNpRzEmvrAmRxmux5JVU
+    short-id: 08485ad122fafbd5
+  uuid: 0381455c-bfd2-44f0-8537-127e168a04a1
+- name: Europe (15)
+  type: vless
+  server: 57.128.159.177
+  port: 443
+  tls: true
+  servername: www.cloudflare.com
+  client-fingerprint: firefox
+  reality-opts:
+    public-key: ZxEUAHeyhwAY6Pd_mYrDmXvLLpIWYrDreKMRoEa6A3k
+    short-id: 91caff7495c0
+  uuid: 0574bf4a-8d71-4eb0-898c-e0505d2bcd06
+  flow: xtls-rprx-vision
+- name: Europe (16)
+  type: vless
+  server: 185.181.165.241
+  port: 443
+  tls: true
+  servername: www.ubuntu.com
+  client-fingerprint: firefox
+  reality-opts:
+    public-key: 8MdrTKtthdvEjsSBAQ1HdLvGbDk6UMEQGHUx-cU6GW4
+    short-id: ba641dc5b89780c3
+  uuid: c25d0d61-e7e1-4ff5-a93e-ec4096bb190a
+  flow: xtls-rprx-vision
+- name: Europe (17)
+  type: vless
+  server: 185.181.165.172
+  port: 443
+  tls: true
+  servername: www.ubuntu.com
+  client-fingerprint: firefox
+  reality-opts:
+    public-key: IzaPcjmstQaKL_JxeVY-y_buKnIb8bBmddOsYSokT0A
+    short-id: 69b3801f8bc7f02b
+  uuid: 15c0d2a5-7cf7-459d-9bc5-5f661141bd00
+  flow: xtls-rprx-vision
+- name: Europe (18)
+  type: vless
+  server: 37.1.205.252
+  port: 443
+  tls: true
+  servername: www.ubuntu.com
+  client-fingerprint: firefox
+  reality-opts:
+    public-key: MgWLj5vkaCJYdmKXeI-tIO0zHNnsNkfT2vrS7yDdxms
+    short-id: a21bbb7f47b9b7e6
+  uuid: 7e78dd2f-80df-4454-9d3e-5818da31d9ad
+  flow: xtls-rprx-vision
+- name: Europe (19)
+  type: vless
+  server: 84.75.64.108
+  port: 443
+  tls: true
+  servername: bcd707t.es21.hopnode.icu
+  client-fingerprint: firefox
+  reality-opts:
+    public-key: WgZwocWa7C-smuu-d1SreoeSHICZ-MTilrIA5XQ0lmY
+    short-id: 44c5c40fa91e2b97
+  uuid: 45e66283-51ea-4184-8104-bef27b73b989
+  flow: xtls-rprx-vision
+- name: Europe (20)
+  type: vless
+  server: 31.76.104.19
+  port: 2083
+  tls: true
+  servername: onecloudstream.com
+  client-fingerprint: firefox
+  uuid: c41d4411-a8d7-4ac4-83ed-4f0398f171ed
+  network: ws
+  ws-opts:
+    path: /vless-ws
+    headers: {}
+- name: Europe (21)
+  type: vless
+  server: ad9b92x.pl4.fernpath.top
+  port: 443
+  tls: true
+  servername: ad9b92x.pl4.fernpath.top
+  client-fingerprint: firefox
+  reality-opts:
+    public-key: U4KImCJ38rfcb5KnL4dTGstVuAtXcfek2SoMUn6mmyU
+    short-id: dfc038354e83b80e
+  uuid: 2572194e-39b2-4c45-a0a5-a29d3fb4c722
+  network: xhttp
+  xhttp-opts:
+    path: /ae6ebfd243fc
+    host: ad9b92x.pl4.fernpath.top
+    mode: auto
+- name: Europe (22)
+  type: vless
+  server: 185.253.116.84
+  port: 443
+  tls: true
+  servername: www.cloudflare.com
+  client-fingerprint: firefox
+  reality-opts:
+    public-key: QpLsU91Oy3VtG-S7wJwUueTD_M0198Ez8tnZl7lnAH4
+    short-id: 22c4396bd4bc
+  uuid: 19e85cce-23f3-4a4b-b28d-56104bf245a3
+  flow: xtls-rprx-vision
+- name: Europe (23)
+  type: vless
+  server: 89.125.75.25
+  port: 443
+  tls: true
+  servername: edd58f74-2a8b-4c69-9f41-c28be021fb19.sscdn.top
+  alpn:
+  - http/1.1
+  client-fingerprint: safari
+  uuid: 7a992066-f87b-45cd-80aa-d9c660a20ff5
+  network: ws
+  ws-opts:
+    path: /s0/websocket
+    headers:
+      Host: edd58f74-2a8b-4c69-9f41-c28be021fb19.sscdn.top
+- name: Europe (24)
+  type: vless
+  server: 209.200.246.148
+  port: 443
+  tls: true
+  servername: www.cloudflare.com
+  client-fingerprint: firefox
+  reality-opts:
+    public-key: uTmb-ytXsx8p0fkBz7A76SHpWk7_oVutIA4LGTE8BQk
+    short-id: f98843107912e782
+  uuid: ca52e2b6-fb9f-4dac-b6dc-49da9923f251
+  flow: xtls-rprx-vision
+- name: Europe (25)
+  type: vless
+  server: 82.41.188.67
+  port: 443
+  tls: true
+  servername: 9adc8ft.pl14.hopnode.icu
+  client-fingerprint: firefox
+  reality-opts:
+    public-key: N4reaIrvthnhHKlvFBOOzwmGl9nUVG-TKbaINVlKWXc
+    short-id: a617e095283c19d1
+  uuid: 97095dcd-28c1-40c6-be6f-aa1679119586
+- name: Германия
+  type: vless
+  server: f7c73ft.de22.tidalnest.shop
+  port: 443
+  tls: true
+  servername: f7c73ft.de22.tidalnest.shop
+  client-fingerprint: firefox
+  reality-opts:
+    public-key: NEgcAsBiJpdI_Wqwqmayi3Id7Dn20UYfYf4XYy4tk2s
+    short-id: bb97ca24454c4148
+  uuid: fdadd74f-48ae-44b6-9a56-2cb6277fbd61
+  flow: xtls-rprx-vision
+- name: Германия (2)
+  type: vless
+  server: 62d7cbg.de22.tidalnest.shop
+  port: 443
+  tls: true
+  servername: 62d7cbg.de22.tidalnest.shop
+  client-fingerprint: firefox
+  reality-opts:
+    public-key: K9tnbRpkIb_qaxeAD1VsW5njlHAmf4OyXmkNWP0EClc
+    short-id: 53e972f655b7b0cc
+  uuid: fdadd74f-48ae-44b6-9a56-2cb6277fbd61
+  network: grpc
+  grpc-opts:
+    grpc-service-name: 918d367ad2eb
+- name: Германия (3)
+  type: vless
+  server: 5c2965x.de22.tidalnest.shop
+  port: 443
+  tls: true
+  servername: 5c2965x.de22.tidalnest.shop
+  client-fingerprint: firefox
+  reality-opts:
+    public-key: JQ3AJtQBbj0R-kvhLY2dDKEFjOWKLcQh7J5GyUcYZxk
+    short-id: 06143d429c43a38a
+  uuid: fdadd74f-48ae-44b6-9a56-2cb6277fbd61
+  network: xhttp
+  xhttp-opts:
+    path: /729c1ecf8979
+    host: 5c2965x.de22.tidalnest.shop
+    mode: auto
 - name: Швейцария (5)
   type: vless
   server: 185.186.76.37
@@ -315,7 +526,7 @@ proxies:
     short-id: fcea5dee
   uuid: ef52d135-09a8-4a4d-990b-c63a1df4dda1
   flow: xtls-rprx-vision
-- name: Швеция (5)
+- name: Швеция (3)
   type: vless
   server: node1.piproot.gv.uy
   port: 49283
@@ -354,7 +565,14 @@ proxies:
     public-key: qTD5n8GkCYcA1bk4iUfstQvpIQKmfkGQB5o5Aq5RDD4
     short-id: a301b593
   uuid: d685033d-1bc9-443a-ba10-e4b1ce9c3bd0
-- name: Нидерланды (5)
+- name: Франция (3)
+  type: hysteria2
+  server: vpn-fr-001.fastervpn.world
+  port: 443
+  tls: true
+  servername: vpn-fr-001.fastervpn.world
+  password: H7mP2xY9kJ4nQ8wR5tF6vB3z
+- name: Нидерланды (3)
   type: hysteria2
   server: 172.239.237.120
   port: 47751
@@ -363,30 +581,20 @@ proxies:
   password: kZcIGgZ56NMs0lhYOyHoBdhTmTZoibQU
   obfs: salamander
   obfs-password: wyoOcudctAvHXATWFq6_2dNYgOD3htWY
-- name: Россия (3)
-  type: vless
-  server: 185.86.145.174
-  port: 20004
+- name: Россия (5)
+  type: hysteria2
+  server: 109.107.189.78
+  port: 443
   tls: true
-  servername: ligastavok.ru
-  client-fingerprint: chrome
-  reality-opts:
-    public-key: kDEc42JBZxig3BrLD3V1ofs3oJZk15-ANWN-rM0JW10
-    short-id: f28145401b4f633a
-  uuid: 64790fe1-c8da-4241-8b1c-790c5e9a5a43
-  flow: xtls-rprx-vision
-- name: Россия (4)
-  type: vless
-  server: 185.86.145.50
-  port: 10488
+  servername: arena-pl.lalibobi.online
+  password: cba11bd8-5b5f-436b-a006-3df053b31a83
+- name: Россия (6)
+  type: hysteria2
+  server: arena-pl.lalibobi.online
+  port: 443
   tls: true
-  servername: ligastavok.ru
-  client-fingerprint: chrome
-  reality-opts:
-    public-key: kDEc42JBZxig3BrLD3V1ofs3oJZk15-ANWN-rM0JW10
-    short-id: f28145401b4f633a
-  uuid: 58dd4bff-8652-41c1-b2df-f18da4874436
-  flow: xtls-rprx-vision
+  servername: arena-pl.lalibobi.online
+  password: cba11bd8-5b5f-436b-a006-3df053b31a83
 - name: Швейцария (7)
   type: vless
   server: 185.186.76.37
@@ -399,7 +607,7 @@ proxies:
     short-id: fcea5dee
   uuid: ef52d135-09a8-4a4d-990b-c63a1df4dda1
   flow: xtls-rprx-vision
-- name: Швеция (6)
+- name: Швеция (4)
   type: vless
   server: node1.piproot.gv.uy
   port: 49283
@@ -438,7 +646,14 @@ proxies:
     public-key: qTD5n8GkCYcA1bk4iUfstQvpIQKmfkGQB5o5Aq5RDD4
     short-id: a301b593
   uuid: d685033d-1bc9-443a-ba10-e4b1ce9c3bd0
-- name: Нидерланды (6)
+- name: Франция (4)
+  type: hysteria2
+  server: vpn-fr-001.fastervpn.world
+  port: 443
+  tls: true
+  servername: vpn-fr-001.fastervpn.world
+  password: H7mP2xY9kJ4nQ8wR5tF6vB3z
+- name: Нидерланды (4)
   type: hysteria2
   server: 172.239.237.120
   port: 47751
@@ -447,657 +662,204 @@ proxies:
   password: kZcIGgZ56NMs0lhYOyHoBdhTmTZoibQU
   obfs: salamander
   obfs-password: wyoOcudctAvHXATWFq6_2dNYgOD3htWY
-- name: Europe (3)
-  type: vless
-  server: 81.90.17.116
-  port: 777
-  tls: true
-  servername: it.nvidia.com
-  client-fingerprint: firefox
-  reality-opts:
-    public-key: gZOtLZfYWKRYVhsOy4Ks9-mxZRxRyQ3BTpSUOsKafyU
-    short-id: 8a0cce76
-  uuid: 3716f057-f2d3-4924-8998-7a5729af7304
-  network: grpc
-  grpc-opts:
-    grpc-service-name: ''
-- name: Europe (4)
-  type: vless
-  server: 45.13.226.225
+- name: Россия (7)
+  type: hysteria2
+  server: 109.107.189.78
   port: 443
   tls: true
-  servername: www.ubuntu.com
+  servername: arena-pl.lalibobi.online
+  password: cba11bd8-5b5f-436b-a006-3df053b31a83
+- name: Россия (8)
+  type: hysteria2
+  server: arena-pl.lalibobi.online
+  port: 443
+  tls: true
+  servername: arena-pl.lalibobi.online
+  password: cba11bd8-5b5f-436b-a006-3df053b31a83
+- name: Германия (4)
+  type: vless
+  server: 104.171.139.195
+  port: 5003
+  tls: true
+  servername: de.centermass.net
+  alpn:
+  - h2
+  client-fingerprint: firefox
+  uuid: b3eb0a87-8944-45a9-89b2-6b412bda52d0
+  network: xhttp
+  xhttp-opts:
+    path: /media/playback/v1/SessionGateway
+    host: 104.171.139.195
+    mode: packet-up
+    extra:
+      scMaxEachPostBytes: 262144-524288
+      scMinPostsIntervalMs: 20-40
+      seqKey: part
+      seqPlacement: query
+      sessionIDKey: upload_id
+      sessionIDLength: 20-24
+      sessionIDPlacement: query
+      sessionIDTable: Base62
+      uplinkDataPlacement: body
+      uplinkHTTPMethod: POST
+      xPaddingBytes: 24-48
+      xPaddingHeader: X-Request-Id
+      xPaddingMethod: tokenish
+      xPaddingObfsMode: true
+      xPaddingPlacement: header
+      xmux:
+        cMaxReuseTimes: 0
+        hKeepAlivePeriod: 0
+        hMaxRequestTimes: 600-900
+        hMaxReusableSecs: 1800-3000
+        maxConnections: 3
+- name: Польша
+  type: vless
+  server: 82.202.142.133
+  port: 5003
+  tls: true
+  servername: google.fr
   client-fingerprint: firefox
   reality-opts:
-    public-key: 0Ja5mPh9DFuigzQVeCBS-IXirEU4SrK6Q5IL0zhkJTE
-    short-id: ddb51529ec3fe73a
-  uuid: b28b961d-a230-4259-918d-57230f1a74eb
+    public-key: SHIYN7zN9aFVxwKK-bIvDbhUgtHvlBhDi1qSl2sWwRw
+    short-id: e7
+  uuid: b3eb0a87-8944-45a9-89b2-6b412bda52d0
   flow: xtls-rprx-vision
-- name: Europe (5)
+- name: Финляндия
   type: vless
-  server: 54.38.157.91
-  port: 443
-  tls: true
-  servername: www.googletagmanager.com
-  client-fingerprint: firefox
-  reality-opts:
-    public-key: TfZHa31NochB1wCz6vwh7k3S9lr_yiBtIEgorgRa9UE
-    short-id: 14edb7b0
-  uuid: 2af54d80-3d6f-48d6-8a07-81e6b9487634
-  flow: xtls-rprx-vision
-- name: Europe (6)
-  type: vless
-  server: 153.70.230.18
-  port: 443
-  tls: true
-  servername: media11139cff.juivert.ir
-  client-fingerprint: firefox
-  uuid: ad2a3c5f-689a-437a-beae-768e96757c3f
-- name: Europe (7)
-  type: vless
-  server: 194.77.69.247
-  port: 443
-  tls: true
-  servername: de11.hagrid-connected.com
-  client-fingerprint: firefox
-  uuid: d3ef4b75-1bd6-4e0f-9c85-f30acd846006
-  flow: xtls-rprx-vision
-- name: Europe (8)
-  type: vless
-  server: 109.66.98.77
-  port: 443
-  tls: true
-  servername: 3635cct.nl20.h1clayd.shop
-  client-fingerprint: firefox
-  reality-opts:
-    public-key: 3NaCOBUb50z09hFJyI2X3RyW-FNEiC2PDxP8BssY-2c
-    short-id: ba451acdec853fb8
-  uuid: 2fdf0aa3-2133-471b-a20e-c1abcf3fee74
-  flow: xtls-rprx-vision
-- name: Europe (9)
-  type: vless
-  server: 85.239.144.160
-  port: 443
-  tls: true
-  servername: germ.whvpn.sbs
-  client-fingerprint: firefox
-  reality-opts:
-    public-key: uIfzxvitWVU4aJfi_pZuLbkGhBSI5tWc9WSx1qzyE3A
-    short-id: 4fdf35c37a675f6a
-  uuid: 35b50be6-5a34-4128-88b5-bea0382f9a8e
-  network: grpc
-  grpc-opts:
-    grpc-service-name: assets/media/browser.js
-- name: Europe (10)
-  type: vless
-  server: 152.53.198.117
-  port: 443
-  tls: true
-  servername: www.tesla.com
-  client-fingerprint: firefox
-  reality-opts:
-    public-key: g_pecjKJRPvpZJMYpacMN_Dz1_h5i8gVZtJZJrS2JQE
-    short-id: a1b2c3d4e5f60718
-  uuid: 0a0f5105-92d5-4718-97f3-3c8818490032
-  flow: xtls-rprx-vision
-- name: Europe (11)
-  type: vless
-  server: 5.149.254.13
-  port: 443
-  tls: true
-  servername: www.ubuntu.com
-  client-fingerprint: firefox
-  reality-opts:
-    public-key: GrQb3mGyQCZk2HY-46YyA7VTG7-KUNWjSgUKxSh-D14
-    short-id: 992550e8bb0f53a6
-  uuid: d11ba951-ffc0-48f0-9058-beef0d340c87
-  flow: xtls-rprx-vision
-- name: Europe (12)
-  type: vless
-  server: 94.126.225.119
-  port: 443
-  tls: true
-  servername: www.ubuntu.com
-  client-fingerprint: firefox
-  reality-opts:
-    public-key: 0UU8Ko7mNFGspv-PWgpn5I4NUmKP81TJLJJDcUn_iCY
-    short-id: 0158b5b2be800c56
-  uuid: 3e5a3850-35d1-4e6d-9028-33a65af4903b
-  flow: xtls-rprx-vision
-- name: Europe (13)
-  type: vless
-  server: 98.142.252.155
-  port: 443
-  tls: true
-  servername: www.ubuntu.com
-  client-fingerprint: firefox
-  reality-opts:
-    public-key: vft_AQI7N5nuEmVTQOCTdvBptu8IJhUFxti34pMIr3I
-    short-id: 4798be7de4e76503
-  uuid: 2418be7f-eba6-4816-af52-91d6dd12fa97
-  flow: xtls-rprx-vision
-- name: Europe (14)
-  type: vless
-  server: 51.68.221.7
-  port: 443
-  tls: true
-  servername: amp-api-edge.apps.apple.com
-  client-fingerprint: firefox
-  reality-opts:
-    public-key: x9Z2AGeDTAkGCa6UYZd0BDbztPv0RuY3OryoQzTKDyw
-    short-id: 47cf96d126b2c8f0
-  uuid: 8132b9ec-1ce8-4a61-973f-78cb84602b79
-  flow: xtls-rprx-vision
-- name: Europe (15)
-  type: vless
-  server: 57.128.159.177
-  port: 443
-  tls: true
-  servername: www.cloudflare.com
-  client-fingerprint: firefox
-  reality-opts:
-    public-key: ZxEUAHeyhwAY6Pd_mYrDmXvLLpIWYrDreKMRoEa6A3k
-    short-id: 91caff7495c0
-  uuid: 0574bf4a-8d71-4eb0-898c-e0505d2bcd06
-  flow: xtls-rprx-vision
-- name: Europe (16)
-  type: vless
-  server: 185.181.165.172
-  port: 443
-  tls: true
-  servername: www.ubuntu.com
-  client-fingerprint: firefox
-  reality-opts:
-    public-key: IzaPcjmstQaKL_JxeVY-y_buKnIb8bBmddOsYSokT0A
-    short-id: 69b3801f8bc7f02b
-  uuid: 15c0d2a5-7cf7-459d-9bc5-5f661141bd00
-  flow: xtls-rprx-vision
-- name: Europe (17)
-  type: vless
-  server: 185.253.116.84
-  port: 443
-  tls: true
-  servername: www.cloudflare.com
-  client-fingerprint: firefox
-  reality-opts:
-    public-key: QpLsU91Oy3VtG-S7wJwUueTD_M0198Ez8tnZl7lnAH4
-    short-id: 22c4396bd4bc
-  uuid: 19e85cce-23f3-4a4b-b28d-56104bf245a3
-  flow: xtls-rprx-vision
-- name: Europe (18)
-  type: vless
-  server: 185.181.165.241
-  port: 443
-  tls: true
-  servername: www.ubuntu.com
-  client-fingerprint: firefox
-  reality-opts:
-    public-key: 8MdrTKtthdvEjsSBAQ1HdLvGbDk6UMEQGHUx-cU6GW4
-    short-id: ba641dc5b89780c3
-  uuid: c25d0d61-e7e1-4ff5-a93e-ec4096bb190a
-  flow: xtls-rprx-vision
-- name: Europe (19)
-  type: vless
-  server: 135.125.185.127
-  port: 443
-  tls: true
-  servername: amp-api-edge.apps.apple.com
-  client-fingerprint: firefox
-  reality-opts:
-    public-key: YVSZfjQgQXCwomkYtzLuCP0XawgT-pC8Re6tCkx-lX8
-    short-id: c4f79f4e81588ef5
-  uuid: 456c5baf-9079-47e6-97c5-249bc96daacb
-  flow: xtls-rprx-vision
-- name: Europe (20)
-  type: vless
-  server: 172.99.189.219
+  server: 104.171.139.195
   port: 8443
   tls: true
-  servername: adfstat.yandex.ru
-  client-fingerprint: random
-  reality-opts:
-    public-key: JUkCK2CiHZ92Em3r49FEwQ8HXflDOnPXYWnrSmDG22s
-    short-id: d4b7e8c1a9f2b3e5
-  uuid: 652c1a22-1b2a-42f0-8b01-16de5ca99da3
-  flow: xtls-rprx-vision
-- name: Europe (21)
+  servername: lm.centermass.net
+  alpn:
+  - h2
+  client-fingerprint: firefox
+  uuid: b3eb0a87-8944-45a9-89b2-6b412bda52d0
+  network: xhttp
+  xhttp-opts:
+    path: /media/playback/v1/SessionGateway
+    host: 104.171.139.195
+    mode: packet-up
+    extra:
+      scMaxEachPostBytes: 262144-524288
+      scMinPostsIntervalMs: 20-40
+      seqKey: part
+      seqPlacement: query
+      sessionIDKey: upload_id
+      sessionIDLength: 20-24
+      sessionIDPlacement: query
+      sessionIDTable: Base62
+      uplinkDataPlacement: body
+      uplinkHTTPMethod: POST
+      xPaddingBytes: 24-48
+      xPaddingHeader: X-Request-Id
+      xPaddingMethod: tokenish
+      xPaddingObfsMode: true
+      xPaddingPlacement: header
+      xmux:
+        cMaxReuseTimes: 0
+        hKeepAlivePeriod: 0
+        hMaxRequestTimes: 600-900
+        hMaxReusableSecs: 1800-3000
+        maxConnections: 3
+- name: Нидерланды (5)
   type: vless
-  server: 84.75.64.108
+  server: 194.87.202.45
   port: 443
   tls: true
-  servername: bcd707t.es21.hopnode.icu
+  servername: nld.centermass.net
+  alpn:
+  - h2
   client-fingerprint: firefox
-  reality-opts:
-    public-key: WgZwocWa7C-smuu-d1SreoeSHICZ-MTilrIA5XQ0lmY
-    short-id: 44c5c40fa91e2b97
-  uuid: 45e66283-51ea-4184-8104-bef27b73b989
-  flow: xtls-rprx-vision
-- name: Europe (22)
+  uuid: b3eb0a87-8944-45a9-89b2-6b412bda52d0
+  network: xhttp
+  xhttp-opts:
+    path: /media/playback/v1/SessionGateway
+    host: 194.87.202.45
+    mode: packet-up
+    extra:
+      scMaxEachPostBytes: 262144-524288
+      scMinPostsIntervalMs: 20-40
+      seqKey: part
+      seqPlacement: query
+      sessionIDKey: upload_id
+      sessionIDLength: 20-24
+      sessionIDPlacement: query
+      sessionIDTable: Base62
+      uplinkDataPlacement: body
+      uplinkHTTPMethod: POST
+      xPaddingBytes: 24-48
+      xPaddingHeader: X-Request-Id
+      xPaddingMethod: tokenish
+      xPaddingObfsMode: true
+      xPaddingPlacement: header
+      xmux:
+        cMaxReuseTimes: 0
+        hKeepAlivePeriod: 0
+        hMaxRequestTimes: 600-900
+        hMaxReusableSecs: 1800-3000
+        maxConnections: 3
+- name: Швеция (5)
   type: vless
-  server: 172.99.189.110
-  port: 8443
+  server: 37.252.23.49
+  port: 443
   tls: true
-  servername: adfstat.yandex.ru
+  servername: sg.centermass.net
+  alpn:
+  - h2
   client-fingerprint: firefox
-  reality-opts:
-    public-key: JUkCK2CiHZ92Em3r49FEwQ8HXflDOnPXYWnrSmDG22s
-    short-id: d4b7e8c1a9f2b3e5
-  uuid: 652c1a22-1b2a-42f0-8b01-16de5ca99da3
-  flow: xtls-rprx-vision
-- name: Europe (23)
-  type: vless
-  server: 172.99.189.129
-  port: 8443
-  tls: true
-  servername: adfstat.yandex.ru
-  client-fingerprint: random
-  reality-opts:
-    public-key: JUkCK2CiHZ92Em3r49FEwQ8HXflDOnPXYWnrSmDG22s
-    short-id: d4b7e8c1a9f2b3e5
-  uuid: 652c1a22-1b2a-42f0-8b01-16de5ca99da3
-  flow: xtls-rprx-vision
-- name: Europe (24)
-  type: vless
-  server: 167.17.64.218
-  port: 8443
-  tls: true
-  servername: adfstat.yandex.ru
-  client-fingerprint: firefox
-  reality-opts:
-    public-key: JUkCK2CiHZ92Em3r49FEwQ8HXflDOnPXYWnrSmDG22s
-    short-id: d4b7e8c1a9f2b3e5
-  uuid: 652c1a22-1b2a-42f0-8b01-16de5ca99da3
-  flow: xtls-rprx-vision
-- name: Europe (25)
-  type: vless
-  server: 167.17.64.91
-  port: 8443
-  tls: true
-  servername: adfstat.yandex.ru
-  client-fingerprint: random
-  reality-opts:
-    public-key: JUkCK2CiHZ92Em3r49FEwQ8HXflDOnPXYWnrSmDG22s
-    short-id: d4b7e8c1a9f2b3e5
-  uuid: 652c1a22-1b2a-42f0-8b01-16de5ca99da3
-  flow: xtls-rprx-vision
+  uuid: b3eb0a87-8944-45a9-89b2-6b412bda52d0
+  network: xhttp
+  xhttp-opts:
+    path: /media/playback/v1/SessionGateway
+    host: 37.252.23.49
+    mode: packet-up
+    extra:
+      scMaxEachPostBytes: 262144-524288
+      scMinPostsIntervalMs: 20-40
+      seqKey: part
+      seqPlacement: query
+      sessionIDKey: upload_id
+      sessionIDLength: 20-24
+      sessionIDPlacement: query
+      sessionIDTable: Base62
+      uplinkDataPlacement: body
+      uplinkHTTPMethod: POST
+      xPaddingBytes: 24-48
+      xPaddingHeader: X-Request-Id
+      xPaddingMethod: tokenish
+      xPaddingObfsMode: true
+      xPaddingPlacement: header
+      xmux:
+        cMaxReuseTimes: 0
+        hKeepAlivePeriod: 0
+        hMaxRequestTimes: 600-900
+        hMaxReusableSecs: 1800-3000
+        maxConnections: 3
 - name: Europe (26)
   type: vless
-  server: 172.99.189.129
-  port: 8443
+  server: 185.86.145.174
+  port: 20004
   tls: true
-  servername: adfstat.yandex.ru
-  client-fingerprint: random
+  servername: ligastavok.ru
+  client-fingerprint: firefox
   reality-opts:
-    public-key: JUkCK2CiHZ92Em3r49FEwQ8HXflDOnPXYWnrSmDG22s
-    short-id: d4b7e8c1a9f2b3e5
-  uuid: 652c1a22-1b2a-42f0-8b01-16de5ca99da3
+    public-key: kDEc42JBZxig3BrLD3V1ofs3oJZk15-ANWN-rM0JW10
+    short-id: f28145401b4f633a
+  uuid: a317d10c-936a-4179-a4b2-996d258d75aa
   flow: xtls-rprx-vision
 - name: Europe (27)
   type: vless
-  server: 23.162.152.26
-  port: 8443
+  server: 185.86.145.141
+  port: 31312
   tls: true
-  servername: adfstat.yandex.ru
+  servername: ya.ru
   client-fingerprint: firefox
   reality-opts:
-    public-key: JUkCK2CiHZ92Em3r49FEwQ8HXflDOnPXYWnrSmDG22s
-    short-id: d4b7e8c1a9f2b3e5
-  uuid: 652c1a22-1b2a-42f0-8b01-16de5ca99da3
+    public-key: F3ZzIq_TPiL-4PZVYqp8KaEvz8lwaryC63HMNLdbZXI
+    short-id: 15affa0af66dfc79
+  uuid: 8254e249-8efe-480e-9def-0a965167b822
   flow: xtls-rprx-vision
-- name: Europe (28)
-  type: vless
-  server: 172.99.189.87
-  port: 8443
-  tls: true
-  servername: adfstat.yandex.ru
-  client-fingerprint: random
-  reality-opts:
-    public-key: JUkCK2CiHZ92Em3r49FEwQ8HXflDOnPXYWnrSmDG22s
-    short-id: d4b7e8c1a9f2b3e5
-  uuid: 652c1a22-1b2a-42f0-8b01-16de5ca99da3
-  flow: xtls-rprx-vision
-- name: Europe (29)
-  type: vless
-  server: 172.99.189.212
-  port: 8443
-  tls: true
-  servername: adfstat.yandex.ru
-  client-fingerprint: random
-  reality-opts:
-    public-key: JUkCK2CiHZ92Em3r49FEwQ8HXflDOnPXYWnrSmDG22s
-    short-id: d4b7e8c1a9f2b3e5
-  uuid: 652c1a22-1b2a-42f0-8b01-16de5ca99da3
-  flow: xtls-rprx-vision
-- name: Europe (30)
-  type: vless
-  server: 167.17.64.42
-  port: 8443
-  tls: true
-  servername: adfstat.yandex.ru
-  client-fingerprint: firefox
-  reality-opts:
-    public-key: JUkCK2CiHZ92Em3r49FEwQ8HXflDOnPXYWnrSmDG22s
-    short-id: d4b7e8c1a9f2b3e5
-  uuid: 652c1a22-1b2a-42f0-8b01-16de5ca99da3
-  flow: xtls-rprx-vision
-- name: Europe (31)
-  type: vless
-  server: 82.41.188.158
-  port: 443
-  tls: true
-  servername: f3b21at.de23.hopnode.icu
-  client-fingerprint: firefox
-  reality-opts:
-    public-key: lneTk9CP66okHF_VgXVaSj_QNpRzEmvrAmRxmux5JVU
-    short-id: 08485ad122fafbd5
-  uuid: 0381455c-bfd2-44f0-8537-127e168a04a1
-- name: Europe (32)
-  type: vless
-  server: 172.99.189.190
-  port: 8443
-  tls: true
-  servername: adfstat.yandex.ru
-  client-fingerprint: random
-  reality-opts:
-    public-key: JUkCK2CiHZ92Em3r49FEwQ8HXflDOnPXYWnrSmDG22s
-    short-id: d4b7e8c1a9f2b3e5
-  uuid: 652c1a22-1b2a-42f0-8b01-16de5ca99da3
-  flow: xtls-rprx-vision
-- name: Europe (33)
-  type: vless
-  server: 82.24.154.22
-  port: 443
-  tls: true
-  servername: f3b21at.de23.hopnode.icu
-  client-fingerprint: firefox
-  reality-opts:
-    public-key: lneTk9CP66okHF_VgXVaSj_QNpRzEmvrAmRxmux5JVU
-    short-id: 08485ad122fafbd5
-  uuid: 0381455c-bfd2-44f0-8537-127e168a04a1
-- name: Europe (34)
-  type: vless
-  server: 167.17.64.182
-  port: 8443
-  tls: true
-  servername: adfstat.yandex.ru
-  client-fingerprint: random
-  reality-opts:
-    public-key: JUkCK2CiHZ92Em3r49FEwQ8HXflDOnPXYWnrSmDG22s
-    short-id: d4b7e8c1a9f2b3e5
-  uuid: 652c1a22-1b2a-42f0-8b01-16de5ca99da3
-  flow: xtls-rprx-vision
-- name: Europe (35)
-  type: vless
-  server: 51.83.226.59
-  port: 443
-  tls: true
-  servername: amp-api-edge.apps.apple.com
-  client-fingerprint: firefox
-  reality-opts:
-    public-key: JmFlkv3PJtJJ9HVXHr9lU63TkypydYvyXCnbAsZDbiU
-    short-id: c352d0b0df2df08f
-  uuid: 5b0df1b7-45bb-4b72-8c7e-b4fb55629558
-  flow: xtls-rprx-vision
-- name: Europe (36)
-  type: vless
-  server: 172.99.189.174
-  port: 8443
-  tls: true
-  servername: adfstat.yandex.ru
-  client-fingerprint: random
-  reality-opts:
-    public-key: JUkCK2CiHZ92Em3r49FEwQ8HXflDOnPXYWnrSmDG22s
-    short-id: d4b7e8c1a9f2b3e5
-  uuid: 652c1a22-1b2a-42f0-8b01-16de5ca99da3
-  flow: xtls-rprx-vision
-- name: Europe (37)
-  type: vless
-  server: 31.76.104.19
-  port: 2083
-  tls: true
-  servername: onecloudstream.com
-  client-fingerprint: firefox
-  uuid: c41d4411-a8d7-4ac4-83ed-4f0398f171ed
-  network: ws
-  ws-opts:
-    path: /vless-ws
-    headers: {}
-- name: Europe (38)
-  type: vless
-  server: 23.162.152.214
-  port: 8443
-  tls: true
-  servername: adfstat.yandex.ru
-  client-fingerprint: random
-  reality-opts:
-    public-key: JUkCK2CiHZ92Em3r49FEwQ8HXflDOnPXYWnrSmDG22s
-    short-id: d4b7e8c1a9f2b3e5
-  uuid: 652c1a22-1b2a-42f0-8b01-16de5ca99da3
-  flow: xtls-rprx-vision
-- name: Europe (39)
-  type: vless
-  server: 146.59.83.117
-  port: 443
-  tls: true
-  servername: www.cloudflare.com
-  client-fingerprint: firefox
-  reality-opts:
-    public-key: I-GjSqEth-kfU_GqsnsKG51ZmnzGJL8-6ix2HMYmpAg
-    short-id: b36c088eb2
-  uuid: b6f58039-8538-48b1-ba0a-d1a9d535d3a3
-  flow: xtls-rprx-vision
-- name: Europe (40)
-  type: vless
-  server: 62.238.72.25
-  port: 2083
-  tls: true
-  servername: static.164.192.31.2.clients.your-server.de
-  alpn:
-  - h2
-  - http/1.1
-  client-fingerprint: firefox
-  uuid: 7acfbdc8-7065-475a-8320-955f39e0a3c4
-  flow: xtls-rprx-vision
-- name: Europe (41)
-  type: vless
-  server: 167.17.64.14
-  port: 8443
-  tls: true
-  servername: adfstat.yandex.ru
-  client-fingerprint: random
-  reality-opts:
-    public-key: JUkCK2CiHZ92Em3r49FEwQ8HXflDOnPXYWnrSmDG22s
-    short-id: d4b7e8c1a9f2b3e5
-  uuid: 652c1a22-1b2a-42f0-8b01-16de5ca99da3
-  flow: xtls-rprx-vision
-- name: Europe (42)
-  type: vless
-  server: 172.99.189.239
-  port: 8443
-  tls: true
-  servername: adfstat.yandex.ru
-  client-fingerprint: firefox
-  reality-opts:
-    public-key: JUkCK2CiHZ92Em3r49FEwQ8HXflDOnPXYWnrSmDG22s
-    short-id: d4b7e8c1a9f2b3e5
-  uuid: 652c1a22-1b2a-42f0-8b01-16de5ca99da3
-  flow: xtls-rprx-vision
-- name: Europe (43)
-  type: vless
-  server: 172.99.189.192
-  port: 8443
-  tls: true
-  servername: adfstat.yandex.ru
-  client-fingerprint: random
-  reality-opts:
-    public-key: JUkCK2CiHZ92Em3r49FEwQ8HXflDOnPXYWnrSmDG22s
-    short-id: d4b7e8c1a9f2b3e5
-  uuid: 652c1a22-1b2a-42f0-8b01-16de5ca99da3
-  flow: xtls-rprx-vision
-- name: Europe (44)
-  type: vless
-  server: 82.41.119.207
-  port: 8443
-  tls: true
-  servername: cdn-static.aleque-cdn.net
-  alpn:
-  - http/1.1
-  client-fingerprint: firefox
-  uuid: bbc9327b-666a-42c2-b6df-0e41f4ca2322
-  network: ws
-  ws-opts:
-    path: /entry/aleque/xzone
-    headers:
-      Host: cdn-static.aleque-cdn.net
-- name: Europe (45)
-  type: vless
-  server: 82.41.119.134
-  port: 8443
-  tls: true
-  servername: cdn-static.aleque-cdn.net
-  alpn:
-  - http/1.1
-  client-fingerprint: firefox
-  uuid: bbc9327b-666a-42c2-b6df-0e41f4ca2322
-  network: ws
-  ws-opts:
-    path: /entry/aleque/xzone
-    headers:
-      Host: cdn-static.aleque-cdn.net
-- name: Europe (46)
-  type: vless
-  server: 82.41.119.207
-  port: 8443
-  tls: true
-  servername: cdn-static.aleque-cdn.net
-  alpn:
-  - http/1.1
-  client-fingerprint: firefox
-  uuid: bbc9327b-666a-42c2-b6df-0e41f4ca2322
-  network: ws
-  ws-opts:
-    path: /entry/aleque/xzone
-    headers:
-      Host: cdn-static.aleque-cdn.net
-- name: Europe (47)
-  type: vless
-  server: 82.41.119.134
-  port: 8443
-  tls: true
-  servername: cdn-static.aleque-cdn.net
-  alpn:
-  - http/1.1
-  client-fingerprint: firefox
-  uuid: bbc9327b-666a-42c2-b6df-0e41f4ca2322
-  network: ws
-  ws-opts:
-    path: /entry/aleque/xzone
-    headers:
-      Host: cdn-static.aleque-cdn.net
-- name: Europe (48)
-  type: vless
-  server: 194.135.34.12
-  port: 443
-  tls: true
-  servername: media.kadrsevera.ru
-  client-fingerprint: firefox
-  reality-opts:
-    public-key: Vw-itbcarlyNZSp46YUDzEb9bH8NlqqeAcPn0LclrVM
-    short-id: 2294b27a302641a0
-  uuid: 823cd1e4-52c6-523a-a7fa-d8bef2632dfa
-  network: grpc
-  grpc-opts:
-    grpc-service-name: ''
-- name: Europe (49)
-  type: vless
-  server: 167.17.64.19
-  port: 8443
-  tls: true
-  servername: adfstat.yandex.ru
-  client-fingerprint: random
-  reality-opts:
-    public-key: JUkCK2CiHZ92Em3r49FEwQ8HXflDOnPXYWnrSmDG22s
-    short-id: d4b7e8c1a9f2b3e5
-  uuid: 652c1a22-1b2a-42f0-8b01-16de5ca99da3
-  flow: xtls-rprx-vision
-- name: Europe (50)
-  type: vless
-  server: 172.99.189.184
-  port: 8443
-  tls: true
-  servername: adfstat.yandex.ru
-  client-fingerprint: firefox
-  reality-opts:
-    public-key: JUkCK2CiHZ92Em3r49FEwQ8HXflDOnPXYWnrSmDG22s
-    short-id: d4b7e8c1a9f2b3e5
-  uuid: 652c1a22-1b2a-42f0-8b01-16de5ca99da3
-  flow: xtls-rprx-vision
-- name: Europe (51)
-  type: vless
-  server: 37.1.205.252
-  port: 443
-  tls: true
-  servername: www.ubuntu.com
-  client-fingerprint: firefox
-  reality-opts:
-    public-key: MgWLj5vkaCJYdmKXeI-tIO0zHNnsNkfT2vrS7yDdxms
-    short-id: a21bbb7f47b9b7e6
-  uuid: 7e78dd2f-80df-4454-9d3e-5818da31d9ad
-  flow: xtls-rprx-vision
-- name: Europe (52)
-  type: vless
-  server: 38.17.64.132
-  port: 443
-  tls: true
-  servername: 6eceedt.tr2.safetunn.shop
-  client-fingerprint: firefox
-  reality-opts:
-    public-key: oRR27NrdJGzUePePlioVeOrSjROlwzTDIqORVGZm4jY
-    short-id: 35743ad235e9b7aa
-  uuid: 45e66283-51ea-4184-8104-bef27b73b989
-  flow: xtls-rprx-vision
-- name: Германия (3)
-  type: vless
-  server: f7c73ft.de22.tidalnest.shop
-  port: 443
-  tls: true
-  servername: f7c73ft.de22.tidalnest.shop
-  client-fingerprint: firefox
-  reality-opts:
-    public-key: NEgcAsBiJpdI_Wqwqmayi3Id7Dn20UYfYf4XYy4tk2s
-    short-id: bb97ca24454c4148
-  uuid: fdadd74f-48ae-44b6-9a56-2cb6277fbd61
-  flow: xtls-rprx-vision
-- name: Германия (4)
-  type: vless
-  server: 62d7cbg.de22.tidalnest.shop
-  port: 443
-  tls: true
-  servername: 62d7cbg.de22.tidalnest.shop
-  client-fingerprint: firefox
-  reality-opts:
-    public-key: K9tnbRpkIb_qaxeAD1VsW5njlHAmf4OyXmkNWP0EClc
-    short-id: 53e972f655b7b0cc
-  uuid: fdadd74f-48ae-44b6-9a56-2cb6277fbd61
-  network: grpc
-  grpc-opts:
-    grpc-service-name: 918d367ad2eb
-- name: Германия (5)
-  type: vless
-  server: 5c2965x.de22.tidalnest.shop
-  port: 443
-  tls: true
-  servername: 5c2965x.de22.tidalnest.shop
-  client-fingerprint: firefox
-  reality-opts:
-    public-key: JQ3AJtQBbj0R-kvhLY2dDKEFjOWKLcQh7J5GyUcYZxk
-    short-id: 06143d429c43a38a
-  uuid: fdadd74f-48ae-44b6-9a56-2cb6277fbd61
-  network: xhttp
-  xhttp-opts:
-    path: /729c1ecf8979
-    host: 5c2965x.de22.tidalnest.shop
-    mode: auto
 proxy-groups:
 - name: ♻️ Авто
   type: url-test
@@ -1105,42 +867,24 @@ proxy-groups:
   interval: 300
   tolerance: 50
   proxies:
-  - Германия
-  - Германия (2)
-  - Польша
-  - Польша (2)
-  - Финляндия
-  - Финляндия (2)
-  - Нидерланды
-  - Нидерланды (2)
-  - Швеция
-  - Швеция (2)
-  - Europe
-  - Europe (2)
   - Швейцария
-  - Швеция (3)
+  - Швеция
   - Эстония
   - Швейцария (2)
-  - Нидерланды (3)
-  - Швейцария (3)
-  - Швеция (4)
-  - Эстония (2)
-  - Швейцария (4)
-  - Нидерланды (4)
+  - Франция
+  - Нидерланды
   - Россия
   - Россия (2)
-  - Швейцария (5)
-  - Швеция (5)
-  - Эстония (3)
-  - Швейцария (6)
-  - Нидерланды (5)
+  - Швейцария (3)
+  - Швеция (2)
+  - Эстония (2)
+  - Швейцария (4)
+  - Франция (2)
+  - Нидерланды (2)
   - Россия (3)
   - Россия (4)
-  - Швейцария (7)
-  - Швеция (6)
-  - Эстония (4)
-  - Швейцария (8)
-  - Нидерланды (6)
+  - Europe
+  - Europe (2)
   - Europe (3)
   - Europe (4)
   - Europe (5)
@@ -1164,76 +908,54 @@ proxy-groups:
   - Europe (23)
   - Europe (24)
   - Europe (25)
+  - Германия
+  - Германия (2)
+  - Германия (3)
+  - Швейцария (5)
+  - Швеция (3)
+  - Эстония (3)
+  - Швейцария (6)
+  - Франция (3)
+  - Нидерланды (3)
+  - Россия (5)
+  - Россия (6)
+  - Швейцария (7)
+  - Швеция (4)
+  - Эстония (4)
+  - Швейцария (8)
+  - Франция (4)
+  - Нидерланды (4)
+  - Россия (7)
+  - Россия (8)
+  - Германия (4)
+  - Польша
+  - Финляндия
+  - Нидерланды (5)
+  - Швеция (5)
   - Europe (26)
   - Europe (27)
-  - Europe (28)
-  - Europe (29)
-  - Europe (30)
-  - Europe (31)
-  - Europe (32)
-  - Europe (33)
-  - Europe (34)
-  - Europe (35)
-  - Europe (36)
-  - Europe (37)
-  - Europe (38)
-  - Europe (39)
-  - Europe (40)
-  - Europe (41)
-  - Europe (42)
-  - Europe (43)
-  - Europe (44)
-  - Europe (45)
-  - Europe (46)
-  - Europe (47)
-  - Europe (48)
-  - Europe (49)
-  - Europe (50)
-  - Europe (51)
-  - Europe (52)
-  - Германия (3)
-  - Германия (4)
-  - Германия (5)
 - name: 🚀 Выбор сервера
   type: select
   proxies:
   - ♻️ Авто
-  - Германия
-  - Германия (2)
-  - Польша
-  - Польша (2)
-  - Финляндия
-  - Финляндия (2)
-  - Нидерланды
-  - Нидерланды (2)
-  - Швеция
-  - Швеция (2)
-  - Europe
-  - Europe (2)
   - Швейцария
-  - Швеция (3)
+  - Швеция
   - Эстония
   - Швейцария (2)
-  - Нидерланды (3)
-  - Швейцария (3)
-  - Швеция (4)
-  - Эстония (2)
-  - Швейцария (4)
-  - Нидерланды (4)
+  - Франция
+  - Нидерланды
   - Россия
   - Россия (2)
-  - Швейцария (5)
-  - Швеция (5)
-  - Эстония (3)
-  - Швейцария (6)
-  - Нидерланды (5)
+  - Швейцария (3)
+  - Швеция (2)
+  - Эстония (2)
+  - Швейцария (4)
+  - Франция (2)
+  - Нидерланды (2)
   - Россия (3)
   - Россия (4)
-  - Швейцария (7)
-  - Швеция (6)
-  - Эстония (4)
-  - Швейцария (8)
-  - Нидерланды (6)
+  - Europe
+  - Europe (2)
   - Europe (3)
   - Europe (4)
   - Europe (5)
@@ -1257,36 +979,32 @@ proxy-groups:
   - Europe (23)
   - Europe (24)
   - Europe (25)
+  - Германия
+  - Германия (2)
+  - Германия (3)
+  - Швейцария (5)
+  - Швеция (3)
+  - Эстония (3)
+  - Швейцария (6)
+  - Франция (3)
+  - Нидерланды (3)
+  - Россия (5)
+  - Россия (6)
+  - Швейцария (7)
+  - Швеция (4)
+  - Эстония (4)
+  - Швейцария (8)
+  - Франция (4)
+  - Нидерланды (4)
+  - Россия (7)
+  - Россия (8)
+  - Германия (4)
+  - Польша
+  - Финляндия
+  - Нидерланды (5)
+  - Швеция (5)
   - Europe (26)
   - Europe (27)
-  - Europe (28)
-  - Europe (29)
-  - Europe (30)
-  - Europe (31)
-  - Europe (32)
-  - Europe (33)
-  - Europe (34)
-  - Europe (35)
-  - Europe (36)
-  - Europe (37)
-  - Europe (38)
-  - Europe (39)
-  - Europe (40)
-  - Europe (41)
-  - Europe (42)
-  - Europe (43)
-  - Europe (44)
-  - Europe (45)
-  - Europe (46)
-  - Europe (47)
-  - Europe (48)
-  - Europe (49)
-  - Europe (50)
-  - Europe (51)
-  - Europe (52)
-  - Германия (3)
-  - Германия (4)
-  - Германия (5)
   - DIRECT
 rules:
 - MATCH,🚀 Выбор сервера
